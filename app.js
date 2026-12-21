@@ -11,7 +11,7 @@ const api = (url, body) => silnik.api(url, body);
 const zrob = (co, d = {}) => api('/api/do/' + co, d);
 function dymek(t, cofnij) {
   const e = $('#dymek'); e.textContent = t; clearTimeout(e.t);
-  if (cofnij) { const b = document.createElement('button'); b.textContent = 'Cofnij'; b.onclick = bezp(async () => { const w = await zrob('cofnij'); dymek('Cofnięto: ' + w.opis); await odswiez(); if (filtr.widok === 'porzadki') porzadki(); else if (akt) otworz(akt.guid); }); e.append(b); }
+  if (cofnij) { const b = document.createElement('button'); b.textContent = 'Cofnij'; b.onclick = bezp(async () => { const w = await zrob('cofnij'); dymek('Cofnięto: ' + w.opis); await odswiez(); if (EKRANY[filtr.widok]) EKRANY[filtr.widok](); else if (akt) otworz(akt.guid); }); e.append(b); }
   e.className = 'on'; e.t = setTimeout(() => e.className = '', cofnij ? 12000 : 4500);
 }
 const bezp = f => async (...a) => { try { return await f(...a); } catch (e) { dymek(e.message); } };
@@ -38,14 +38,14 @@ function bok() {
     const b = stan.biblia.filter(k => !f || norm(k.nazwa).includes(f)), p = stan.publikacje.filter(k => !f || norm(k.nazwa).includes(f));
     h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
   }
-  $('#drzewo').innerHTML = h;
+  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (EKRANY[filtr.widok] && filtr.widok !== 'porzadki' ? filtr.widok : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   $('#jw-stan').textContent = stan.zmiany ? odm(stan.zmiany, 'zmiana czeka', 'zmiany czekają', 'zmian czeka') + ' na przeniesienie' : 'Kopia z ' + data(stan.kopia);
   if (stan.gotowe && trzebaKopii()) $('#jw-stan').textContent += '. Pora na kopię Notatnika';
 }
 $('#bok').onclick = bezp(async e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.d) { const d = b.dataset.d; rozw.has(d) ? rozw.delete(d) : rozw.add(d); return bok(); }
-  if (b.dataset.f) { filtr = JSON.parse(b.dataset.f); $('#szukaj').value = ''; document.body.classList.remove('menu', 'nota'); bok(); if (!akt) pusto(); await wczytaj(); }
+  if (b.dataset.f) { filtr = JSON.parse(b.dataset.f); $('#szukaj').value = ''; document.body.classList.remove('menu', 'nota', 'ekran'); powrot = ''; bok(); if (!akt) pusto(); await wczytaj(); }
 });
 $('#filtr').oninput = bok;
 for (const z of ['dzialy', 'zrodla']) $('#z-' + z).onclick = () => { zakl = z; $('#filtr').value = ''; bok(); };
@@ -53,12 +53,12 @@ $('#menu').onclick = e => { e.stopPropagation(); document.body.classList.toggle(
 document.addEventListener('click', e => { if (!e.target.closest('#bok')) document.body.classList.remove('menu'); });
 
 /* ---- lista ---- */
-function param(od = 0, guidy) { const p = new URLSearchParams({q: $('#szukaj').value, sort: $('#sort').value, od}); for (const k of ['widok', 'tag', 'dzial', 'ks', 'roz', 'pub']) if (filtr[k] !== undefined) p.set(k, filtr[k]); if (guidy) p.set('guidy', 1); return p; }
+function param(od = 0, guidy) { const p = new URLSearchParams({q: $('#szukaj').value, sort: $('#sort').value, od}); for (const k of ['widok', 'gal', 'tag', 'dzial', 'ks', 'roz', 'pub']) if (filtr[k] !== undefined) p.set(k, filtr[k]); if (guidy) p.set('guidy', 1); return p; }
 async function wczytaj(dalej) {
   if (!stan.gotowe) return;
   const nr = ++nrListy, w = await api('/api/lista?' + param(dalej ? lista.length : 0)); if (nr !== nrListy) return;
   lista = dalej ? lista.concat(w.notatki) : w.notatki; razem = w.razem;
-  $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie'}[filtr.widok];
+  $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie', drzewo: 'Wszystkie', przeglad: 'Wszystkie'}[filtr.widok]; galazAkcje();
   $('#ile').textContent = notatek(razem) + (w.luzne ? ' – nie ma notatki ze wszystkimi słowami, pokazuję najbliższe' : '');
   rysuj(); if (!dalej) $('#wyniki').scrollTop = 0;
 }
@@ -68,7 +68,7 @@ function podsw(t) {
 }
 const ciecie = t => t.length <= 70 ? t.length : (t.lastIndexOf(' ', 70) > 20 ? t.lastIndexOf(' ', 70) : 70);
 function rysuj() {
-  $('#wyniki').innerHTML = lista.map(n => `<button class="poz ${akt?.guid === n.guid && !zazn || zazn?.has(n.guid) ? 'on' : ''}" data-g="${esc(n.guid)}">${zazn ? `<small>${zazn.has(n.guid) ? '☑ zaznaczona' : '☐'}</small>` : ''}<b>${n.kolor ? `<span class="kol k${+n.kolor}"></span>` : ''}${podsw(n.tytul || n.skrot.slice(0, ciecie(n.skrot)) || 'Pusta notatka')}</b>${n.tytul && n.skrot ? `<p>${podsw(n.skrot)}</p>` : n.skrot.length > 70 ? `<p>${podsw(n.skrot.slice(ciecie(n.skrot)))}</p>` : ''}<small>${esc([n.zrodlo, data(n.zmieniono)].filter(Boolean).join(' · '))}</small>${n.tagi.length ? `<small>${esc(n.tagi.map(t => t.trim()).join(', '))}</small>` : ''}</button>`).join('') || '<p class="male" style="padding:14px">Nic tu nie ma. Spróbuj krótszego słowa albo innego działu.</p>';
+  $('#wyniki').innerHTML = lista.map(n => `<button class="poz ${akt?.guid === n.guid && !zazn || zazn?.has(n.guid) ? 'on' : ''}" data-g="${esc(n.guid)}">${zazn ? `<small>${zazn.has(n.guid) ? '☑ zaznaczona' : '☐'}</small>` : ''}<b>${n.kolor ? `<span class="kol k${+n.kolor}"></span>` : ''}${podsw(n.tytul || n.skrot.slice(0, ciecie(n.skrot)) || 'Pusta notatka')}</b>${n.tytul && n.skrot ? `<p>${podsw(n.skrot)}</p>` : n.skrot.length > 70 ? `<p>${podsw(n.skrot.slice(ciecie(n.skrot)))}</p>` : ''}${n.pewna === false ? '<small class="propoz">propozycja</small>' : ''}<small>${esc([n.zrodlo, data(n.zmieniono)].filter(Boolean).join(' · '))}</small>${n.tagi.length ? `<small>${esc(n.tagi.map(t => t.trim()).join(', '))}</small>` : ''}</button>`).join('') || '<p class="male" style="padding:14px">Nic tu nie ma. Spróbuj krótszego słowa albo innego działu.</p>';
   const z = $('#zbiorcze'); z.hidden = !zazn; $('#zaznacz').textContent = zazn ? 'Zakończ zaznaczanie' : 'Zaznacz kilka'; $('#zaznacz').hidden = filtr.widok === 'kosz';
   if (zazn) z.innerHTML = `<button class="zw" data-z="wsz">Zaznacz ${razem}</button>` + (zazn.size ? `<button class="zw" data-z="tag">Dodaj etykietę (${zazn.size})</button><button class="zw" data-z="szkic">Zbierz w jeden szkic</button><button class="zw" data-z="kosz">Do kosza</button>` : '');
 }
@@ -120,27 +120,29 @@ function oczysc(html) {  // tylko dozwolone znaczniki i atrybuty
       if (w.nodeType === 3) { d.append(w.data); continue; } if (w.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(w.nodeName)) continue;
       let n = ok[w.nodeName]; const tlo = w.nodeName === 'SPAN' && KOL[w.style.backgroundColor];
       if (tlo) n = 'mark'; if (n === 'a' && !w.dataset.note) n = null; if (n === 'p' && [...w.children].some(c => BLOK.test(c.nodeName))) n = null;
+      const st = w.nodeName === 'SPAN' && !tlo ? [...w.classList].filter(c => STYL.test(c)) : []; if (st.length) n = 'span';
       if (!n) { idz(w, d); continue; }
-      const e = document.createElement(n);
+      const e = document.createElement(n); if (st.length) e.className = st.join(' ');
       if (n === 'mark') e.className = tlo || (/^c[1-4]$/.test(w.className) ? w.className : 'c1'); if (n === 'a') e.dataset.note = w.dataset.note;
       if (n === 'ul' && w.className === 'zad') e.className = 'zad'; if (n === 'li' && w.className === 'ok') e.className = 'ok';
       d.append(e); idz(w, e);
     }
   })(zr, wy); for (const p of wy.querySelectorAll('p')) if (!p.firstChild) p.remove(); return wy.innerHTML;
 }
+const STYL = /^(f-[a-z]{2}|r-[1-3]|k-[1-5])$/;
 const KOL = {'rgb(255, 226, 122)': 'c1', 'rgb(185, 232, 176)': 'c2', 'rgb(180, 220, 247)': 'c3', 'rgb(249, 193, 214)': 'c4'}, BARWA = Object.fromEntries(Object.entries(KOL).map(([a, b]) => [b, a]));
 
 /* ---- edytor ---- */
 const NARZ = [['bold', '<b>B</b>', 'Pogrubienie (⌘B)'], ['italic', '<i>I</i>', 'Kursywa (⌘I)'], ['underline', '<u>U</u>', 'Podkreślenie (⌘U)'], ['h2', 'Nagłówek', 'Nagłówek'], ['h3', 'Podtytuł', 'Podtytuł'], ['p', 'Tekst', 'Zwykły tekst'], ['blockquote', 'Cytat', 'Cytat'], ['ul', '• Lista', 'Lista punktowana'], ['ol', '1. Lista', 'Lista numerowana'], ['zad', '☐ Zadania', 'Lista do odhaczania']];
 function pusto() {
-  akt = null; document.body.classList.remove('skup'); document.body.classList.remove('nota');
+  akt = null; document.body.classList.remove('skup', 'nota', 'ekran');
   $('#edytor').innerHTML = stan.gotowe ? `<div class="pusto"><h1>Wybierz notatkę albo napisz nową</h1><p>Szukaj zwykłymi słowami, z polskimi znakami lub bez. Możesz też wpisać werset, na przykład „Jana 3:16”.</p><button class="gl" id="p-nowa">Nowa notatka</button></div>`
     : `<div class="pusto"><h1>Wczytaj notatki z JW Library</h1><p>W JW Library zrób kopię zapasową i zapisz ją w Plikach. Potem wybierz ją tutaj. Notatki zostaną tylko na tym urządzeniu.</p><input type="file" id="plik" aria-label="Plik kopii"><p class="male">Możesz też wybrać kopię Notatnika z drugiego urządzenia.</p>${samodzielna ? '' : `<div id="instal" class="uw"><b>Najpierw dodaj Notatnik do ekranu początkowego</b><ol><li>W Safari dotknij przycisku Udostępnij.</li><li>Wybierz „Do ekranu początkowego”.</li><li>Otwórz Notatnik z nowej ikony i dopiero tam wczytaj kopię.</li></ol>Safari i ikona mają osobną pamięć, a w samym Safari notatki mogą zniknąć po tygodniu nieużywania.</div>`}</div>`;
   $('#p-nowa')?.addEventListener('click', nowa); $('#plik')?.addEventListener('change', e => importuj(e.target.files[0]));
 }
-const samodzielna = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, waski = matchMedia('(max-width:700px)');
-function wejdz() { if (waski.matches && !document.body.classList.contains('nota')) history.pushState({nota: 1}, ''); document.body.classList.add('nota'); }
-async function naListe() { await zapisz(); document.body.classList.remove('nota', 'skup'); if (filtr.widok === 'porzadki') { filtr = {widok: 'wszystkie'}; pusto(); } await odswiez(); }
+const samodzielna = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, waski = matchMedia('(max-width:700px),(max-height:480px) and (orientation:landscape)');
+function wejdz() { document.body.classList.remove('ekran'); if (waski.matches && !history.state?.nota) history.pushState({nota: 1}, ''); document.body.classList.add('nota'); }
+async function naListe() { await zapisz(); document.body.classList.remove('nota', 'skup'); if (powrot) { const p = powrot; powrot = ''; akt = null; return EKRANY[p](); } if (EKRANY[filtr.widok]) { filtr = {widok: 'wszystkie'}; pusto(); } await odswiez(); }
 const wroc = () => history.state?.nota ? history.back() : bezp(naListe)();
 addEventListener('popstate', () => { if (document.body.classList.contains('nota')) bezp(naListe)(); });
 async function otworz(g) {
@@ -170,18 +172,48 @@ function bezZakreslacza() {
 }
 const czyPusta = () => $('#tresc').classList.toggle('pusta', !$('#tresc').textContent.trim() && !$('#tresc').querySelector('li'));
 /* ---- wygląd: czcionka, rozmiar, tło ---- */
-const CZCIONKI = {ny: ['New York', 'ui-serif,"New York",Georgia,serif'], sf: ['San Francisco', 'system-ui,-apple-system,sans-serif'], ok: ['Zaokrąglona', 'ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif'], ge: ['Georgia', 'Georgia,serif'], av: ['Avenir', '"Avenir Next",Avenir,sans-serif'], ch: ['Charter', 'Charter,"Iowan Old Style",Georgia,serif'], no: ['Odręczna', 'Noteworthy,"Bradley Hand",cursive'], am: ['Maszynowa', '"American Typewriter",Courier,serif']};
+const CZCIONKI = {in: ['Inter', '"N Inter",system-ui,sans-serif'], ro: ['Roboto', '"N Roboto",system-ui,sans-serif'], os: ['Open Sans', '"N Open Sans",system-ui,sans-serif'], la: ['Lato', '"N Lato",system-ui,sans-serif'], mo: ['Montserrat', '"N Montserrat",system-ui,sans-serif'], po: ['Poppins', '"N Poppins",system-ui,sans-serif'], nu: ['Nunito', '"N Nunito",system-ui,sans-serif'], ny: ['New York', 'ui-serif,"New York",Georgia,serif'], sf: ['San Francisco', 'system-ui,-apple-system,sans-serif'], ok: ['Zaokrąglona', 'ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif'], ge: ['Georgia', 'Georgia,serif'], av: ['Avenir', '"Avenir Next",Avenir,sans-serif'], ch: ['Charter', 'Charter,"Iowan Old Style",Georgia,serif'], no: ['Odręczna', 'Noteworthy,"Bradley Hand",cursive'], am: ['Maszynowa', '"American Typewriter",Courier,serif']};
 const ROZMIARY = [16, 18, 20, 23, 27], TLA = {auto: 'Jak w telefonie', jasne: 'Jasne', kremowe: 'Kremowe', ciemne: 'Ciemne'};
 const wyglad = {cz: 'ny', roz: 18, tlo: 'auto'}; try { Object.assign(wyglad, JSON.parse(localStorage.getItem('wyglad') || '{}')); } catch {}
-function ustawWyglad() { const d = document.documentElement; d.style.setProperty('--cz', (CZCIONKI[wyglad.cz] || CZCIONKI.ny)[1]); d.style.setProperty('--roz', (+wyglad.roz || 18) + 'px'); d.dataset.tlo = wyglad.tlo; }
+function ustawWyglad() { const d = document.documentElement; d.style.setProperty('--cz', (CZCIONKI[wyglad.cz] || CZCIONKI.ny)[1]); d.style.setProperty('--roz', (+wyglad.roz || 18) + 'px'); d.dataset.tlo = wyglad.tlo; const m = $('meta[name=theme-color]'); if (m) m.content = getComputedStyle($('#lista')).backgroundColor; }
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => ustawWyglad());
 ustawWyglad();
+{ const e = document.createElement('style'); e.textContent = Object.entries(CZCIONKI).map(([k, [, f]]) => `.f-${k}{font-family:${f}}`).join(''); document.head.append(e); }
+/* Styl zaznaczonego fragmentu: f = czcionka, r = rozmiar, k = kolor. Pusta wartość przywraca zwykły tekst. */
+let zakres = null, tryb = 'zazn';
+document.addEventListener('selectionchange', () => { const s = getSelection(), t = $('#tresc'); if (t && s.rangeCount && t.contains(s.anchorNode) && t.contains(s.focusNode)) zakres = s.getRangeAt(0).cloneRange(); });
+const maZazn = () => !!(zakres && !zakres.collapsed && $('#tresc')?.contains(zakres.commonAncestorContainer) && zakres.toString().trim());
+function styl(rodz, wart) {
+  if (!maZazn()) return; const t = $('#tresc'), s = getSelection(); t.focus(); s.removeAllRanges(); s.addRange(zakres);
+  document.execCommand('styleWithCSS', false, false); document.execCommand('fontName', false, 'notatnik-x');
+  const nowe = [...t.querySelectorAll('font[face="notatnik-x"]')].map(f => { const e = document.createElement('span'); e.append(...f.childNodes); f.replaceWith(e); return e; });
+  const bez = e => { for (const c of [...e.classList]) if (c.startsWith(rodz + '-')) e.classList.remove(c); if (!e.classList.length && e.nodeName === 'SPAN') e.replaceWith(...e.childNodes); };
+  for (const e of nowe) {
+    for (const x of [...e.querySelectorAll('span')]) bez(x);
+    if (wart) { e.className = rodz + '-' + wart; continue; }
+    // Powrót do zwykłego tekstu wewnątrz większego fragmentu: rozdziel otaczający styl.
+    for (let o; (o = e.parentElement?.closest(`span[class*="${rodz}-"]`)) && t.contains(o);) {
+      const r = document.createRange(); r.setStartBefore(o); r.setEndBefore(e); const przed = r.extractContents(); o.before(przed);
+      const po = o.cloneNode(false); let w = e; while (w.parentNode !== o) { const p = w.parentNode, k = p.cloneNode(false); while (w.nextSibling) k.append(w.nextSibling); po.prepend(k); const q = p.cloneNode(false); p.before(q); q.append(w); p.remove(); w = q; }
+      while (w.nextSibling) po.append(w.nextSibling); o.after(po); const sr = o.cloneNode(false); sr.append(w); o.replaceWith(sr); bez(sr);
+    }
+  }
+  for (const x of [...t.querySelectorAll('span')]) if (!x.textContent) x.remove();
+  const zyw = nowe.filter(e => t.contains(e)); if (zyw.length) { const r = document.createRange(); r.setStartBefore(zyw[0]); r.setEndAfter(zyw.at(-1)); s.removeAllRanges(); s.addRange(r); zakres = r.cloneRange(); }
+  t.normalize(); zmiana();
+}
+const akcStyl = rodz => { if (!maZazn()) return ''; let w = zakres.startContainer; if (w.nodeType === 1) w = w.childNodes[zakres.startOffset] || w; while (w.firstChild) w = w.firstChild; const e = w.parentElement?.closest(`#tresc span[class*="${rodz}-"]`); return e ? [...e.classList].find(c => c.startsWith(rodz + '-')).slice(2) : ''; };
 function panel(co) {
   const p = $('#panel'); if (!p) return; p.dataset.co = co; p.hidden = !co; for (const b of document.querySelectorAll('.guz [data-p]')) b.classList.toggle('on', b.dataset.p === co);
   const w = (k, v, t, st = '') => `<button data-w="${k}" data-v="${v}" class="${String(wyglad[k]) === String(v) ? 'on' : ''}" style='${st}'>${t}</button>`;
-  if (co === 'aa') p.innerHTML = `<div class="cz">${Object.entries(CZCIONKI).map(([k, [n, f]]) => w('cz', k, n, 'font-family:' + f)).join('')}</div><div class="rzad">${ROZMIARY.map((x, i) => w('roz', x, 'A', `font-size:${14 + i * 4}px`)).join('')}</div><div class="rzad tla">${Object.entries(TLA).map(([k, n]) => w('tlo', k, n)).join('')}</div>`;
+  if (co === 'aa' && p.dataset.byl !== 'aa') tryb = maZazn() ? 'zazn' : 'wsz'; p.dataset.byl = co;
+  const z = (k, v, t, st = '', cl = '') => `<button data-s="${k}" data-v="${v}" class="${cl} ${akcStyl(k) === v ? 'on' : ''}" style='${st}'>${t}</button>`;
+  const gora = `<div class="rzad tryb"><button data-t="zazn" class="${tryb === 'zazn' ? 'on' : ''}">Zaznaczony tekst</button><button data-t="wsz" class="${tryb === 'wsz' ? 'on' : ''}">Wszystkie notatki</button></div>`;
+  if (co === 'aa' && tryb === 'zazn') p.innerHTML = gora + (maZazn() ? `<div class="cz">${z('f', '', 'Zwykła')}${Object.entries(CZCIONKI).map(([k, [n, f]]) => z('f', k, n, 'font-family:' + f)).join('')}</div><div class="rzad">${[['1', 14], ['', 18], ['2', 23], ['3', 29]].map(([v, x]) => z('r', v, 'A', `font-size:${x}px`)).join('')}</div><div class="rzad">${['', '1', '2', '3', '4', '5'].map(v => z('k', v, `<span class="${v && 'k-' + v}">A</span>`, 'font-size:22px;font-weight:700')).join('')}</div>` : '<p class="male" style="padding:8px">Najpierw zaznacz w notatce słowo albo zdanie.</p>');
+  if (co === 'aa' && tryb === 'wsz') p.innerHTML = gora + `<div class="cz">${Object.entries(CZCIONKI).map(([k, [n, f]]) => w('cz', k, n, 'font-family:' + f)).join('')}</div><div class="rzad">${ROZMIARY.map((x, i) => w('roz', x, 'A', `font-size:${14 + i * 4}px`)).join('')}</div><div class="rzad tla">${Object.entries(TLA).map(([k, n]) => w('tlo', k, n)).join('')}</div>`;
   if (co === 'farby') p.innerHTML = `<div class="rzad">${[1, 2, 3, 4].map(c => `<button class="farba c${c}" data-n="c${c}" aria-label="Zakreślacz ${c}"></button>`).join('')}<button data-n="czysc">Usuń</button></div>`;
   if (co === 'wiecej') p.innerHTML = `<div class="cz">${NARZ.filter(x => !['bold', 'zad', 'ul'].includes(x[0])).map(([k, t, o]) => `<button data-n="${k}">${/^[biu]/.test(k) && k !== 'blockquote' ? `${t} ${o.split(' (')[0]}` : t}</button>`).join('')}<button data-n="czysc">Wyczyść format</button><button data-n="link">Połącz z notatką</button></div>`;
-  p.onclick = e => { const b = e.target.closest('[data-w]'); if (b) { wyglad[b.dataset.w] = b.dataset.w === 'roz' ? +b.dataset.v : b.dataset.v; try { localStorage.setItem('wyglad', JSON.stringify(wyglad)); } catch {} ustawWyglad(); wys(); panel('aa'); } else if (e.target.closest('[data-n]')) setTimeout(() => panel(''), 0); };
+  p.onclick = e => { const t = e.target.closest('[data-t]'), q = e.target.closest('[data-s]'); if (t) { tryb = t.dataset.t; return panel('aa'); } if (q) { styl(q.dataset.s, q.dataset.v); return panel('aa'); } const b = e.target.closest('[data-w]'); if (b) { wyglad[b.dataset.w] = b.dataset.w === 'roz' ? +b.dataset.v : b.dataset.v; try { localStorage.setItem('wyglad', JSON.stringify(wyglad)); } catch {} ustawWyglad(); wys(); panel('aa'); } else if (e.target.closest('[data-n]')) setTimeout(() => panel(''), 0); };
 }
 const wys = () => { const t = $('#tytul'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
 $('#edytor').addEventListener('mousedown', e => { if (e.target.closest('.narz')) e.preventDefault(); });
@@ -190,7 +222,7 @@ $('#edytor').addEventListener('click', bezp(async e => {
   if (k === 'link') return polaczZ(); $('#tresc').focus();
   if (/^(h2|h3|p|blockquote)$/.test(k)) x('formatBlock', '<' + k + '>'); else if (k === 'ul') x('insertUnorderedList'); else if (k === 'ol') x('insertOrderedList');
   else if (k === 'zad') { if (!document.queryCommandState('insertUnorderedList')) x('insertUnorderedList'); let w = getSelection().anchorNode; w = (w?.closest ? w : w?.parentElement)?.closest('ul'); w?.classList.toggle('zad', true); }
-  else if (/^c\d/.test(k)) { x('styleWithCSS', true); x('hiliteColor', BARWA[k]); x('styleWithCSS', false); } else if (k === 'czysc') { x('removeFormat'); const s = getSelection(); if (s.rangeCount) for (const m of [...$('#tresc').querySelectorAll('mark')]) if (s.containsNode(m, true)) m.replaceWith(...m.childNodes); } else x(k);
+  else if (/^c\d/.test(k)) { x('styleWithCSS', true); x('hiliteColor', BARWA[k]); x('styleWithCSS', false); } else if (k === 'czysc') { x('removeFormat'); const s = getSelection(); if (s.rangeCount) for (const m of [...$('#tresc').querySelectorAll('mark,span')]) if (s.containsNode(m, true)) m.replaceWith(...m.childNodes); } else x(k);
   czyPusta(); zmiana();
 }));
 function zmiana() { akt.brudna = true; $('#zapis').textContent = 'Piszesz…'; clearTimeout(czekaj); czekaj = setTimeout(bezp(zapisz), 700); }
@@ -215,10 +247,12 @@ function etykiety() {
 }
 function boczne() {
   const n = akt, l = (t, a) => a.length ? `<h2>${t}</h2>` + a.map(x => `<button data-o="${esc(x.guid)}">${esc(x.tytul || 'Bez tytułu')}<small>${esc(x.zrodlo)}</small></button>`).join('') : '';
-  $('#boczne').innerHTML = `<div class="rz" style="justify-content:flex-start"><button class="zw" style="width:auto" data-a="pin">${n.przyp ? 'Odepnij' : 'Przypnij'}</button><button class="zw" style="width:auto" data-a="hist">Poprzednie wersje (${n.historia.length})</button><button class="zw" style="width:auto" data-a="usun">Do kosza</button></div>` +
+  $('#boczne').innerHTML = `<div class="gal"><b>Drzewo myśli</b>${n.galaz ? `<button class="zw on" data-a="gal">${esc(n.galaz.pien)} › ${esc(n.galaz.nazwa)}</button>` : (n.galProp || []).map(x => `<button class="prop" data-g="${x.id}">+ ${esc(x.nazwa)}</button>`).join('') + '<button class="prop" data-a="gal">Wybierz gałąź</button>'}</div>` + `<div class="rz" style="justify-content:flex-start"><button class="zw" style="width:auto" data-a="pin">${n.przyp ? 'Odepnij' : 'Przypnij'}</button><button class="zw" style="width:auto" data-a="hist">Poprzednie wersje (${n.historia.length})</button><button class="zw" style="width:auto" data-a="usun">Do kosza</button></div>` +
     (n.wersety.length ? `<h2>Wersety w tej notatce</h2><div class="wer">${n.wersety.map(w => `<a href="${esc(w.app)}">${esc(w.nazwa)}</a>`).join('')}</div>` : '') + l('Notatki, które tu prowadzą', n.wskazuja) + l('Podobne notatki', n.podobne);
   $('#boczne').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; if (b.dataset.o) return otworz(b.dataset.o);
+    const dajGal = async id => { await zrob('decyzja', {guid: n.guid, galaz: id}); const x = await api('/api/notatka?guid=' + encodeURIComponent(n.guid)); n.galaz = x.galaz; if (akt === n) boczne(); await odswiez(true); };
+    if (b.dataset.g) return dajGal(b.dataset.g); if (b.dataset.a === 'gal') return wybierzGalaz(dajGal, n.galaz && (async () => { await zrob('decyzja_cofnij', {guid: n.guid, co: 'galaz'}); n.galaz = null; boczne(); await odswiez(true); }));
     if (b.dataset.a === 'pin') { n.przyp = !n.przyp; await zrob('przypnij', {guid: n.guid, tak: n.przyp}); boczne(); await odswiez(true); }
     if (b.dataset.a === 'usun') { await zapisz(); await zrob('usun_wiele', {guidy: [n.guid]}); pusto(); await odswiez(); dymek('Notatka jest w koszu', 1); }
     if (b.dataset.a === 'hist') okno(`<h2>Poprzednie wersje</h2>${n.historia.map((h, i) => `<div class="hist"><h3>${new Date(h.kiedy).toLocaleString('pl-PL')} – ${esc(h.powod)}</h3><pre>${esc(h.tytul + '\n' + h.tresc)}</pre><button class="link" data-h="${i}">Przywróć tę wersję</button></div>`).join('') || '<p>Ta notatka nie ma jeszcze wcześniejszych wersji.</p>'}`, null, null, bezp(async e => { const i = e.target.dataset?.h; if (i === undefined) return; $('#tytul').value = n.historia[i].tytul; $('#tresc').innerHTML = naHtml(n.historia[i].tresc); wys(); zmiana(); await zapisz(); $('#okno').close(); }));
@@ -229,7 +263,7 @@ function polaczZ() {
   okno('<h2>Połącz z notatką</h2><input id="pz" type="search" placeholder="Szukaj notatki" aria-label="Szukaj notatki"><div class="wyb" id="pzw"></div>', null, null, e => { const b = e.target.closest('[data-g]'); if (!b) return; $('#okno').close(); $('#tresc').focus(); if (r) { s.removeAllRanges(); s.addRange(r); } else { s.selectAllChildren($('#tresc')); s.collapseToEnd(); } document.execCommand('insertHTML', false, `<a data-note="${esc(b.dataset.g)}">${esc(b.dataset.t)}</a>&nbsp;`); zmiana(); });
   let nr = 0; $('#pz').oninput = bezp(async e => { const x = ++nr, w = await api('/api/lista?' + new URLSearchParams({q: e.target.value})); if (x === nr) $('#pzw').innerHTML = w.notatki.slice(0, 12).map(n => { const t = n.tytul || n.skrot.slice(0, 60); return `<button data-g="${esc(n.guid)}" data-t="${esc(t)}">${esc(t)} <small>${esc(n.zrodlo)}</small></button>`; }).join(''); }); $('#pz').focus();
 }
-const nowa = bezp(async () => { document.body.classList.remove('menu'); if (!stan.gotowe) return; await zapisz(); const w = await zrob('nowa', {tagi: filtr.tag ? [filtr.tag] : []}); if (!filtr.tag) filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; await odswiez(); await otworz(w.guid); $('#tytul').focus(); });
+const nowa = bezp(async () => { powrot = ''; document.body.classList.remove('menu'); if (!stan.gotowe) return; await zapisz(); const w = await zrob('nowa', {tagi: filtr.tag ? [filtr.tag] : []}); if (!filtr.tag) filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; await odswiez(); await otworz(w.guid); $('#tytul').focus(); });
 $('#nowa').onclick = $('#nowa2').onclick = nowa;
 addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'n') { e.preventDefault(); nowa(); } if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#szukaj').select(); } if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); bezp(zapisz)(); } });
 
@@ -301,9 +335,85 @@ async function porzadki() {
 }
 $('#porzadki').onclick = bezp(() => stan.gotowe ? porzadki() : pusto());
 
+/* ---- drzewo myśli ---- */
+let powrot = '', otwarte = new Set(), sesja = null;
+const EKRANY = {porzadki: () => porzadki(), drzewo: () => drzewoEkran(), przeglad: () => sesja ? karta() : przeglad()};
+async function ekran(nazwa, html) {
+  await zapisz(); akt = null; powrot = ''; filtr = {widok: nazwa}; bok(); document.body.classList.remove('menu', 'skup'); document.body.classList.add('nota', 'ekran');
+  $('#edytor').innerHTML = html; $('#edytor').scrollTop = 0;
+}
+const doGalezi = async (id, nazwa) => { filtr = {gal: id, nazwa}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj(); };
+async function drzewoEkran() {
+  const max = Math.max(1, ...stan.drzewo.flatMap(p => p.g.map(g => g.pewne + g.prop)));
+  await ekran('drzewo', `<div class="por drz"><h1>Drzewo myśli</h1><p>Notatnik sam rozłożył notatki według treści. To propozycje, a Ty je zatwierdzasz.</p>
+  ${stan.drzewo.map(p => `<section class="pien ${otwarte.has(p.id) ? 'otw' : ''}"><button class="pien-n" data-pien="${p.id}" aria-expanded="${otwarte.has(p.id)}"><b>${esc(p.nazwa)}</b><i>${(p.pewne + p.prop).toLocaleString('pl-PL')}</i></button>${otwarte.has(p.id) ? `<div class="galezie">${p.g.map(g => `<button data-gal="${g.id}" data-nz="${esc(g.nazwa)}"><span>${esc(g.nazwa)}<small>${g.pewne ? 'zatwierdzone: ' + g.pewne : ''}${g.pewne && g.prop ? ', ' : ''}${g.prop ? 'propozycje: ' + g.prop : ''}${g.pewne + g.prop ? '' : 'jeszcze pusta'}</small></span><em style="width:${Math.round(6 + 54 * Math.sqrt((g.pewne + g.prop) / max))}px"></em></button>`).join('')}<div class="pien-a"><button class="link" data-prz="${p.id}">Przejrzyj ten dział</button><button class="link" data-nowa="${p.id}">Nowa gałąź</button></div></div>` : ''}</section>`).join('')}
+  <button class="zw szer" data-gal="?" data-nz="Bez rozpoznanego tematu">Bez rozpoznanego tematu (${stan.nieznane.toLocaleString('pl-PL')})</button></div>`);
+  $('.drz').onclick = bezp(async e => {
+    const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
+    if (x.pien) { const s = $('#edytor').scrollTop; otwarte.has(x.pien) ? otwarte.delete(x.pien) : otwarte.add(x.pien); await drzewoEkran(); $('#edytor').scrollTop = s; }
+    if (x.gal) await doGalezi(x.gal, x.nz); if (x.prz) await zacznij('pien-' + x.prz); if (x.nowa) nowaGalaz(x.nowa, async () => { await odswiez(true); await drzewoEkran(); });
+  });
+}
+function nowaGalaz(pien, po) { okno(`<h2>Nowa gałąź</h2><p>W dziale „${esc(stan.drzewo.find(p => p.id === pien).nazwa)}”. Notatnik sam podpowie notatki, w których są słowa z nazwy.</p><input id="ng" aria-label="Nazwa gałęzi" placeholder="Na przykład: Pokora Mojżesza">`, 'Dodaj', async () => { const w = await zrob('galaz_zapisz', {nazwa: $('#ng').value, pien}); await po(w.id); }); $('#ng').focus(); }
+function wybierzGalaz(f, zdejmij) {
+  const rys = () => { const q = norm($('#wg').value); $('#wgw').innerHTML = stan.drzewo.map(p => { const g = p.g.filter(g => !q || norm(g.nazwa + ' ' + p.nazwa).includes(q)); return g.length ? `<h3>${esc(p.nazwa)}</h3>` + g.map(g => `<button data-g="${g.id}">${esc(g.nazwa)}</button>`).join('') : ''; }).join('') || '<p class="male">Nie ma takiej gałęzi. Nową dodasz w Drzewie.</p>'; };
+  okno(`<h2>Wybierz gałąź</h2><input id="wg" type="search" placeholder="Znajdź gałąź" aria-label="Znajdź gałąź">${zdejmij ? '<button class="link" data-zd="1">Zdejmij z drzewa</button>' : ''}<div class="wyb" id="wgw"></div>`, null, null, bezp(async e => { const b = e.target.closest('[data-g],[data-zd]'); if (!b) return; $('#okno').close(); await (b.dataset.zd ? zdejmij() : f(b.dataset.g)); })); $('#wg').oninput = rys; rys();
+}
+/* Przyciski nad listą, gdy oglądasz jedną gałąź. */
+function galazAkcje() {
+  const e = $('#gal-akcje'), g = filtr.gal && filtr.gal !== '?' && stan.drzewo.flatMap(p => p.g).find(g => g.id === filtr.gal); e.hidden = !filtr.gal; if (!filtr.gal) return;
+  e.innerHTML = `<button class="link" data-x="wroc">‹ Drzewo</button>${g?.prop ? `<button class="link" data-x="zatw">Zatwierdź ${notatek(g.prop)}</button>` : ''}${g ? '<button class="link" data-x="nazwa">Zmień nazwę</button>' : ''}${g?.wlasna ? '<button class="link" data-x="usun">Usuń gałąź</button>' : ''}`;
+  e.onclick = bezp(async v => {
+    const x = v.target.dataset.x; if (x === 'wroc') return drzewoEkran();
+    if (x === 'zatw') okno(`<h2>Zatwierdzić ${notatek(g.prop)}?</h2><p>Zostaną w gałęzi „${esc(g.nazwa)}” i nie pojawią się już w przeglądzie. Możesz to cofnąć.</p>`, 'Zatwierdź', async () => { const w = await zrob('zatwierdz', {id: g.id}); await odswiez(); dymek('Zatwierdzono: ' + w.ile, 1); });
+    if (x === 'nazwa') okno(`<h2>Nazwa gałęzi</h2><input id="ng" aria-label="Nazwa gałęzi" value="${esc(g.nazwa)}">`, 'Zapisz', async () => { const nazwa = $('#ng').value.trim(); await zrob('galaz_zapisz', {id: g.id, nazwa}); filtr.nazwa = nazwa; await odswiez(); });
+    if (x === 'usun') okno('<h2>Usunąć gałąź?</h2><p>Notatki zostaną i dostaną nowe propozycje.</p>', 'Usuń', async () => { await zrob('usun_galaz', {id: g.id}); await odswiez(true); await drzewoEkran(); });
+  });
+}
+
+/* ---- przegląd ---- */
+const GRUPY = {pewne: ['Puste i powtórzone', 'Bez etykiety, nic w nich nie ma albo są drugi raz w tym samym miejscu'], program: ['Program zebrań', 'Nazwiska i krótkie wpisy'], tytul: ['Sam tytuł', 'Zaznaczony fragment bez Twojej myśli'], krotkie: ['Bardzo krótkie', 'Do 8 słów, bez etykiety'], reszta: ['Bez rozpoznanego tematu', 'Sam wybierasz gałąź']}, PORCJA = 20;
+async function przeglad() {
+  sesja = null; const p = await api('/api/przeglad'), g = p.grupy, zost = Object.values(g).reduce((a, b) => a + b, 0), proc = Math.floor(100 * p.zrobione / Math.max(1, p.zrobione + zost));
+  const w = (k, n, o) => g[k] ? `<button class="wiersz" data-gr="${k}"><span><b>${esc(n)}</b>${o ? `<small>${esc(o)}</small>` : ''}</span><i>${g[k].toLocaleString('pl-PL')}</i></button>` : '';
+  await ekran('przeglad', `<div class="por prz"><h1>Przegląd</h1><p>Zobaczysz jedną notatkę naraz, po ${PORCJA} w porcji. Usunięte trafiają do kosza.</p>
+  <div class="post" role="img" aria-label="Przejrzane ${proc} procent"><span style="width:${proc}%"></span></div><p class="male">Przejrzane: ${p.zrobione.toLocaleString('pl-PL')}. Zostało: ${zost.toLocaleString('pl-PL')}. W koszu: ${p.kosz.toLocaleString('pl-PL')}.</p>
+  ${g.pewne ? `<div class="uw"><b>${notatek(g.pewne)} bez treści lub powtórzone</b><p>Nie mają etykiety. Możesz usunąć je od razu.</p><button class="gl" data-pewne="1">Przenieś do kosza</button> <button class="link" data-gr="pewne">Zobacz</button></div>` : ''}
+  ${g.program + g.tytul + g.krotkie ? '<h2>Zacznij od tych</h2>' : ''}${['program', 'tytul', 'krotkie'].map(k => w(k, ...GRUPY[k])).join('')}
+  <h2>Według tematu</h2>${p.pnie.map(x => w('pien-' + x.id, x.nazwa)).join('')}${w('reszta', ...GRUPY.reszta)}</div>`);
+  $('.prz').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.gr) return zacznij(b.dataset.gr);
+    if (b.dataset.pewne) okno(`<h2>Przenieść do kosza ${notatek(g.pewne)}?</h2><p>Możesz to cofnąć albo przywrócić je z kosza.</p>`, 'Przenieś', async () => { const r = await zrob('usun_pewne'); await odswiez(); await przeglad(); dymek('Do kosza: ' + notatek(r.ile), 1); }); });
+}
+async function zacznij(gr) { const w = await api('/api/kolejka?grupa=' + encodeURIComponent(gr)); sesja = {gr, k: w.guidy, i: 0, w: [], porcja: 0, n: {kosz: 0, zostaw: 0, galaz: 0}}; await karta(); }
+const nazwaGr = gr => GRUPY[gr]?.[0] || stan.drzewo.find(p => 'pien-' + p.id === gr)?.nazwa || '';
+async function karta() {
+  const s = sesja; let n = null; while (s.i < s.k.length && !(n = await api('/api/karta?guid=' + encodeURIComponent(s.k[s.i])))) s.i++;
+  const gora = `<div class="kg"><button class="link" data-c="koniec">‹ Przegląd</button><span class="male">${esc(nazwaGr(s.gr))}, zostało ${(s.k.length - s.i).toLocaleString('pl-PL')}</span><button class="link" data-c="cofnij" ${s.w.length ? '' : 'disabled'}>Cofnij</button></div>`;
+  if (!n || s.porcja >= PORCJA) await ekran('przeglad', `<div class="karty">${gora}<div class="pusto"><h1>${n ? 'Porcja gotowa' : 'Ta grupa jest gotowa'}</h1><p>Do kosza: ${s.n.kosz}. Zostawione: ${s.n.zostaw}. Na drzewie: ${s.n.galaz}.</p>${n ? `<button class="gl" data-c="dalej">Następne ${Math.min(PORCJA, s.k.length - s.i)}</button> ` : ''}<button class="zw" data-c="koniec">Zakończ</button></div></div>`);
+  else await ekran('przeglad', `<div class="karty">${gora}<article class="karta" id="karta"><small>${esc([n.zrodlo, data(n.utworzono)].filter(Boolean).join(' · '))}</small>${n.tytul ? `<h1>${esc(n.tytul)}</h1>` : ''}<div class="kt">${n.tresc ? naHtml(n.tresc) : '<p class="male">Bez treści</p>'}</div>${n.tagi.length ? `<p class="male">Etykiety: ${esc(n.tagi.map(t => t.trim()).join(', '))}</p>` : ''}<button class="link" data-c="otworz">Otwórz i popraw</button></article>
+  <div class="kd"><div class="kgal">${n.prop.map((x, i) => `<button class="${i ? 'prop' : 'gl'}" data-gal="${x.id}">${esc(x.nazwa)}</button>`).join('')}<button class="prop" data-c="inna">${n.prop.length ? 'Inna gałąź' : 'Wybierz gałąź'}</button></div><div class="kp"><button class="zw kosz" data-c="kosz">Do kosza</button><button class="zw" data-c="pomin">Później</button><button class="zw" data-c="zostaw">Zostaw</button></div></div></div>`);
+  let zaj = false; const guid = n?.guid;
+  const dec = async (co, galaz) => { if (zaj) return; zaj = true; try { await zrob('decyzja', {guid, co, galaz}); s.w.push({guid, co}); s.n[co]++; s.porcja++; s.i++; stan = await api('/api/stan'); await karta(); } finally { zaj = false; } };
+  $('.karty').onclick = bezp(async e => {
+    const b = e.target.closest('button'); if (!b || zaj) return; const c = b.dataset.c; if (b.dataset.gal) return dec('galaz', b.dataset.gal);
+    if (c === 'kosz' || c === 'zostaw') return dec(c); if (c === 'inna') return wybierzGalaz(id => dec('galaz', id));
+    if (c === 'pomin') { s.k.push(...s.k.splice(s.i, 1)); return karta(); } if (c === 'dalej') { s.porcja = 0; return karta(); }
+    if (c === 'koniec') { await odswiez(); return przeglad(); } if (c === 'otworz') { await otworz(guid); powrot = 'przeglad'; return; }
+    if (c === 'cofnij' && s.w.length) { const x = s.w.at(-1); await zrob('decyzja_cofnij', x); s.w.pop(); s.n[x.co]--; s.porcja = Math.max(0, s.porcja - 1); s.k = s.k.filter((g, i) => i < s.i || g !== x.guid); const j = s.k.indexOf(x.guid); if (j >= 0) { s.k.splice(j, 1); s.i--; } s.k.splice(s.i, 0, x.guid); stan = await api('/api/stan'); return karta(); }
+  });
+  const k = $('#karta'); if (!k) return; let x0 = null, y0, dx = 0;  // w lewo: kosz, w prawo: zostaw
+  k.onpointerdown = e => { if (e.pointerType !== 'mouse') { x0 = e.clientX; y0 = e.clientY; dx = 0; } }; k.onpointermove = e => { if (x0 === null) return; dx = e.clientX - x0; if (Math.abs(dx) > 12) { k.style.transform = `translateX(${dx}px) rotate(${dx / 40}deg)`; k.dataset.ruch = Math.abs(dx) < 100 ? '' : dx < 0 ? 'kosz' : 'zostaw'; } };
+  k.onpointerup = bezp(async () => { const d = dx; x0 = null; dx = 0; if (Math.abs(d) >= 100) return dec(d < 0 ? 'kosz' : 'zostaw'); k.style.transform = ''; k.dataset.ruch = ''; }); k.onpointercancel = () => { x0 = null; dx = 0; k.style.transform = ''; k.dataset.ruch = ''; };
+}
+for (const b of document.querySelectorAll('[data-ek]')) b.onclick = bezp(async () => {
+  if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') return drzewoEkran(); if (c === 'przeglad') return EKRANY.przeglad(); if (c === 'kopie') return $('#jw').onclick();
+  filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; pusto(); await odswiez();
+});
+
 /* ---- start ---- */
-const vv = window.visualViewport;  // klawiatura iOS nie może zasłaniać paska edytora
-if (vv) { const dop = () => { const k = innerHeight - vv.height > 80; document.body.style.height = k ? vv.height + 'px' : ''; if (k) scrollTo(0, 0); }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); }
+const vv = window.visualViewport;  // klawiatura iOS nie może zasłaniać paska edytora; przybliżenie palcami to nie klawiatura
+if (vv) { const dop = () => { if (vv.scale > 1.02) return; const k = innerHeight - vv.height > 120, s = document.body.style; document.body.classList.toggle('klaw', k); s.height = k ? vv.height + 'px' : ''; s.top = k ? vv.offsetTop + 'px' : ''; if (k) scrollTo(0, 0); }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); addEventListener('orientationchange', () => setTimeout(dop, 350)); }
+{ let byl = !!navigator.serviceWorker?.controller; navigator.serviceWorker?.addEventListener('controllerchange', () => { if (byl && !akt && !$('#okno').open && filtr.widok !== 'przeglad') location.reload(); byl = true; }); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 function start() {
   return (async () => {

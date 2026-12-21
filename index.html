@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="pl"><head><meta charset="utf-8"><title>Notatnik</title>
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
-<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Notatnik"><meta name="theme-color" content="#0f4a4f">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="ikona-180.png"><link rel="icon" href="ikona-180.png"><link rel="stylesheet" href="style.css"></head>
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Notatnik"><meta name="theme-color" content="#eff5f4"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="ikona-180.png"><link rel="icon" href="ikona-180.png"><link rel="stylesheet" href="czcionki.css"><link rel="stylesheet" href="style.css"></head>
 <body>
 <nav id="bok" aria-label="Działy i źródła">
   <div class="marka"><b>Notatnik</b><button id="nowa">Nowa notatka</button></div>
@@ -12,15 +12,16 @@
   <div class="zakl"><button id="z-dzialy">Działy</button><button id="z-zrodla">Biblia i publikacje</button></div>
   <input id="filtr" type="search" placeholder="Znajdź etykietę" aria-label="Znajdź etykietę">
   <div id="drzewo"></div>
-  <div class="dol"><button id="porzadki">Porządki w etykietach</button><button id="jw">JW Library i kopie<small id="jw-stan"></small></button></div>
+  <div class="dol"><button data-ek="drzewo">Drzewo myśli</button><button data-ek="przeglad">Przegląd notatek</button><button id="porzadki">Porządki w etykietach</button><button id="jw">JW Library i kopie<small id="jw-stan"></small></button></div>
 </nav>
 <section id="lista" aria-label="Lista notatek">
   <header><div class="rz"><button id="menu">Działy</button><input id="szukaj" type="search" placeholder="Szukaj" aria-label="Szukaj w notatkach" autocapitalize="off" autocorrect="off"><button id="nowa2" aria-label="Nowa notatka">+</button></div>
   <div class="rz"><h1 id="gdzie">Notatnik</h1><select id="sort" aria-label="Kolejność"><option value="">Domyślnie</option><option value="zmienione">Ostatnio zmieniane</option><option value="utworzone">Najnowsze</option><option value="najstarsze">Najstarsze</option><option value="tytul">Tytuł A–Z</option><option value="biblia">Kolejność biblijna</option></select></div>
   <div class="rz male"><span id="ile"></span><button id="zaznacz" class="link">Zaznacz kilka</button></div>
-  <div id="zbiorcze" hidden></div></header>
+  <div id="gal-akcje" hidden></div><div id="zbiorcze" hidden></div></header>
   <div id="wyniki"></div>
 </section>
 <main id="edytor"><div class="pusto"><h1>Otwieram notatki…</h1></div></main>
+<nav id="zakladki" aria-label="Główne"><button data-ek="lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Notatki</button><button data-ek="drzewo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-8M12 17l-5-4M12 15l5-4"/><circle cx="12" cy="8" r="5"/></svg>Drzewo</button><button data-ek="przeglad"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="13" height="14" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v11M8 14l2 2 4-4"/></svg>Przegląd</button><button data-ek="kopie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 13v7h14v-7"/></svg>Kopie</button></nav>
 <dialog id="okno"></dialog><div id="dymek" role="status"></div>
-<script src="sql-wasm.js"></script><script src="dzialy.js"></script><script src="silnik.js"></script><script src="app.js"></script></body></html>
+<script src="sql-wasm.js"></script><script src="dzialy.js"></script><script src="drzewo.js"></script><script src="silnik.js"></script><script src="app.js"></script></body></html>
