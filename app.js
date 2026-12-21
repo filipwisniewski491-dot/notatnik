@@ -1,0 +1,315 @@
+'use strict';
+const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const norm = s => s.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '').trim();
+const data = s => { const d = new Date((s || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); return isNaN(d) ? '' : d.toLocaleDateString('pl-PL', {day: 'numeric', month: 'short', year: 'numeric'}); };
+const odm = (n, a, b, c) => n.toLocaleString('pl-PL') + ' ' + (n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c);
+const notatek = n => odm(n, 'notatka', 'notatki', 'notatek');
+let stan = {}, filtr = {widok: 'wszystkie'}, akt = null, lista = [], razem = 0, zakl = 'dzialy', rozw = new Set(), zazn = null, czekaj = null, zapisuje = Promise.resolve(), nrListy = 0;
+
+let silnik = null;
+const api = (url, body) => silnik.api(url, body);
+const zrob = (co, d = {}) => api('/api/do/' + co, d);
+function dymek(t, cofnij) {
+  const e = $('#dymek'); e.textContent = t; clearTimeout(e.t);
+  if (cofnij) { const b = document.createElement('button'); b.textContent = 'Cofnij'; b.onclick = bezp(async () => { const w = await zrob('cofnij'); dymek('Cofnięto: ' + w.opis); await odswiez(); if (filtr.widok === 'porzadki') porzadki(); else if (akt) otworz(akt.guid); }); e.append(b); }
+  e.className = 'on'; e.t = setTimeout(() => e.className = '', cofnij ? 12000 : 4500);
+}
+const bezp = f => async (...a) => { try { return await f(...a); } catch (e) { dymek(e.message); } };
+
+const trzebaKopii = () => stan.zmiany > 0 && Date.now() - (Date.parse(stan.wlasna) || 0) > 7 * 864e5;
+
+/* ---- panel boczny ---- */
+async function odswiez(tylkoStan) { stan = await api('/api/stan'); bok(); if (!tylkoStan) await wczytaj(); }
+const przyc = (tekst, ile, f, on, cls = '') => `<button class="${on ? 'on' : ''} ${cls}" data-f="${esc(JSON.stringify(f))}"><span>${esc(tekst)}</span><i>${ile.toLocaleString('pl-PL')}</i></button>`;
+function bok() {
+  document.body.classList.toggle('gotowe', !!stan.gotowe); if (!stan.gotowe) { $('#widoki').innerHTML = $('#drzewo').innerHTML = ''; return; }
+  const l = stan.licz, w = [['wszystkie', 'Wszystkie'], ['przypiete', 'Przypięte'], ['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']];
+  $('#widoki').innerHTML = w.map(([k, n]) => przyc(n, l[k], {widok: k}, filtr.widok === k)).join('');
+  $('#z-dzialy').className = zakl === 'dzialy' ? 'on' : ''; $('#z-zrodla').className = zakl === 'zrodla' ? 'on' : '';
+  const f = norm($('#filtr').value); let h = '';
+  $('#filtr').placeholder = zakl === 'dzialy' ? 'Znajdź etykietę' : 'Znajdź księgę lub publikację';
+  if (zakl === 'dzialy') {
+    for (const d of stan.dzialy) {
+      const t = stan.tagi.filter(t => t.dzial === d && (!f || norm(t.nazwa).includes(f))).sort((a, b) => f ? 0 : b.ile - a.ile); if (!t.length) continue;
+      const o = f || rozw.has(d);
+      h += `<button data-d="${esc(d)}" class="${filtr.dzial === d ? 'on' : ''}"><span>${o ? '▾' : '▸'} ${esc(d)}</span><i>${t.length}</i></button>` + (o ? `<div class="pod">${f ? '' : `<button data-f="${esc(JSON.stringify({dzial: d}))}"><span>Cały dział</span></button>`}${t.map(t => przyc(t.nazwa.trim(), t.ile, {tag: t.nazwa}, filtr.tag === t.nazwa)).join('')}</div>` : '');
+    }
+  } else {
+    const b = stan.biblia.filter(k => !f || norm(k.nazwa).includes(f)), p = stan.publikacje.filter(k => !f || norm(k.nazwa).includes(f));
+    h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
+  }
+  $('#drzewo').innerHTML = h;
+  $('#jw-stan').textContent = stan.zmiany ? odm(stan.zmiany, 'zmiana czeka', 'zmiany czekają', 'zmian czeka') + ' na przeniesienie' : 'Kopia z ' + data(stan.kopia);
+  if (stan.gotowe && trzebaKopii()) $('#jw-stan').textContent += '. Pora na kopię Notatnika';
+}
+$('#bok').onclick = bezp(async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.d) { const d = b.dataset.d; rozw.has(d) ? rozw.delete(d) : rozw.add(d); return bok(); }
+  if (b.dataset.f) { filtr = JSON.parse(b.dataset.f); $('#szukaj').value = ''; document.body.classList.remove('menu', 'nota'); bok(); if (!akt) pusto(); await wczytaj(); }
+});
+$('#filtr').oninput = bok;
+for (const z of ['dzialy', 'zrodla']) $('#z-' + z).onclick = () => { zakl = z; $('#filtr').value = ''; bok(); };
+$('#menu').onclick = e => { e.stopPropagation(); document.body.classList.toggle('menu'); };
+document.addEventListener('click', e => { if (!e.target.closest('#bok')) document.body.classList.remove('menu'); });
+
+/* ---- lista ---- */
+function param(od = 0, guidy) { const p = new URLSearchParams({q: $('#szukaj').value, sort: $('#sort').value, od}); for (const k of ['widok', 'tag', 'dzial', 'ks', 'roz', 'pub']) if (filtr[k] !== undefined) p.set(k, filtr[k]); if (guidy) p.set('guidy', 1); return p; }
+async function wczytaj(dalej) {
+  if (!stan.gotowe) return;
+  const nr = ++nrListy, w = await api('/api/lista?' + param(dalej ? lista.length : 0)); if (nr !== nrListy) return;
+  lista = dalej ? lista.concat(w.notatki) : w.notatki; razem = w.razem;
+  $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie'}[filtr.widok];
+  $('#ile').textContent = notatek(razem) + (w.luzne ? ' – nie ma notatki ze wszystkimi słowami, pokazuję najbliższe' : '');
+  rysuj(); if (!dalej) $('#wyniki').scrollTop = 0;
+}
+function podsw(t) {
+  const sl = norm($('#szukaj').value).match(/[a-z0-9]{3,}/g); if (!sl) return esc(t);
+  return t.split(/([\p{L}\p{N}]+)/u).map(c => sl.some(s => norm(c).startsWith(s.length > 6 ? s.slice(0, -2) : s.length > 4 ? s.slice(0, -1) : s)) ? `<mark>${esc(c)}</mark>` : esc(c)).join('');
+}
+const ciecie = t => t.length <= 70 ? t.length : (t.lastIndexOf(' ', 70) > 20 ? t.lastIndexOf(' ', 70) : 70);
+function rysuj() {
+  $('#wyniki').innerHTML = lista.map(n => `<button class="poz ${akt?.guid === n.guid && !zazn || zazn?.has(n.guid) ? 'on' : ''}" data-g="${esc(n.guid)}">${zazn ? `<small>${zazn.has(n.guid) ? '☑ zaznaczona' : '☐'}</small>` : ''}<b>${n.kolor ? `<span class="kol k${+n.kolor}"></span>` : ''}${podsw(n.tytul || n.skrot.slice(0, ciecie(n.skrot)) || 'Pusta notatka')}</b>${n.tytul && n.skrot ? `<p>${podsw(n.skrot)}</p>` : n.skrot.length > 70 ? `<p>${podsw(n.skrot.slice(ciecie(n.skrot)))}</p>` : ''}<small>${esc([n.zrodlo, data(n.zmieniono)].filter(Boolean).join(' · '))}</small>${n.tagi.length ? `<small>${esc(n.tagi.map(t => t.trim()).join(', '))}</small>` : ''}</button>`).join('') || '<p class="male" style="padding:14px">Nic tu nie ma. Spróbuj krótszego słowa albo innego działu.</p>';
+  const z = $('#zbiorcze'); z.hidden = !zazn; $('#zaznacz').textContent = zazn ? 'Zakończ zaznaczanie' : 'Zaznacz kilka'; $('#zaznacz').hidden = filtr.widok === 'kosz';
+  if (zazn) z.innerHTML = `<button class="zw" data-z="wsz">Zaznacz ${razem}</button>` + (zazn.size ? `<button class="zw" data-z="tag">Dodaj etykietę (${zazn.size})</button><button class="zw" data-z="szkic">Zbierz w jeden szkic</button><button class="zw" data-z="kosz">Do kosza</button>` : '');
+}
+$('#wyniki').onclick = bezp(async e => {
+  const g = e.target.closest('.poz')?.dataset.g; if (!g) return;
+  if (zazn) { zazn.has(g) ? zazn.delete(g) : zazn.add(g); return rysuj(); }
+  if (filtr.widok === 'kosz') return okno('<h2>Przywrócić notatkę?</h2><p>Wróci na swoje miejsce razem z etykietami.</p>', 'Przywróć', async () => { await zrob('przywroc', {guid: g}); await odswiez(); await otworz(g); });
+  await otworz(g);
+});
+$('#wyniki').onscroll = bezp(async e => { const t = e.target; if (lista.length < razem && !t.w && t.scrollTop + t.clientHeight > t.scrollHeight - 500) { t.w = 1; try { await wczytaj(true); } finally { t.w = 0; } } });
+let tSz; $('#szukaj').oninput = () => { clearTimeout(tSz); tSz = setTimeout(bezp(() => wczytaj()), 160); };
+$('#sort').onchange = bezp(() => wczytaj());
+$('#zaznacz').onclick = () => { zazn = zazn ? null : new Set(); rysuj(); };
+$('#zbiorcze').onclick = bezp(async e => {
+  const z = e.target.dataset.z, guidy = [...(zazn || [])]; if (!z) return;
+  if (z === 'wsz') { zazn = new Set((await api('/api/lista?' + param(0, 1))).guidy); return rysuj(); }
+  if (z === 'tag') return okno(`<h2>Etykieta dla ${guidy.length} zaznaczonych</h2><input id="ot" list="otl" aria-label="Etykieta"><datalist id="otl">${stan.tagi.map(t => `<option value="${esc(t.nazwa)}">`).join('')}</datalist>`, 'Dodaj', async () => { const n = $('#ot').value.trim(); if (!n) throw Error('Wpisz nazwę etykiety.'); await zrob('tag_wielu', {guidy, nazwa: n}); zazn = null; await odswiez(); dymek('Dodano etykietę „' + n + '”', 1); });
+  if (z === 'kosz') { await zrob('usun_wiele', {guidy}); zazn = null; if (guidy.includes(akt?.guid)) { akt = null; pusto(); } await odswiez(); dymek('Przeniesiono do kosza: ' + guidy.length, 1); }
+  if (z === 'szkic') {
+    const w = await zrob('szkic', {guidy});
+    const h = w.notatki.map(n => `<h2>${esc(n.tytul || n.zrodlo || 'Notatka')}</h2>${naHtml(n.tresc)}<p>Źródło: <a data-note="${esc(n.guid)}">${esc(n.zrodlo || n.tytul || 'notatka')}</a></p><p><br></p>`).join('');
+    const d = document.createElement('div'); d.innerHTML = h; const r = await zrob('nowa', {tytul: 'Szkic z ' + guidy.length + ' notatek', tresc: naTekst(d), html: h}); zazn = null; await odswiez(); await otworz(r.guid);
+  }
+});
+
+/* ---- treść: HTML <-> zwykły tekst dla JW Library ---- */
+const naHtml = t => (t || '').split(/\r\n|\r|\n|\u2028/).map(l => `<p>${esc(l) || '<br>'}</p>`).join('');
+const BLOK = /^(P|DIV|H1|H2|H3|BLOCKQUOTE|LI|UL|OL)$/;
+function naTekst(k) {
+  const lin = []; let cur = null;
+  const dop = t => cur = (cur ?? '') + t, kon = () => { if (cur !== null) { lin.push(cur); cur = null; } };
+  (function idz(w, gl) {
+    for (const d of w.childNodes) {
+      if (d.nodeType === 3) dop(d.data.replace(/\u00a0/g, ' ')); 
+      else if (d.nodeName === 'BR') { if (d.nextSibling || cur === null) { cur ??= ''; if (d.nextSibling) kon(); } }
+      else if (BLOK.test(d.nodeName)) {
+        kon(); const li = d.nodeName === 'LI', lista = /^[UO]L$/.test(d.nodeName);
+        if (li) { const r = d.parentNode; dop('  '.repeat(Math.max(0, gl - 1)) + (r.nodeName === 'OL' ? [...r.children].indexOf(d) + 1 + '. ' : r.className === 'zad' ? (d.className === 'ok' ? '☑ ' : '☐ ') : '• ')); }
+        idz(d, gl + lista); kon();
+      } else idz(d, gl);
+    }
+  })(k, 0); kon(); return lin.join('\n');
+}
+function oczysc(html) {  // tylko dozwolone znaczniki i atrybuty
+  const zr = new DOMParser().parseFromString(html, 'text/html').body, ok = {B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', P: 'p', DIV: 'p', H1: 'h2', H2: 'h2', H3: 'h3', BLOCKQUOTE: 'blockquote', UL: 'ul', OL: 'ol', LI: 'li', BR: 'br', MARK: 'mark', A: 'a'};
+  const wy = document.createElement('div');
+  (function idz(z, d) {
+    for (const w of z.childNodes) {
+      if (w.nodeType === 3) { d.append(w.data); continue; } if (w.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(w.nodeName)) continue;
+      let n = ok[w.nodeName]; const tlo = w.nodeName === 'SPAN' && KOL[w.style.backgroundColor];
+      if (tlo) n = 'mark'; if (n === 'a' && !w.dataset.note) n = null; if (n === 'p' && [...w.children].some(c => BLOK.test(c.nodeName))) n = null;
+      if (!n) { idz(w, d); continue; }
+      const e = document.createElement(n);
+      if (n === 'mark') e.className = tlo || (/^c[1-4]$/.test(w.className) ? w.className : 'c1'); if (n === 'a') e.dataset.note = w.dataset.note;
+      if (n === 'ul' && w.className === 'zad') e.className = 'zad'; if (n === 'li' && w.className === 'ok') e.className = 'ok';
+      d.append(e); idz(w, e);
+    }
+  })(zr, wy); for (const p of wy.querySelectorAll('p')) if (!p.firstChild) p.remove(); return wy.innerHTML;
+}
+const KOL = {'rgb(255, 226, 122)': 'c1', 'rgb(185, 232, 176)': 'c2', 'rgb(180, 220, 247)': 'c3', 'rgb(249, 193, 214)': 'c4'}, BARWA = Object.fromEntries(Object.entries(KOL).map(([a, b]) => [b, a]));
+
+/* ---- edytor ---- */
+const NARZ = [['bold', '<b>B</b>', 'Pogrubienie (⌘B)'], ['italic', '<i>I</i>', 'Kursywa (⌘I)'], ['underline', '<u>U</u>', 'Podkreślenie (⌘U)'], ['h2', 'Nagłówek', 'Nagłówek'], ['h3', 'Podtytuł', 'Podtytuł'], ['p', 'Tekst', 'Zwykły tekst'], ['blockquote', 'Cytat', 'Cytat'], ['ul', '• Lista', 'Lista punktowana'], ['ol', '1. Lista', 'Lista numerowana'], ['zad', '☐ Zadania', 'Lista do odhaczania']];
+function pusto() {
+  akt = null; document.body.classList.remove('skup'); document.body.classList.remove('nota');
+  $('#edytor').innerHTML = stan.gotowe ? `<div class="pusto"><h1>Wybierz notatkę albo napisz nową</h1><p>Szukaj zwykłymi słowami, z polskimi znakami lub bez. Możesz też wpisać werset, na przykład „Jana 3:16”.</p><button class="gl" id="p-nowa">Nowa notatka</button></div>`
+    : `<div class="pusto"><h1>Wczytaj notatki z JW Library</h1><p>W JW Library zrób kopię zapasową i zapisz ją w Plikach. Potem wybierz ją tutaj. Notatki zostaną tylko na tym urządzeniu.</p><input type="file" id="plik" aria-label="Plik kopii"><p class="male">Możesz też wybrać kopię Notatnika z drugiego urządzenia.</p>${samodzielna ? '' : `<div id="instal" class="uw"><b>Najpierw dodaj Notatnik do ekranu początkowego</b><ol><li>W Safari dotknij przycisku Udostępnij.</li><li>Wybierz „Do ekranu początkowego”.</li><li>Otwórz Notatnik z nowej ikony i dopiero tam wczytaj kopię.</li></ol>Safari i ikona mają osobną pamięć, a w samym Safari notatki mogą zniknąć po tygodniu nieużywania.</div>`}</div>`;
+  $('#p-nowa')?.addEventListener('click', nowa); $('#plik')?.addEventListener('change', e => importuj(e.target.files[0]));
+}
+const samodzielna = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, waski = matchMedia('(max-width:700px)');
+function wejdz() { if (waski.matches && !document.body.classList.contains('nota')) history.pushState({nota: 1}, ''); document.body.classList.add('nota'); }
+async function naListe() { await zapisz(); document.body.classList.remove('nota', 'skup'); if (filtr.widok === 'porzadki') { filtr = {widok: 'wszystkie'}; pusto(); } await odswiez(); }
+const wroc = () => history.state?.nota ? history.back() : bezp(naListe)();
+addEventListener('popstate', () => { if (document.body.classList.contains('nota')) bezp(naListe)(); });
+async function otworz(g) {
+  await zapisz(); const n = await api('/api/notatka?guid=' + encodeURIComponent(g)); akt = n; akt.brudna = false; wejdz();
+  $('#edytor').innerHTML = `<div class="pasek"><button id="wroc">‹ Lista</button><span class="od"></span><span id="zapis">Zapisane</span><button id="skup">Skupienie</button></div>
+  <div class="kartka"><textarea id="tytul" rows="1" placeholder="Tytuł" aria-label="Tytuł"></textarea>
+  ${n.zrodlo ? `<div class="meta"><span>${esc(n.zrodlo)}</span>${n.url ? `<a href="${esc(n.app)}">Otwórz w JW Library</a><a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">jw.org</a>` : ''}</div>` : ''}
+  <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść notatki" data-pusta="Zacznij pisać"></div></div>
+  <div class="et" id="et"></div><div class="boczne" id="boczne"></div>
+  <div class="narz"><div id="panel" hidden></div><div class="guz"><button data-p="aa" aria-label="Czcionka, rozmiar i tło">Aa</button><button data-n="bold" aria-label="Pogrubienie"><b>B</b></button><button data-p="farby" aria-label="Zakreślacz"><span class="zakr">A</span></button><button data-n="zad" aria-label="Lista do odhaczania"><span class="kw"></span></button><button data-n="ul" aria-label="Lista punktowana">•&thinsp;—</button><button data-p="wiecej" aria-label="Więcej">•••</button></div></div>`;
+  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); wys(); etykiety(); boczne(); czyPusta();
+  $('#skup').onclick = () => $('#skup').textContent = document.body.classList.toggle('skup') ? 'Zakończ skupienie' : 'Skupienie'; if (document.body.classList.contains('skup')) $('#skup').textContent = 'Zakończ skupienie';
+  $('.guz').addEventListener('click', e => { const p = e.target.closest('[data-p]')?.dataset.p; panel(p && $('#panel').dataset.co !== p ? p : ''); });
+  $('#edytor').scrollTop = 0; $('#wroc').onclick = wroc;
+  $('#tytul').oninput = () => { wys(); zmiana(); }; $('#tytul').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#tresc').focus(); } };
+  const t = $('#tresc'); t.oninput = e => { if (e.inputType === 'insertParagraph') bezZakreslacza(); czyPusta(); zmiana(); }; t.onfocus = () => panel(''); document.execCommand('defaultParagraphSeparator', false, 'p');
+  t.onpaste = e => { e.preventDefault(); const h = e.clipboardData.getData('text/html'), x = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, h ? oczysc(h) : x.includes('\n') ? naHtml(x) : esc(x)); };
+  t.onclick = bezp(async e => { const a = e.target.closest('a[data-note]'); if (a) return otworz(a.dataset.note); const li = e.target.closest('ul.zad > li'); if (li && e.offsetX < 26 && e.target === li) { li.classList.toggle('ok'); if (!li.className) li.removeAttribute('class'); zmiana(); } });
+  t.onkeydown = e => { if (e.key === 'Tab' && document.queryCommandState('insertUnorderedList') | document.queryCommandState('insertOrderedList')) { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); } };
+  for (const p of document.querySelectorAll('.poz')) p.classList.toggle('on', p.dataset.g === g);
+}
+// Nowa linia po zakreślonym tekście zaczyna się bez zakreślacza.
+function bezZakreslacza() {
+  const s = getSelection(); let w = s.anchorNode; w = w?.nodeType === 3 ? w.parentElement : w; const b = w?.closest('p,li,h2,h3,div:not(#tresc)');
+  if (!b || !$('#tresc').contains(b) || b.textContent.trim() || !(b.querySelector('mark,span') || w.closest('mark,span'))) return;
+  b.innerHTML = '<br>'; s.collapse(b, 0); if (document.queryCommandValue('backColor') in KOL) document.execCommand('removeFormat');
+}
+const czyPusta = () => $('#tresc').classList.toggle('pusta', !$('#tresc').textContent.trim() && !$('#tresc').querySelector('li'));
+/* ---- wygląd: czcionka, rozmiar, tło ---- */
+const CZCIONKI = {ny: ['New York', 'ui-serif,"New York",Georgia,serif'], sf: ['San Francisco', 'system-ui,-apple-system,sans-serif'], ok: ['Zaokrąglona', 'ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif'], ge: ['Georgia', 'Georgia,serif'], av: ['Avenir', '"Avenir Next",Avenir,sans-serif'], ch: ['Charter', 'Charter,"Iowan Old Style",Georgia,serif'], no: ['Odręczna', 'Noteworthy,"Bradley Hand",cursive'], am: ['Maszynowa', '"American Typewriter",Courier,serif']};
+const ROZMIARY = [16, 18, 20, 23, 27], TLA = {auto: 'Jak w telefonie', jasne: 'Jasne', kremowe: 'Kremowe', ciemne: 'Ciemne'};
+const wyglad = {cz: 'ny', roz: 18, tlo: 'auto'}; try { Object.assign(wyglad, JSON.parse(localStorage.getItem('wyglad') || '{}')); } catch {}
+function ustawWyglad() { const d = document.documentElement; d.style.setProperty('--cz', (CZCIONKI[wyglad.cz] || CZCIONKI.ny)[1]); d.style.setProperty('--roz', (+wyglad.roz || 18) + 'px'); d.dataset.tlo = wyglad.tlo; }
+ustawWyglad();
+function panel(co) {
+  const p = $('#panel'); if (!p) return; p.dataset.co = co; p.hidden = !co; for (const b of document.querySelectorAll('.guz [data-p]')) b.classList.toggle('on', b.dataset.p === co);
+  const w = (k, v, t, st = '') => `<button data-w="${k}" data-v="${v}" class="${String(wyglad[k]) === String(v) ? 'on' : ''}" style='${st}'>${t}</button>`;
+  if (co === 'aa') p.innerHTML = `<div class="cz">${Object.entries(CZCIONKI).map(([k, [n, f]]) => w('cz', k, n, 'font-family:' + f)).join('')}</div><div class="rzad">${ROZMIARY.map((x, i) => w('roz', x, 'A', `font-size:${14 + i * 4}px`)).join('')}</div><div class="rzad tla">${Object.entries(TLA).map(([k, n]) => w('tlo', k, n)).join('')}</div>`;
+  if (co === 'farby') p.innerHTML = `<div class="rzad">${[1, 2, 3, 4].map(c => `<button class="farba c${c}" data-n="c${c}" aria-label="Zakreślacz ${c}"></button>`).join('')}<button data-n="czysc">Usuń</button></div>`;
+  if (co === 'wiecej') p.innerHTML = `<div class="cz">${NARZ.filter(x => !['bold', 'zad', 'ul'].includes(x[0])).map(([k, t, o]) => `<button data-n="${k}">${/^[biu]/.test(k) && k !== 'blockquote' ? `${t} ${o.split(' (')[0]}` : t}</button>`).join('')}<button data-n="czysc">Wyczyść format</button><button data-n="link">Połącz z notatką</button></div>`;
+  p.onclick = e => { const b = e.target.closest('[data-w]'); if (b) { wyglad[b.dataset.w] = b.dataset.w === 'roz' ? +b.dataset.v : b.dataset.v; try { localStorage.setItem('wyglad', JSON.stringify(wyglad)); } catch {} ustawWyglad(); wys(); panel('aa'); } else if (e.target.closest('[data-n]')) setTimeout(() => panel(''), 0); };
+}
+const wys = () => { const t = $('#tytul'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+$('#edytor').addEventListener('mousedown', e => { if (e.target.closest('.narz')) e.preventDefault(); });
+$('#edytor').addEventListener('click', bezp(async e => {
+  const k = e.target.closest('[data-n]')?.dataset.n; if (!k) return; const x = (a, b) => document.execCommand(a, false, b);
+  if (k === 'link') return polaczZ(); $('#tresc').focus();
+  if (/^(h2|h3|p|blockquote)$/.test(k)) x('formatBlock', '<' + k + '>'); else if (k === 'ul') x('insertUnorderedList'); else if (k === 'ol') x('insertOrderedList');
+  else if (k === 'zad') { if (!document.queryCommandState('insertUnorderedList')) x('insertUnorderedList'); let w = getSelection().anchorNode; w = (w?.closest ? w : w?.parentElement)?.closest('ul'); w?.classList.toggle('zad', true); }
+  else if (/^c\d/.test(k)) { x('styleWithCSS', true); x('hiliteColor', BARWA[k]); x('styleWithCSS', false); } else if (k === 'czysc') { x('removeFormat'); const s = getSelection(); if (s.rangeCount) for (const m of [...$('#tresc').querySelectorAll('mark')]) if (s.containsNode(m, true)) m.replaceWith(...m.childNodes); } else x(k);
+  czyPusta(); zmiana();
+}));
+function zmiana() { akt.brudna = true; $('#zapis').textContent = 'Piszesz…'; clearTimeout(czekaj); czekaj = setTimeout(bezp(zapisz), 700); }
+function zapisz() {
+  clearTimeout(czekaj); if (!akt?.brudna) return zapisuje; const n = akt, t = $('#tresc'); n.brudna = false;
+  const d = {guid: n.guid, tytul: $('#tytul').value, tresc: naTekst(t), html: oczysc(t.innerHTML)};
+  return zapisuje = zapisuje.catch(() => {}).then(async () => {
+    try { const w = await zrob('zapisz', d); if (akt === n) { n.wersety = w.wersety; if (!n.brudna) $('#zapis').textContent = 'Zapisane'; boczne(); } const l = lista.find(x => x.guid === n.guid); if (l) { l.tytul = d.tytul.trim(); l.skrot = d.tresc.slice(0, 190).replace(/\s+/g, ' '); l.zmieniono = w.zmieniono; rysuj(); } odswiez(!!l || !!$('#szukaj').value);
+      if (!n.tagi.length) { const x = await api('/api/notatka?guid=' + encodeURIComponent(n.guid)); if (akt === n && !n.tagi.length) { n.propozycje = x.propozycje; if (document.activeElement?.id !== 'nowatag') etykiety(); } } }
+    catch (e) { n.brudna = true; if (akt === n) $('#zapis').textContent = 'Nie zapisano!'; throw e; }
+  });
+}
+for (const z of ['pagehide', 'visibilitychange']) addEventListener(z, () => { if (akt?.brudna) zapisz().catch(() => {}); });
+function etykiety() {
+  const n = akt;
+  $('#et').innerHTML = n.tagi.map(t => `<span>${esc(t.trim())}<button data-u="${esc(t)}" aria-label="Zdejmij etykietę ${esc(t)}">×</button></span>`).join('') + `<div class="dod"><input id="nowatag" placeholder="Dodaj etykietę" autocomplete="off" aria-label="Dodaj etykietę"><div class="podp" hidden></div></div>` + n.propozycje.filter(t => !n.tagi.includes(t)).slice(0, waski.matches ? 3 : 5).map(t => `<button class="prop" data-p="${esc(t)}" title="Propozycja na podstawie treści">+ ${esc(t.trim())}</button>`).join('');
+  const i = $('#nowatag'), p = $('#et .podp'); let w = 0;
+  const pokaz = () => { const f = norm(i.value); if (!f) return p.hidden = true; const t = stan.tagi.filter(t => norm(t.nazwa).includes(f) && !n.tagi.includes(t.nazwa)).sort((a, b) => norm(b.nazwa).startsWith(f) - norm(a.nazwa).startsWith(f) || b.ile - a.ile).slice(0, 9); const jest = stan.tagi.some(t => norm(t.nazwa) === f);
+    p.innerHTML = t.map(t => `<button data-p="${esc(t.nazwa)}">${esc(t.nazwa.trim())} (${t.ile})</button>`).join('') + (jest ? '' : `<button data-p="${esc(i.value.trim())}">Utwórz „${esc(i.value.trim())}”</button>`); w = 0; p.hidden = false; p.children[0]?.classList.add('on'); };
+  i.oninput = pokaz; i.onkeydown = e => { const c = p.children; if (e.key === 'Enter' && !p.hidden) { e.preventDefault(); c[w]?.click(); } else if (/^Arrow(Up|Down)$/.test(e.key) && !p.hidden) { e.preventDefault(); c[w]?.classList.remove('on'); w = (w + (e.key === 'ArrowDown' ? 1 : c.length - 1)) % c.length; c[w].classList.add('on'); c[w].scrollIntoView({block: 'nearest'}); } else if (e.key === 'Escape') p.hidden = true; };
+  $('#et').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; const dod = b.dataset.p !== undefined, t = dod ? b.dataset.p : b.dataset.u; await zrob('tag', {guid: n.guid, nazwa: t, dodaj: dod}); n.tagi = dod ? [...new Set([...n.tagi, t])] : n.tagi.filter(x => x !== t); if (akt === n) { etykiety(); if (dod) $('#nowatag').focus(); } await odswiez(true); const l = lista.find(x => x.guid === n.guid); if (l) { l.tagi = n.tagi; rysuj(); } });
+}
+function boczne() {
+  const n = akt, l = (t, a) => a.length ? `<h2>${t}</h2>` + a.map(x => `<button data-o="${esc(x.guid)}">${esc(x.tytul || 'Bez tytułu')}<small>${esc(x.zrodlo)}</small></button>`).join('') : '';
+  $('#boczne').innerHTML = `<div class="rz" style="justify-content:flex-start"><button class="zw" style="width:auto" data-a="pin">${n.przyp ? 'Odepnij' : 'Przypnij'}</button><button class="zw" style="width:auto" data-a="hist">Poprzednie wersje (${n.historia.length})</button><button class="zw" style="width:auto" data-a="usun">Do kosza</button></div>` +
+    (n.wersety.length ? `<h2>Wersety w tej notatce</h2><div class="wer">${n.wersety.map(w => `<a href="${esc(w.app)}">${esc(w.nazwa)}</a>`).join('')}</div>` : '') + l('Notatki, które tu prowadzą', n.wskazuja) + l('Podobne notatki', n.podobne);
+  $('#boczne').onclick = bezp(async e => {
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.o) return otworz(b.dataset.o);
+    if (b.dataset.a === 'pin') { n.przyp = !n.przyp; await zrob('przypnij', {guid: n.guid, tak: n.przyp}); boczne(); await odswiez(true); }
+    if (b.dataset.a === 'usun') { await zapisz(); await zrob('usun_wiele', {guidy: [n.guid]}); pusto(); await odswiez(); dymek('Notatka jest w koszu', 1); }
+    if (b.dataset.a === 'hist') okno(`<h2>Poprzednie wersje</h2>${n.historia.map((h, i) => `<div class="hist"><h3>${new Date(h.kiedy).toLocaleString('pl-PL')} – ${esc(h.powod)}</h3><pre>${esc(h.tytul + '\n' + h.tresc)}</pre><button class="link" data-h="${i}">Przywróć tę wersję</button></div>`).join('') || '<p>Ta notatka nie ma jeszcze wcześniejszych wersji.</p>'}`, null, null, bezp(async e => { const i = e.target.dataset?.h; if (i === undefined) return; $('#tytul').value = n.historia[i].tytul; $('#tresc').innerHTML = naHtml(n.historia[i].tresc); wys(); zmiana(); await zapisz(); $('#okno').close(); }));
+  });
+}
+function polaczZ() {
+  const s = getSelection(), r = s.rangeCount && $('#tresc').contains(s.anchorNode) ? s.getRangeAt(0).cloneRange() : null;
+  okno('<h2>Połącz z notatką</h2><input id="pz" type="search" placeholder="Szukaj notatki" aria-label="Szukaj notatki"><div class="wyb" id="pzw"></div>', null, null, e => { const b = e.target.closest('[data-g]'); if (!b) return; $('#okno').close(); $('#tresc').focus(); if (r) { s.removeAllRanges(); s.addRange(r); } else { s.selectAllChildren($('#tresc')); s.collapseToEnd(); } document.execCommand('insertHTML', false, `<a data-note="${esc(b.dataset.g)}">${esc(b.dataset.t)}</a>&nbsp;`); zmiana(); });
+  let nr = 0; $('#pz').oninput = bezp(async e => { const x = ++nr, w = await api('/api/lista?' + new URLSearchParams({q: e.target.value})); if (x === nr) $('#pzw').innerHTML = w.notatki.slice(0, 12).map(n => { const t = n.tytul || n.skrot.slice(0, 60); return `<button data-g="${esc(n.guid)}" data-t="${esc(t)}">${esc(t)} <small>${esc(n.zrodlo)}</small></button>`; }).join(''); }); $('#pz').focus();
+}
+const nowa = bezp(async () => { document.body.classList.remove('menu'); if (!stan.gotowe) return; await zapisz(); const w = await zrob('nowa', {tagi: filtr.tag ? [filtr.tag] : []}); if (!filtr.tag) filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; await odswiez(); await otworz(w.guid); $('#tytul').focus(); });
+$('#nowa').onclick = $('#nowa2').onclick = nowa;
+addEventListener('keydown', e => { if (e.ctrlKey && e.key === 'n') { e.preventDefault(); nowa(); } if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); $('#szukaj').select(); } if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); bezp(zapisz)(); } });
+
+/* ---- okna ---- */
+function okno(h, tak, f, klik, zostaw) {
+  const o = $('#okno'); o.innerHTML = h + `<div class="rz"><button class="zw" id="o-nie">${tak ? 'Anuluj' : 'Zamknij'}</button>${tak ? `<button class="gl" id="o-tak">${tak}</button>` : ''}</div>`; o.onclick = klik || null;
+  $('#o-nie').onclick = () => o.close(); if (tak) $('#o-tak').onclick = bezp(async () => { await f(); if (!zostaw) o.close(); }); if (!o.open) o.showModal();
+}
+async function importuj(plik, o = {}) {
+  if (!plik) return; await zapisz(); dymek('Wczytuję…'); await new Promise(r => setTimeout(r, 60));
+  try {
+    const w = await silnik.importuj(new Uint8Array(await plik.arrayBuffer()), o); if ($('#okno').open) $('#okno').close(); akt = null; filtr = {widok: 'wszystkie'}; await odswiez(); pusto(); navigator.storage?.persist?.().catch(() => {});
+    dymek((w.zNotatnika ? 'Połączono z drugą kopią. ' : 'Wczytano. ') + 'Masz ' + notatek(w.notatek) + (w.konflikty ? `. Zmienione w obu miejscach: ${w.konflikty}, starsze wersje są w historii notatek` : ''), stan.cofnij);
+  } catch (e) {
+    if (e.kod === 'STARSZA') return okno('<h2>Ta kopia jest starsza</h2><p>Masz już wczytaną nowszą kopię z JW Library. Wczytanie starszej może cofnąć notatki do dawnego stanu.</p>', 'Wczytaj mimo to', () => importuj(plik, {...o, wymus: 1}), null, 1);
+    if (e.kod === 'BRAK') return okno(`<h2>Brakuje ${e.ile} ${e.ile === 1 ? 'notatki' : 'notatek'}</h2><p>Masz je w Notatniku, a w tej kopii ich nie ma. Zachowaj je, jeśli kopia jest z innego urządzenia. Usuń, jeśli skasowałeś je w JW Library.</p><button class="link" id="b-usun">Usuń je też z Notatnika</button>`, 'Zachowaj je', () => importuj(plik, {...o, brak: 'zachowaj'}), x => { if (x.target.id === 'b-usun') importuj(plik, {...o, brak: 'usun'}); }, 1);
+    dymek(e.message);
+  }
+}
+/* iOS otwiera arkusz udostępniania tylko od razu po dotknięciu, dlatego plik powstaje najpierw, a wysyła go drugi przycisk. */
+function oddajPlik(el, tekst, zrobPlik, po) {
+  const b = document.createElement('button'); b.className = 'gl'; b.textContent = tekst; el.replaceChildren(b);
+  b.onclick = bezp(async () => {
+    b.disabled = true; b.textContent = 'Przygotowuję…'; await zapisz(); await new Promise(r => setTimeout(r, 60));
+    try {
+      const p = await zrobPlik(), f = new File([p.dane], p.nazwa, {type: p.nazwa.endsWith('.zip') ? 'application/zip' : 'application/octet-stream'}); b.disabled = false; b.textContent = 'Udostępnij plik'; el.insertAdjacentHTML('beforeend', `<p class="male">${esc(p.nazwa)}, ${(p.dane.length / 1048576).toFixed(1).replace('.', ',')} MB</p>`);
+      b.onclick = bezp(async () => {
+        if (navigator.canShare?.({files: [f]})) { try { await navigator.share({files: [f]}); } catch (e) { if (e.name === 'AbortError') return; throw Error('Nie udało się udostępnić pliku: ' + e.message); } }
+        else { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = p.nazwa; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+        await po?.();
+      });
+    } catch (e) { b.disabled = false; b.textContent = tekst; throw e; }
+  });
+}
+$('#jw').onclick = bezp(async () => {
+  document.body.classList.remove('menu'); await zapisz(); if (!stan.gotowe) return pusto(); await odswiez(true);
+  okno(`<h2>JW Library i kopie</h2>
+  <h3>1. Wczytaj świeżą kopię z JW Library</h3><p>Zrób w JW Library kopię zapasową, zapisz ją w Plikach i wybierz tutaj. Twoje zmiany zostaną dołączone. Ostatnio wczytana: ${data(stan.kopia)}.</p><input type="file" id="plik2" aria-label="Plik kopii">
+  <h3>2. Przekaż notatki do JW Library</h3><p>${stan.zmiany ? 'Do przeniesienia: ' + odm(stan.zmiany, 'zmieniona notatka', 'zmienione notatki', 'zmienionych notatek') + '.' : 'Nie ma nowych zmian do przeniesienia.'} Po udostępnieniu wybierz JW Library i potwierdź przywrócenie.</p><div id="e-jw"></div>
+  <p class="uw">Przywracanie zastępuje wszystkie notatki i podkreślenia w JW Library na tym urządzeniu. Zawsze zaczynaj od kroku 1 i zachowaj tamtą kopię.</p>
+  <h3>Kopia Notatnika</h3><p>Zawiera też kolory, przypięcia, działy i historię. Zapisz ją w Plikach co jakiś czas, bo usunięcie Notatnika z ekranu kasuje notatki. Na drugim urządzeniu wczytaj ją w kroku 1, a zmiany się połączą. ${stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) + '.' : 'Nie masz jeszcze żadnej.'}</p><div id="e-wl"></div>`);
+  $('#plik2').onchange = e => importuj(e.target.files[0]);
+  oddajPlik($('#e-jw'), 'Przygotuj plik dla JW Library', () => silnik.eksportuj());
+  oddajPlik($('#e-wl'), 'Przygotuj kopię Notatnika', () => silnik.kopiaNotatnika(), async () => { await zrob('wlasna'); await odswiez(true); });
+});
+
+/* ---- porządki ---- */
+async function porzadki() {
+  await zapisz(); const p = await api('/api/porzadki'); akt = null; filtr = {widok: 'porzadki'}; bok(); wejdz(); document.body.classList.remove('menu');
+  const gr = (g, i, r) => `<div class="gr" data-r="${r}" data-i="${i}">${g.map(t => `<label><input type="checkbox" ${r === 'identyczne' ? 'checked' : ''} value="${esc(t.nazwa)}"><span>${esc(t.nazwa)}</span><i>${t.ile}</i></label>`).join('')}<div class="rz"><input value="${esc(g[0].nazwa.trim())}" aria-label="Nazwa po połączeniu"><button class="zw" data-c="polacz">Połącz zaznaczone</button></div></div>`;
+  $('#edytor').innerHTML = `<div class="por"><button id="wroc">‹ Lista</button><h1>Porządki w etykietach</h1><p>Masz ${odm(stan.tagi.length, 'etykietę', 'etykiety', 'etykiet')}, z czego ${p.pojedyncze} użyto tylko raz. Łączenie nie zmienia treści notatek i można je od razu cofnąć.</p>
+  ${p.puste.length ? `<h2>Nieużywane (${p.puste.length})</h2><p>${esc(p.puste.map(t => t.trim()).join(', '))}</p><button class="zw" data-c="puste">Usuń nieużywane</button>` : ''}
+  ${p.identyczne.length ? `<h2>Takie same, różnie zapisane (${p.identyczne.length})</h2><p>Różnią się tylko wielkością liter, spacją lub znakiem.</p><button class="gl" data-c="wszystkie">Połącz wszystkie ${p.identyczne.length}</button>${p.identyczne.map((g, i) => gr(g, i, 'identyczne')).join('')}` : ''}
+  ${p.podobne.length ? `<h2>Bardzo podobne (${p.podobne.length})</h2><p>To tylko podpowiedzi. Zaznacz te, które znaczą to samo.</p>${p.podobne.map((g, i) => gr(g, i, 'podobne')).join('')}` : ''}
+  <h2>Zmień pojedynczą etykietę</h2><div class="gr"><input id="pe" list="pel" placeholder="Wybierz etykietę" aria-label="Etykieta" style="width:100%"><datalist id="pel">${stan.tagi.map(t => `<option value="${esc(t.nazwa)}">`).join('')}</datalist><div class="rz"><input id="pn" placeholder="Nowa nazwa" aria-label="Nowa nazwa"><button class="zw" data-c="nazwa">Zmień nazwę</button></div><div class="rz"><select id="pd" aria-label="Dział">${stan.dzialy.map(d => `<option>${esc(d)}</option>`).join('')}</select><button class="zw" data-c="dzial">Przenieś do działu</button><button class="zw" data-c="usun">Usuń etykietę</button></div></div></div>`;
+  $('#wroc').classList.add('zawsze'); $('#wroc').onclick = wroc;
+  $('#pe').onchange = e => { const t = stan.tagi.find(t => t.nazwa === e.target.value); if (t) { $('#pd').value = t.dzial; $('#pn').value = t.nazwa.trim(); } };
+  $('.por').onclick = bezp(async e => {
+    const c = e.target.dataset.c; if (!c) return; const g = e.target.closest('.gr'), przew = $('#edytor').scrollTop; let kom = 'Gotowe';
+    const wyb = () => { const t = stan.tagi.find(t => t.nazwa === $('#pe').value); if (!t) throw Error('Najpierw wybierz etykietę z listy.'); return t.nazwa; };
+    if (c === 'polacz') { const z = [...g.querySelectorAll(':checked')].map(x => x.value), cel = g.querySelector('.rz input').value.trim(); if (z.length < 2) throw Error('Zaznacz co najmniej dwie etykiety.'); await zrob('polacz', {zrodla: z, cel}); kom = 'Połączono w „' + cel + '”'; }
+    if (c === 'wszystkie') { await zrob('polacz_wiele', {grupy: p.identyczne.map(g => ({zrodla: g.map(t => t.nazwa), cel: g[0].nazwa.trim()}))}); kom = 'Połączono takie same etykiety'; }
+    if (c === 'puste') { await zrob('usun_puste_tagi'); kom = 'Usunięto nieużywane etykiety'; }
+    if (c === 'nazwa') { const n = $('#pn').value.trim(); await zrob('polacz', {zrodla: [wyb()], cel: n}); kom = 'Nowa nazwa: „' + n + '”'; }
+    if (c === 'usun') { await zrob('usun_tag', {nazwa: wyb()}); kom = 'Usunięto etykietę, notatki zostały'; }
+    if (c === 'dzial') { await zrob('dzial', {nazwa: wyb(), dzial: $('#pd').value}); kom = 'Przeniesiono do działu „' + $('#pd').value + '”'; }
+    await odswiez(); await porzadki(); $('#edytor').scrollTop = przew; dymek(kom, c !== 'dzial');
+  });
+}
+$('#porzadki').onclick = bezp(() => stan.gotowe ? porzadki() : pusto());
+
+/* ---- start ---- */
+const vv = window.visualViewport;  // klawiatura iOS nie może zasłaniać paska edytora
+if (vv) { const dop = () => { const k = innerHeight - vv.height > 80; document.body.style.height = k ? vv.height + 'px' : ''; if (k) scrollTo(0, 0); }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+function start() {
+  return (async () => {
+    try { const SQL = await initSqlJs({locateFile: f => f}); silnik = new Silnik(SQL, new MagazynIDB()); await silnik.start(); history.replaceState(null, ''); await odswiez(); pusto(); }
+    catch (e) { console.error(e); $('#edytor').innerHTML = `<div class="pusto"><h1>Nie udało się otworzyć notatek</h1><p>${esc(e.message)}</p><p>Zamknij Notatnik i otwórz go ponownie. Potrzebny jest iOS 16.4 lub nowszy.</p></div>`; }
+  })();
+}
+// Dwie otwarte karty nadpisywałyby sobie zmiany.
+if (navigator.locks) navigator.locks.request('notatnik', {ifAvailable: true}, async l => { if (!l) { $('#edytor').innerHTML = '<div class="pusto"><h1>Notatnik jest już otwarty</h1><p>Zamknij drugą kartę i odśwież tę stronę.</p></div>'; return; } await start(); await new Promise(() => {}); }); else start();

@@ -1,0 +1,343 @@
+'use strict';
+/* Silnik Notatnika działający w całości na urządzeniu.
+   Kopia z JW Library jest przechowywana bez zmian; edycje są osobnym dziennikiem nakładanym na nią. */
+const KOL_LOK = ['BookNumber', 'ChapterNumber', 'DocumentId', 'Track', 'IssueTagNumber', 'KeySymbol', 'MepsLanguage', 'Type', 'Title', 'Specialty', 'Edition'];
+const KSIEGI = ('Rodzaju|Wyjścia|Kapłańska|Liczb|Powtórzonego Prawa|Jozuego|Sędziów|Rut|1 Samuela|2 Samuela|1 Królów|2 Królów|1 Kronik|2 Kronik|' +
+  'Ezdrasza|Nehemiasza|Estery|Hioba|Psalm|Przysłów|Kaznodziei|Pieśń nad Pieśniami|Izajasza|Jeremiasza|Lamentacje|Ezechiela|Daniela|Ozeasza|Joela|' +
+  'Amosa|Abdiasza|Jonasza|Micheasza|Nahuma|Habakuka|Sofoniasza|Aggeusza|Zachariasza|Malachiasza|Mateusza|Marka|Łukasza|Jana|Dzieje|Rzymian|' +
+  '1 Koryntian|2 Koryntian|Galatów|Efezjan|Filipian|Kolosan|1 Tesaloniczan|2 Tesaloniczan|1 Tymoteusza|2 Tymoteusza|Tytusa|Filemona|Hebrajczyków|' +
+  'Jakuba|1 Piotra|2 Piotra|1 Jana|2 Jana|3 Jana|Judy|Objawienie').split('|');
+const SKROTY = ('rdz wj kpl lb pwt joz sdz rut 1sm 2sm 1kl 2kl 1krn 2krn ezd neh est hi ps prz kzn pnp iz jer lam eze dn oz jl am abd jon mi nah hab ' +
+  'sof ag za mal mt mk lk jn dz rz 1ko 2ko gal ef flp kol 1ts 2ts 1tm 2tm tyt flm heb jak 1pt 2pt 1jn 2jn 3jn judy obj').split(' ');
+const DODATKOWE = {mat: 40, mar: 41, luk: 42, ap: 66, dan: 27, przyp: 20, psalmu: 19, psalmy: 19, rodz: 1};
+const NAZWY = {nwtsty: 'Biblia do studium', nwt: 'Biblia (Nowy Świat)', bi12: 'Biblia (starsze wydanie)', mwb: 'Program zebrań', w: 'Strażnica', wp: 'Strażnica (do rozpowszechniania)', g: 'Przebudźcie się!',
+  pt14: 'Kurs pionierski (pt14)', lff: 'Ciesz się życiem na zawsze!', bt: 'Dokładne świadectwo (Dzieje)', lmd: 'Miłość do ludzi', od: 'Zorganizowani do spełniania woli Jehowy', scels: 'Kurs dla starszych (scels)',
+  sfl: 'Podręcznik starszych (sfl)', it: 'Wnikliwe poznawanie Pism', jy: 'Jezus – droga, prawda i życie', th: 'Czytanie i nauczanie', be: 'Szkoła teokratyczna', km: 'Służba Królestwa', rr: 'Czyste wielbienie', lfb: 'Historie z Biblii', lvs: 'Miłość Boża'};
+const MAGAZYNY = ['meta', 'edycja', 'etyk', 'etyk_usun', 'bogata', 'przypiete', 'dzial', 'historia', 'kosz'];
+
+const normS = s => (s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+const teraz = () => new Date().toISOString().slice(0, 19) + 'Z';
+const czas = s => { const t = Date.parse((s || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); return isNaN(t) ? 0 : t; };
+const slowa = s => normS(s).match(/[a-z0-9]{2,}/g) || [];
+const rdzen = w => w.length >= 7 ? w.slice(0, -2) : w.length >= 5 ? w.slice(0, -1) : w;
+const dzialZReguly = t => { const n = normS(t); return (REGULY.find(([, r]) => r.test(n)) || ['Nieprzypisane'])[0]; };
+const nazwaPub = k => { if (NAZWY[k]) return NAZWY[k]; const m = /^(CO|CA-br|CA-co)-?pgm(\d\d)$/.exec(k || ''); return m ? {CO: 'Kongres', 'CA-br': 'Zgromadzenie z przedstawicielem', 'CA-co': 'Zgromadzenie obwodowe'}[m[1]] + ' 20' + m[2] : k || 'Inne'; };
+const bibl = (b, r, w) => String(+b).padStart(2, 0) + String(+r || 1).padStart(3, 0) + String(+w || 0).padStart(3, 0);
+const adres = p => ({url: 'https://www.jw.org/finder?wtlocale=P&' + p, app: 'jwlibrary:///finder?wtlocale=P&' + p});
+const WERSET = /(?<![\p{L}\p{N}_])((?:[123] ?)?[A-ZŁŚŻ][a-ząćęłńóśźż]{1,14}\.?)\s?(\d{1,3}):(\d{1,3})/gu;
+const NK = KSIEGI.map(normS), pamKs = new Map();
+function ksiega(tok) {
+  if (pamKs.has(tok)) return pamKs.get(tok);
+  const licz = () => {
+    const t = normS(tok).replace(/\./g, '').trim(), c = /^([123]) ?(.+)$/.exec(t), i = SKROTY.indexOf(t.replace(/ /g, ''));
+    if (i >= 0) return i + 1; if (Object.hasOwn(DODATKOWE, t)) return DODATKOWE[t];
+    const r = c ? c[2] : t; if (r.length < 3) return 0;
+    return NK.findIndex(n => { if (!!c !== /^\d/.test(n) || c && n[0] !== c[1]) return false; if (c) n = n.slice(2); return n.startsWith(r) || r.length >= 5 && n.slice(0, 4) === r.slice(0, 4) && Math.abs(n.length - r.length) <= 3; }) + 1;
+  };
+  const w = licz(); pamKs.set(tok, w); return w;
+}
+function wersety(t) { const w = new Map(); for (const m of (t || '').matchAll(WERSET)) { const b = ksiega(m[1]); if (b) w.set([b, m[2], m[3]].join(), {nazwa: `${KSIEGI[b - 1]} ${m[2]}:${m[3]}`, ...adres('bible=' + bibl(b, m[2], m[3]))}); } return [...w.values()].slice(0, 40); }
+const guid = () => crypto.randomUUID().toUpperCase();
+const klucz = (g, t) => g + '\u0001' + t;
+
+/* ---------- ZIP ---------- */
+const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ c >>> 1 : c >>> 1; t[i] = c; } return t; })();
+const crc32 = d => { let c = -1; for (let i = 0; i < d.length; i++) c = CRC[(c ^ d[i]) & 255] ^ c >>> 8; return (c ^ -1) >>> 0; };
+const przepusc = async (d, s) => new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(s)).arrayBuffer());
+function czytajZip(u) {
+  const v = new DataView(u.buffer, u.byteOffset, u.byteLength), zly = () => { throw Error('To nie jest prawidłowy plik kopii zapasowej.'); };
+  let e = u.length - 22; while (e >= 0 && e > u.length - 65600 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0 || v.getUint32(e, true) !== 0x06054b50) zly();
+  let p = v.getUint32(e + 16, true); const w = new Map();
+  for (let i = v.getUint16(e + 10, true); i--;) {
+    if (p + 46 > u.length || v.getUint32(p, true) !== 0x02014b50) zly();
+    const nl = v.getUint16(p + 28, true), nazwa = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl)), lok = v.getUint32(p + 42, true), dl = v.getUint32(p + 20, true);
+    const od = lok + 30 + v.getUint16(lok + 26, true) + v.getUint16(lok + 28, true); if (od + dl > u.length) zly();
+    w.set(nazwa, {nazwa, metoda: v.getUint16(p + 10, true), crc: v.getUint32(p + 16, true), rozm: v.getUint32(p + 24, true), dane: u.subarray(od, od + dl), czas: v.getUint32(p + 12, true)});
+    p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return w;
+}
+async function zPliku(w) {
+  if (w.metoda !== 0 && w.metoda !== 8) throw Error('Nieznany sposób kompresji w pliku kopii.');
+  const d = w.metoda ? await przepusc(w.dane, new DecompressionStream('deflate-raw')) : w.dane.slice();
+  if (crc32(d) !== w.crc) throw Error('Plik kopii jest uszkodzony. Zrób nową kopię.'); return d;
+}
+async function doPliku(nazwa, d, kompresuj = true) { return {nazwa, metoda: kompresuj ? 8 : 0, crc: crc32(d), rozm: d.length, dane: kompresuj ? await przepusc(d, new CompressionStream('deflate-raw')) : d}; }
+function piszZip(W) {
+  const cz = [], kat = []; let poz = 0; const T = new Date(), dos = ((T.getFullYear() - 1980 << 9 | T.getMonth() + 1 << 5 | T.getDate()) << 16 | T.getHours() << 11 | T.getMinutes() << 5 | T.getSeconds() >> 1) >>> 0;
+  for (const w of W) {
+    const n = new TextEncoder().encode(w.nazwa), wsp = (b, o) => { const v = new DataView(b.buffer); v.setUint16(o, 20, true); v.setUint16(o + 2, 0x800, true); v.setUint16(o + 4, w.metoda, true); v.setUint32(o + 6, w.czas ?? dos, true); v.setUint32(o + 10, w.crc, true); v.setUint32(o + 14, w.dane.length, true); v.setUint32(o + 18, w.rozm, true); v.setUint16(o + 22, n.length, true); return v; };
+    const l = new Uint8Array(30), c = new Uint8Array(46); wsp(l, 4).setUint32(0, 0x04034b50, true); const v = wsp(c, 6); v.setUint32(0, 0x02014b50, true); v.setUint16(4, 20, true); v.setUint32(42, poz, true);
+    cz.push(l, n, w.dane); kat.push(c, n); poz += 30 + n.length + w.dane.length;
+  }
+  const dl = kat.reduce((a, x) => a + x.length, 0), k = new Uint8Array(22), v = new DataView(k.buffer);
+  v.setUint32(0, 0x06054b50, true); v.setUint16(8, W.length, true); v.setUint16(10, W.length, true); v.setUint32(12, dl, true); v.setUint32(16, poz, true);
+  const wy = new Uint8Array(poz + dl + 22); let i = 0; for (const x of [...cz, ...kat, k]) { wy.set(x, i); i += x.length; } return wy;
+}
+
+/* ---------- pamięć urządzenia ---------- */
+class MagazynIDB {
+  async otworz() {
+    this.db = await new Promise((ok, zle) => { const r = indexedDB.open('notatnik', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('pliki'); }; r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); });
+    const t = this.db.transaction('kv'), s = t.objectStore('kv'), z = r => new Promise((ok, zle) => { r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); });
+    const [k, w] = await Promise.all([z(s.getAllKeys()), z(s.getAll())]); return k.map((x, i) => [x, w[i]]);
+  }
+  plik(n) { return new Promise((ok, zle) => { const r = this.db.transaction('pliki').objectStore('pliki').get(n); r.onsuccess = () => ok(r.result && new Uint8Array(r.result)); r.onerror = () => zle(r.error); }); }
+  pisz(op, pliki) {  // wszystko albo nic
+    return new Promise((ok, zle) => { const t = this.db.transaction(['kv', 'pliki'], 'readwrite'), s = t.objectStore('kv'), p = t.objectStore('pliki');
+      t.oncomplete = () => ok(); t.onabort = t.onerror = () => zle(t.error || Error('Brak miejsca w pamięci urządzenia.'));
+      for (const [k, v] of op) v === undefined ? s.delete(k) : s.put(v, k); for (const [k, v] of Object.entries(pliki)) p.put(v.slice().buffer, k); });
+  }
+}
+
+class Silnik {
+  constructor(SQL, mag) { this.SQL = SQL; this.mag = mag; this.op = new Map(); this.pliki = {}; this.D = Object.fromEntries(MAGAZYNY.map(m => [m, new Map()])); this.n = new Map(); this.tagi = new Set(); this.raw = null; this.cofka = null; }
+  async start() {
+    for (const [k, v] of await this.mag.otworz()) { const i = k.indexOf('/'); this.D[k.slice(0, i)]?.set(k.slice(i + 1), v); }
+    const b = await this.mag.plik('baza'); if (b) { this.baza = b; this.raw = this.czytajBaze(await zPliku(czytajZip(b).get('userData.db'))); this.zbuduj(); }
+  }
+  ust(m, k, v) { v === undefined ? this.D[m].delete(k) : this.D[m].set(k, v); this.op.set(m + '/' + k, v); }
+  meta(k) { return this.D.meta.get(k); }
+  async utrwal() { const op = this.op, pl = this.pliki; if (!op.size && !Object.keys(pl).length) return; this.op = new Map(); this.pliki = {}; try { await this.mag.pisz(op, pl); } catch (e) { this.op = new Map([...op, ...this.op]); this.pliki = {...pl, ...this.pliki}; throw Error('Nie udało się zapisać w pamięci urządzenia: ' + (e?.message || e)); } }
+
+  /* ---- odczyt kopii JW Library ---- */
+  czytajBaze(u8) {
+    let db; const W = {noty: new Map(), tagi: new Set(), ost: ''};
+    try {
+      db = new this.SQL.Database(u8); const kol = t => (db.exec(`PRAGMA table_info(${t})`)[0]?.values || []).map(r => r[1]);
+      if (db.exec('PRAGMA integrity_check')[0].values[0][0] !== 'ok') throw Error('Baza w tej kopii jest uszkodzona.');
+      if (!['Guid', 'Title', 'Content', 'LastModified', 'Created', 'BlockType'].every(k => kol('Note').includes(k)) || !KOL_LOK.every(k => kol('Location').includes(k))) throw Error('Ta kopia pochodzi z wersji JW Library, której Notatnik nie zna. Zaktualizuj JW Library i zrób nową kopię.');
+      W.ost = db.exec('SELECT LastModified FROM LastModified')[0].values[0][0];
+      const idz = (q, f) => { const s = db.prepare(q); while (s.step()) f(s.get()); s.free(); }, lok = new Map(), nid = new Map();
+      idz(`SELECT LocationId,${KOL_LOK} FROM Location`, r => lok.set(r[0], Object.fromEntries(KOL_LOK.map((k, i) => [k, r[i + 1]]))));
+      idz('SELECT n.NoteId,n.Guid,n.Title,n.Content,n.LastModified,n.Created,n.BlockType,n.BlockIdentifier,n.LocationId,u.ColorIndex,u.UserMarkGuid FROM Note n LEFT JOIN UserMark u USING(UserMarkId)', r => {
+        const x = {t: r[2] || '', c: r[3] || '', zm: r[4], utw: r[5], ref: {lok: lok.get(r[8]) || null, um: r[10], bt: r[6], bi: r[7], kolor: r[9] || 0}, tagi: []}; W.noty.set(r[1], x); nid.set(r[0], x); });
+      idz('SELECT Name FROM Tag WHERE Type=1', r => W.tagi.add(r[0]));
+      idz('SELECT m.NoteId,t.Name FROM TagMap m JOIN Tag t USING(TagId) WHERE t.Type=1 AND m.NoteId NOT NULL', r => nid.get(r[0])?.tagi.push(r[1]));
+      return W;
+    } catch (e) { if (/not a database|malformed/.test(e.message)) throw Error('Nie udało się odczytać bazy z tej kopii.'); throw e; } finally { db?.close(); }
+  }
+
+  /* ---- model w pamięci: kopia + dziennik zmian ---- */
+  zbuduj() {
+    this.n = new Map(); this.odwr = new Map(); this.dup = null; const zm = new Map();
+    for (const e of this.D.etyk.values()) { if (!zm.has(e.guid)) zm.set(e.guid, []); zm.get(e.guid).push(e); }
+    const etyk = (g, t) => { const s = new Set(t); for (const e of zm.get(g) || []) e.dodana ? s.add(e.nazwa) : s.delete(e.nazwa); return s; };
+    for (const [g, r] of this.raw.noty) { const e = this.D.edycja.get(g); if (!e?.usunieta) this.wstaw(g, e ? e.tytul : r.t, e ? e.tresc : r.c, e ? e.zmieniono : r.zm, r.utw, r.ref, etyk(g, r.tagi)); }
+    for (const [g, e] of this.D.edycja) if (!e.usunieta && !this.raw.noty.has(g)) this.wstaw(g, e.tytul, e.tresc, e.zmieniono, e.utworzono, e.ref, etyk(g, []));
+    const uz = this.uzycia(); this.tagi = new Set(uz.keys()); for (const t of this.raw.tagi) if (!this.D.etyk_usun.has(t)) this.tagi.add(t);
+  }
+  uzycia() { const m = new Map(); for (const n of this.n.values()) for (const t of n.tagi) m.set(t, (m.get(t) || 0) + 1); return m; }
+  wstaw(g, t, c, zm, utw, ref, tagi) {
+    const L = ref?.lok, d = {guid: g, tytul: t, tresc: c, zmieniono: zm, utworzono: utw, ref: ref || null, tagi, zrodlo: '', b: L?.BookNumber || 0, c: L?.ChapterNumber || 0, w: ref?.bt === 2 ? ref.bi : 0, k: L?.KeySymbol, kolor: ref?.kolor || 0, tz: czas(zm), tu: czas(utw), nt: normS(t), nc: normS(c)};
+    if (d.b) { d.zrodlo = `${KSIEGI[d.b - 1] || d.b} ${d.c || ''}${d.w ? ':' + d.w : ''}`; d.adr = 'bible=' + bibl(d.b, d.c, d.w); }
+    else if (L && (L.KeySymbol || L.DocumentId)) { const i = String(L.IssueTagNumber || ''); d.zrodlo = nazwaPub(L.KeySymbol) + (i.length >= 6 ? ` ${i.slice(4, 6)}/${i.slice(0, 4)}` : '') + (L.Title?.trim() ? ' – ' + L.Title.trim() : ''); if (L.DocumentId) d.adr = 'docid=' + L.DocumentId + (ref.bt === 1 ? '&par=' + ref.bi : ''); }
+    d.nz = normS(d.zrodlo); d.ne = normS([...tagi].join(' | ')); this.wyrzuc(g);
+    d.rdz = new Set(((d.nt + ' ' + d.nc).match(/[a-z0-9]{5,}/g) || []).map(x => x.slice(0, 6)));
+    for (const x of d.rdz) { let s = this.odwr.get(x); if (!s) this.odwr.set(x, s = new Set()); s.add(g); } this.n.set(g, d);
+  }
+  wyrzuc(g) { const s = this.n.get(g); if (s) { for (const x of s.rdz) this.odwr.get(x)?.delete(g); this.n.delete(g); } }
+
+  /* ---- odczyt dla ekranów ---- */
+  dzial(t) { return this.D.dzial.get(t) || dzialZReguly(t); }
+  zmianIle() { return new Set([...this.D.edycja.keys(), ...[...this.D.etyk.values()].map(e => e.guid)]).size; }
+  stan() {
+    if (!this.raw) return {gotowe: false}; const uz = this.uzycia(), bib = new Map(), pub = new Map(); let wsz = 0, bez = 0, puste = 0, prz = 0;
+    for (const n of this.n.values()) {
+      if (n.b) { if (!bib.has(n.b)) bib.set(n.b, new Map()); const m = bib.get(n.b); m.set(n.c, (m.get(n.c) || 0) + 1); } else if (n.k) pub.set(n.k, (pub.get(n.k) || 0) + 1);
+      if (n.nt || n.nc) { wsz++; if (!n.tagi.size) bez++; } else puste++; if (this.D.przypiete.has(n.guid)) prz++;
+    }
+    return {gotowe: true, dzialy: DZIALY, tagi: [...this.tagi].map(t => ({nazwa: t, ile: uz.get(t) || 0, dzial: this.dzial(t), s: normS(t)})).sort((a, b) => a.s < b.s ? -1 : 1),
+      biblia: [...bib].sort((a, b) => a[0] - b[0]).map(([nr, m]) => ({nr, nazwa: KSIEGI[nr - 1] || String(nr), ile: [...m.values()].reduce((a, b) => a + b, 0), rozdz: [...m].sort((a, b) => a[0] - b[0])})),
+      publikacje: [...pub].sort((a, b) => b[1] - a[1]).map(([k, ile]) => ({k, nazwa: nazwaPub(k), ile})), licz: {wszystkie: wsz, przypiete: prz, bez, puste, kosz: this.D.kosz.size},
+      zmiany: this.zmianIle(), kopia: this.meta('kopia_z'), urzadzenie: this.meta('urzadzenie'), wlasna: this.meta('wlasna'), wlasna_zm: this.meta('wlasna_zm'), cofnij: this.cofka?.powod};
+  }
+  ocena(n, term, frazy, wsz = true) {
+    let pkt = 0, traf = 0; for (const f of frazy) if (n.nt.includes(f)) pkt += 14; else if (n.nc.includes(f) || n.ne.includes(f)) pkt += 9; else return 0;
+    for (const [w, r] of term) { let p = 0; if (n.nt.includes(r)) p += n.nt.includes(w) ? 10 : 6; if (n.ne.includes(r)) p += n.ne.includes(w) ? 8 : 5; if (n.nc.includes(w)) p += 4 + Math.min(n.nc.split(w).length - 1, 5) * .4; else if (n.nc.includes(r)) p += 2; if (n.nz.includes(r)) p += 5; if (p) traf++; else if (wsz) return 0; pkt += p; }
+    return wsz || traf && traf * 2 >= term.length ? pkt : 0;
+  }
+  lista(q) {
+    const g = k => q.get(k) || '', szuk = g('q').trim(), widok = g('widok'), sort = g('sort'), P = this.D.przypiete; let W, luzne = false, term = [];
+    if (widok === 'kosz') W = [...this.D.kosz.values()].sort((a, b) => a.kiedy < b.kiedy ? 1 : -1).map(k => ({...k.n, nt: normS(k.n.tytul), nc: normS(k.n.tresc), ne: normS(k.n.tagi.join(' ')), nz: normS(k.n.zrodlo)}));
+    else {
+      W = [...this.n.values()].filter(n => { const pusta = !n.nt && !n.nc; return widok === 'puste' ? pusta : !pusta || g('tag') && n.tagi.has(g('tag')); });
+      if (widok === 'przypiete') W = W.filter(n => P.has(n.guid)); if (widok === 'bez') W = W.filter(n => !n.tagi.size); if (g('tag')) W = W.filter(n => n.tagi.has(g('tag')));
+      if (g('dzial')) { const z = new Set([...this.tagi].filter(t => this.dzial(t) === g('dzial'))); W = W.filter(n => [...n.tagi].some(t => z.has(t))); }
+      if (g('ks')) W = W.filter(n => n.b === +g('ks') && (!g('roz') || n.c === +g('roz'))); if (g('pub')) W = W.filter(n => n.k === g('pub') && !n.b);
+    }
+    const pkt = new Map();
+    if (szuk) {
+      const m = /^((?:[123] ?)?[^\d:]+?)\s*(\d{1,3})(?::(\d{1,3}))?$/.exec(szuk), ref = m && ksiega(m[1]), cudz = /["„”]([^"„”]+)["„”]/g, frazy = [...szuk.matchAll(cudz)].map(x => normS(x[1])); term = slowa(szuk.replace(cudz, ' ')).map(w => [w, rdzen(w)]);
+      for (const n of W) { let p; if (ref) { p = n.b === ref && n.c === +m[2] && (!m[3] || n.w === +m[3]) ? 100 : 0; if (!p) for (const x of (n.tytul + '\n' + n.tresc).matchAll(WERSET)) if (+x[2] === +m[2] && (!m[3] || +x[3] === +m[3]) && ksiega(x[1]) === ref) { p = 50; break; } } else p = this.ocena(n, term, frazy); if (p) pkt.set(n.guid, p); }
+      if (!pkt.size && term.length > 1 && !ref) { luzne = true; for (const n of W) { const p = this.ocena(n, term, frazy, false); if (p) pkt.set(n.guid, p); } }
+      W = W.filter(n => pkt.has(n.guid));
+    }
+    if (widok !== 'kosz') W.sort(szuk && !sort ? (a, b) => pkt.get(b.guid) - pkt.get(a.guid) || b.tz - a.tz : sort === 'najstarsze' ? (a, b) => a.tu - b.tu : sort === 'utworzone' ? (a, b) => b.tu - a.tu : sort === 'tytul' ? (a, b) => !a.nt - !b.nt || (a.nt < b.nt ? -1 : a.nt > b.nt ? 1 : 0)
+      : sort === 'biblia' || g('ks') && !sort ? (a, b) => (a.b || 99) - (b.b || 99) || a.c - b.c || a.w - b.w : (a, b) => b.tz - a.tz);
+    const od = +g('od') || 0;
+    return {razem: W.length, luzne, guidy: g('guidy') ? W.map(n => n.guid) : null, notatki: W.slice(od, od + 60).map(n => { let i = 0; for (const [, r] of term) { i = n.nc.indexOf(r); if (i >= 0) break; } i = Math.max(0, i - 50); return {guid: n.guid, tytul: n.tytul.trim(), skrot: (i ? '…' : '') + n.tresc.slice(i, i + 190).replace(/\s+/g, ' '), tagi: [...n.tagi], zrodlo: n.zrodlo, kolor: n.kolor, zmieniono: n.zmieniono}; })};
+  }
+  notatka(g) {
+    const n = this.n.get(g); if (!n) throw Error('Nie ma takiej notatki.'); const b = this.D.bogata.get(g), uz = this.uzycia(), tekst = ' ' + n.nt + ' ' + n.nc, N = this.n.size;
+    const pomin = new Set('ktos jest kiedy jehowa ktory ktorzy przez bycia moze tych naszych'.split(' ')), prop = [], zb = new Set(tekst.match(/[a-z0-9]{3,}/g) || []), poczatki = new Set(); for (const w of zb) for (let i = 3; i <= w.length; i++) poczatki.add(w.slice(0, i));
+    for (const t of this.tagi) { if (n.tagi.has(t) || !uz.get(t)) continue; const ws = slowa(t.includes(':') ? t.slice(t.indexOf(':') + 1) : t).filter(w => w.length >= 4 && !pomin.has(w)); if (ws.length && ws.every(w => poczatki.has(rdzen(w)))) prop.push([ws.length * 3 + Math.log(uz.get(t) + 1), t]); }
+    const pkt = new Map(); for (const x of n.rdz) { const s = this.odwr.get(x); if (s.size > 1 && s.size < N / 8) for (const o of s) if (o !== g) pkt.set(o, (pkt.get(o) || 0) + Math.log(N / s.size)); }
+    const kr = o => { const m = this.n.get(o); return {guid: o, tytul: m.tytul.trim() || m.tresc.trim().slice(0, 70), zrodlo: m.zrodlo}; }, wsk = `data-note="${g}"`;
+    return {guid: g, tytul: n.tytul, tresc: n.tresc, tagi: [...n.tagi], zrodlo: n.zrodlo, ...(n.adr ? adres(n.adr) : {}), kolor: n.kolor, zmieniono: n.zmieniono, utworzono: n.utworzono, html: b && b.tekst === n.tresc ? b.html : null, przyp: this.D.przypiete.has(g), wersety: wersety(n.tytul + '\n' + n.tresc),
+      propozycje: prop.sort((a, b) => b[0] - a[0]).slice(0, 8).map(x => x[1]), podobne: [...pkt].filter(x => x[1] > 9).map(([o, p]) => [o, p / Math.sqrt(8 + this.n.get(o).rdz.size)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => kr(x[0])),
+      wskazuja: [...this.D.bogata].filter(([o, x]) => o !== g && this.n.has(o) && x.html.includes(wsk)).map(x => kr(x[0])), historia: [...this.D.historia.values()].filter(h => h.guid === g).sort((a, b) => b.kiedy < a.kiedy ? -1 : 1).slice(0, 15)};
+  }
+
+  /* ---- zapis ---- */
+  doHistorii(g, tytul, tresc, powod) { this.ust('historia', guid(), {guid: g, tytul, tresc, kiedy: new Date().toISOString(), powod}); const h = [...this.D.historia].filter(x => x[1].guid === g).sort((a, b) => a[1].kiedy < b[1].kiedy ? -1 : 1); for (const [k] of h.slice(0, -15)) this.ust('historia', k); }
+  dziennik(g, z) { const n = this.n.get(g), s = this.D.edycja.get(g), r = this.raw.noty.get(g); this.ust('edycja', g, {guid: g, tytul: n?.tytul ?? '', tresc: n?.tresc ?? '', baza: r?.zm ?? null, utworzono: n?.utworzono ?? teraz(), ref: n?.ref ?? null, usunieta: 0, ...s, zmieniono: teraz(), ...z}); }
+  tag(g, t, dod) { const n = this.n.get(g); if (!n || !t || n.tagi.has(t) === dod) return; dod ? n.tagi.add(t) : n.tagi.delete(t); n.ne = normS([...n.tagi].join(' | ')); this.dup = null;
+    const wBazie = !!this.raw.noty.get(g)?.tagi.includes(t); this.ust('etyk', klucz(g, t), wBazie === dod ? undefined : {guid: g, nazwa: t, dodana: dod}); if (dod) { this.tagi.add(t); if (this.D.etyk_usun.has(t)) this.ust('etyk_usun', t); } }
+  usun(g) { const n = this.n.get(g); if (!n) return; this.ust('kosz', g, {kiedy: teraz(), ref: n.ref, n: {guid: g, tytul: n.tytul, tresc: n.tresc, tagi: [...n.tagi], zrodlo: n.zrodlo, kolor: n.kolor, zmieniono: n.zmieniono, utworzono: n.utworzono}});
+    this.dziennik(g, {usunieta: 1}); for (const [k, e] of this.D.etyk) if (e.guid === g) this.ust('etyk', k); this.wyrzuc(g); this.dup = null; }
+  przywroc(g) { const k = this.D.kosz.get(g); if (!k) throw Error('Tej notatki nie ma w koszu.'); const n = k.n, r = this.raw.noty.get(g); this.ust('kosz', g);
+    this.wstaw(g, n.tytul, n.tresc, teraz(), n.utworzono, k.ref, new Set(r?.tagi)); if (r && r.t === n.tytul && r.c === n.tresc) this.ust('edycja', g); else this.dziennik(g, {tytul: n.tytul, tresc: n.tresc, ref: k.ref, utworzono: n.utworzono, usunieta: 0});
+    for (const t of [...this.n.get(g).tagi]) if (!n.tagi.includes(t)) this.tag(g, t, false); for (const t of n.tagi) this.tag(g, t, true); }
+  skasujTag(t) { for (const n of this.n.values()) if (n.tagi.has(t)) this.tag(n.guid, t, false); this.tagi.delete(t); if (this.raw.tagi.has(t)) this.ust('etyk_usun', t, 1); this.dup = null; }
+  polacz(zr, cel) { cel = (cel || '').trim(); if (!cel) throw Error('Podaj nazwę etykiety.'); for (const z of zr) { if (z === cel) continue; for (const n of this.n.values()) if (n.tagi.has(z)) this.tag(n.guid, cel, true); this.skasujTag(z); } }
+  porzadki() {
+    if (this.dup) return this.dup; const uz = this.uzycia(), ile = t => uz.get(t) || 0, opis = a => a.map(t => ({nazwa: t, ile: ile(t)})).sort((a, b) => b.ile - a.ile || (a.nazwa !== a.nazwa.trim()) - (b.nazwa !== b.nazwa.trim()));
+    const gr = new Map(); for (const t of this.tagi) { const k = normS(t).replace(/[^a-z0-9❤]+/g, ' ').trim(); if (!gr.has(k)) gr.set(k, []); gr.get(k).push(t); }
+    const kl = [...gr.keys()].filter(k => k.length >= 4).sort(), rdz = k => [...new Set(k.split(' ').filter(w => w.length > 2).map(w => w.slice(0, 6)))].sort().join(), cyf = k => (k.match(/\d+/g) || []).join(), rodz = new Map(kl.map(k => [k, k])), kor = k => { while (rodz.get(k) !== k) k = rodz.get(k); return k; };
+    const lcs = (a, b) => { let p = new Uint16Array(b.length + 1); for (const x of a) { const q = new Uint16Array(b.length + 1); for (let j = 0; j < b.length; j++) q[j + 1] = x === b[j] ? p[j] + 1 : Math.max(p[j + 1], q[j]); p = q; } return p[b.length]; };
+    for (let i = 0; i < kl.length; i++) for (let j = i + 1; j < kl.length; j++) { const a = kl[i], b = kl[j]; if (a.slice(0, 3) !== b.slice(0, 3)) break; if (cyf(a) !== cyf(b)) continue; if (rdz(a) && rdz(a) === rdz(b) || Math.min(a.length, b.length) >= 6 && Math.abs(a.length - b.length) <= 4 && 2 * lcs(a, b) / (a.length + b.length) > .92) { const x = kor(a), y = kor(b); if (x !== y) rodz.set(y, x); } }
+    const pod = new Map(); for (const k of kl) { const r = kor(k); if (!pod.has(r)) pod.set(r, []); pod.get(r).push(k); }
+    return this.dup = {identyczne: [...gr].filter(([k, v]) => k && v.length > 1).map(x => opis(x[1])), podobne: [...pod.values()].filter(v => v.length > 1).map(v => opis(v.flatMap(k => gr.get(k)))), puste: [...this.tagi].filter(t => !ile(t)).sort(), pojedyncze: [...this.tagi].filter(t => ile(t) === 1).length};
+  }
+
+  /* ---- cofanie operacji zbiorczych i wczytania ---- */
+  migawka(powod, zBaza) { this.cofka = {powod, D: Object.fromEntries(MAGAZYNY.map(m => [m, new Map(this.D[m])])), baza: zBaza ? this.baza : null, raw: this.raw}; }
+  odtworz(c) { for (const m of MAGAZYNY) { for (const k of [...this.D[m].keys()]) if (!c.D[m].has(k)) this.ust(m, k); for (const [k, v] of c.D[m]) if (this.D[m].get(k) !== v) this.ust(m, k, v); } this.raw = c.raw; if (c.baza) { this.baza = c.baza; this.pliki.baza = c.baza; } if (this.raw) this.zbuduj(); }
+  async cofnij() { const c = this.cofka; if (!c) throw Error('Nie ma czego cofać.'); this.odtworz(c); await this.utrwal(); this.cofka = null; return {opis: c.powod}; }
+
+  /* ---- wczytywanie ---- */
+  async importuj(u8, o = {}) {
+    const z = czytajZip(u8), swoja = z.has('dodatki.json'); if (!swoja && !(z.has('manifest.json') && z.has('userData.db'))) throw Error('To nie jest kopia z JW Library ani z Notatnika.');
+    const c = {D: Object.fromEntries(MAGAZYNY.map(m => [m, new Map(this.D[m])])), baza: this.baza, raw: this.raw}, st = this.cofka; let w;
+    try { if (this.raw) this.migawka('wczytanie kopii', true); w = swoja ? await this.zNotatnika(z, o) : await this.zJW(u8, z, o); this.zbuduj(); }
+    catch (e) { this.odtworz(c); this.op.clear(); this.pliki = {}; this.cofka = st; throw e; }
+    await this.utrwal(); return {ok: 1, notatek: this.n.size, ...w};
+  }
+  async zJW(u8, z, o) {
+    const man = JSON.parse(new TextDecoder().decode(await zPliku(z.get('manifest.json')))), B = this.czytajBaze(await zPliku(z.get('userData.db'))); let nal = 0, konf = 0, nowych = 0;
+    if (this.raw) {
+      if (!o.wymus && czas(B.ost) < czas(this.meta('baza_zm'))) throw Object.assign(Error('STARSZA'), {kod: 'STARSZA'});
+      const brak = [...this.n.values()].filter(n => this.raw.noty.has(n.guid) && !B.noty.has(n.guid)), bez = brak.filter(n => !this.D.edycja.has(n.guid));
+      if (bez.length && !o.brak) throw Object.assign(Error('BRAK'), {kod: 'BRAK', ile: bez.length});
+      for (const n of brak) { const e = this.D.edycja.has(n.guid); if (!e && o.brak !== 'zachowaj') continue; if (!e) this.ust('edycja', n.guid, {guid: n.guid, tytul: n.tytul, tresc: n.tresc, zmieniono: n.zmieniono, baza: null, utworzono: n.utworzono, ref: n.ref, usunieta: 0}); for (const t of n.tagi) this.ust('etyk', klucz(n.guid, t), {guid: n.guid, nazwa: t, dodana: true}); }
+      for (const g of B.noty.keys()) if (!this.raw.noty.has(g) && !this.D.edycja.has(g)) nowych++;
+    }
+    for (const [g, e] of [...this.D.edycja]) {
+      const r = B.noty.get(g), zmTel = r && (!e.baza || czas(r.zm) !== czas(e.baza)), nowsza = zmTel && czas(r.zm) > czas(e.zmieniono), koniec = () => this.ust('edycja', g);
+      if (e.usunieta) { if (!r) koniec(); else if (nowsza) { koniec(); this.ust('kosz', g); } }
+      else if (!r) nal++; else if (r.t === e.tytul && r.c === e.tresc) koniec();
+      else if (nowsza) { this.doHistorii(g, e.tytul, e.tresc, 'wersja z Notatnika (w JW Library była nowsza)'); konf++; koniec(); }
+      else { if (zmTel) { this.doHistorii(g, r.t, r.c, 'wersja z JW Library (w Notatniku była nowsza)'); konf++; this.ust('edycja', g, {...e, baza: r.zm}); } nal++; }
+    }
+    for (const [k, e] of [...this.D.etyk]) { const r = B.noty.get(e.guid); if (r ? r.tagi.includes(e.nazwa) === !!e.dodana : !this.D.edycja.has(e.guid)) this.ust('etyk', k); }
+    for (const t of [...this.D.etyk_usun.keys()]) if (!B.tagi.has(t)) this.ust('etyk_usun', t);
+    this.raw = B; this.baza = u8; this.pliki.baza = u8;
+    for (const [k, v] of [['baza_zm', B.ost], ['kopia_z', man.creationDate || B.ost], ['urzadzenie', man.userDataBackup?.deviceName || '']]) this.ust('meta', k, v);
+    return {nowych, nalozone: nal, konflikty: konf};
+  }
+  /* Kopia z Notatnika (np. z drugiego urządzenia): łączy, nie zastępuje. */
+  async zNotatnika(z, o) {
+    const J = JSON.parse(new TextDecoder().decode(await zPliku(z.get('dodatki.json')))), T = m => J.dane?.[m] || [], ichMeta = Object.fromEntries(T('meta')), ichBaza = await zPliku(z.get('baza.jwlibrary')); if (J.wersja !== 1) throw Error('Ta kopia pochodzi z innej wersji Notatnika.');
+    if (!this.raw) { const zb = czytajZip(ichBaza); this.raw = this.czytajBaze(await zPliku(zb.get('userData.db'))); this.baza = ichBaza; this.pliki.baza = ichBaza; for (const m of MAGAZYNY) for (const [k, v] of T(m)) this.ust(m, k, v); return {}; }
+    let w = {}, konf = 0; const zb = czytajZip(ichBaza), inne = ichMeta.urzadzenie !== this.meta('urzadzenie');
+    if (czas(ichMeta.baza_zm) > czas(this.meta('baza_zm'))) w = await this.zJW(ichBaza, zb, {brak: o.brak || 'zachowaj'});
+    else if (inne) { const B = this.czytajBaze(await zPliku(zb.get('userData.db'))); for (const [g, r] of B.noty) if (!this.n.has(g) && !this.D.edycja.has(g)) { this.ust('edycja', g, {guid: g, tytul: r.t, tresc: r.c, zmieniono: r.zm, baza: null, utworzono: r.utw, ref: r.ref, usunieta: 0}); for (const t of r.tagi) this.ust('etyk', klucz(g, t), {guid: g, nazwa: t, dodana: true}); } }
+    this.zbuduj();
+    for (const [g, e] of T('edycja')) {
+      const n = this.n.get(g), r = this.raw.noty.get(g), my = this.D.edycja.get(g), wpis = {...e, baza: r?.zm ?? null};
+      if (!n) { if (!e.usunieta && !(my?.usunieta && czas(my.zmieniono) >= czas(e.zmieniono))) { this.ust('edycja', g, wpis); this.ust('kosz', g); } continue; }
+      if (!e.usunieta && n.tytul === e.tytul && n.tresc === e.tresc) continue;
+      if (czas(e.zmieniono) > n.tz) { if (e.usunieta) { this.usun(g); if (this.D.edycja.has(g)) this.ust('edycja', g, {...this.D.edycja.get(g), zmieniono: e.zmieniono}); } else { this.doHistorii(g, n.tytul, n.tresc, 'wersja z tego urządzenia (druga była nowsza)'); this.ust('edycja', g, wpis); konf++; } }
+      else if (!e.usunieta) { this.doHistorii(g, e.tytul, e.tresc, 'wersja z drugiego urządzenia (tutejsza była nowsza)'); konf++; }
+    }
+    this.zbuduj(); for (const [k, e] of T('etyk')) if (!this.D.etyk.has(k)) this.tag(e.guid, e.nazwa, !!e.dodana);
+    for (const [t] of T('etyk_usun')) if (this.raw.tagi.has(t)) this.ust('etyk_usun', t, 1);
+    for (const [g, b] of T('bogata')) { const n = this.n.get(g), my = this.D.bogata.get(g); if (n && b.tekst === n.tresc && my?.tekst !== n.tresc) this.ust('bogata', g, b); }
+    for (const m of ['przypiete', 'dzial', 'historia']) for (const [k, v] of T(m)) if (!this.D[m].has(k)) this.ust(m, k, v);
+    return {...w, konflikty: (w.konflikty || 0) + konf, zNotatnika: 1};
+  }
+
+  /* ---- pliki wyjściowe ---- */
+  async kopiaNotatnika() {
+    if (!this.raw) throw Error('Najpierw wczytaj kopię z JW Library.');
+    const J = {wersja: 1, dane: Object.fromEntries(MAGAZYNY.map(m => [m, [...this.D[m]]]))};
+    const u8 = piszZip([await doPliku('dodatki.json', new TextEncoder().encode(JSON.stringify(J))), await doPliku('baza.jwlibrary', this.baza, false)]);
+    return {nazwa: `Notatnik_kopia_${this.dzis()}.notatnik.zip`, dane: u8};
+  }
+  dzis() { const d = new Date(), z = x => String(x).padStart(2, 0); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; }
+  async eksportuj() {
+    if (!this.raw) throw Error('Najpierw wczytaj kopię z JW Library.'); const Z = czytajZip(this.baza), db = new this.SQL.Database(await zPliku(Z.get('userData.db'))); let u8; const t = teraz();
+    try {
+      const jed = (q, p) => { const s = db.prepare(q); try { s.bind(p); return s.step() ? s.get() : null; } finally { s.free(); } }, id = () => jed('SELECT last_insert_rowid()', [])[0], nota = g => jed('SELECT NoteId FROM Note WHERE Guid=?', [g])?.[0];
+      db.run('PRAGMA foreign_keys=ON'); db.run('BEGIN');
+      for (const [g, e] of this.D.edycja) {
+        const n = nota(g); if (e.usunieta) { if (n) { db.run('DELETE FROM TagMap WHERE NoteId=?', [n]); db.run('DELETE FROM Note WHERE NoteId=?', [n]); } continue; }
+        if (n) { db.run('UPDATE Note SET Title=?,Content=?,LastModified=? WHERE NoteId=?', [e.tytul, e.tresc, e.zmieniono, n]); continue; }
+        let lid = null, uid = null, bt = 0, bi = null; const L = e.ref?.lok;
+        if (L) { const K = KOL_LOK.filter(k => k !== 'Title'); lid = jed('SELECT LocationId FROM Location WHERE ' + K.map(k => k + ' IS ?').join(' AND '), K.map(k => L[k]))?.[0]; if (!lid) { db.run(`INSERT INTO Location(${KOL_LOK}) VALUES(${KOL_LOK.map(() => '?')})`, KOL_LOK.map(k => L[k])); lid = id(); } bt = e.ref.bt; bi = e.ref.bi; if (e.ref.um) uid = jed('SELECT UserMarkId FROM UserMark WHERE UserMarkGuid=?', [e.ref.um])?.[0] ?? null; }
+        db.run('INSERT INTO Note(Guid,UserMarkId,LocationId,Title,Content,LastModified,Created,BlockType,BlockIdentifier) VALUES(?,?,?,?,?,?,?,?,?)', [g, uid, lid, e.tytul, e.tresc, e.zmieniono, e.utworzono, bt, bi]);
+      }
+      for (const e of this.D.etyk.values()) {
+        const n = nota(e.guid); if (!n) continue; let tg = jed('SELECT TagId FROM Tag WHERE Type=1 AND Name=?', [e.nazwa])?.[0];
+        if (!e.dodana) { if (tg) db.run('DELETE FROM TagMap WHERE TagId=? AND NoteId=?', [tg, n]); continue; }
+        if (!tg) { db.run('INSERT INTO Tag(Type,Name) VALUES(1,?)', [e.nazwa]); tg = id(); }
+        if (!jed('SELECT 1 FROM TagMap WHERE TagId=? AND NoteId=?', [tg, n])) db.run('INSERT INTO TagMap(NoteId,TagId,Position) VALUES(?,?,(SELECT coalesce(max(Position),-1)+1 FROM TagMap WHERE TagId=?))', [n, tg, tg]);
+      }
+      for (const x of this.D.etyk_usun.keys()) db.run('DELETE FROM Tag WHERE Type=1 AND Name=? AND TagId NOT IN (SELECT TagId FROM TagMap)', [x]);
+      const poz = new Map(), W = db.exec('SELECT TagMapId,TagId FROM TagMap ORDER BY TagId,Position')[0]?.values || []; db.run('UPDATE TagMap SET Position=-1-TagMapId'); const s = db.prepare('UPDATE TagMap SET Position=? WHERE TagMapId=?'); for (const [i, g] of W) { const p = poz.get(g) || 0; s.run([p, i]); poz.set(g, p + 1); } s.free();
+      db.run('UPDATE LastModified SET LastModified=?', [t]); db.run('COMMIT');
+      if (db.exec('PRAGMA integrity_check')[0].values[0][0] !== 'ok' || db.exec('PRAGMA foreign_key_check').length || jed('SELECT count(*) FROM Note', [])[0] !== this.n.size) throw Error('Kontrola bazy nie powiodła się, plik nie powstał.');
+      db.run('VACUUM'); u8 = db.export();
+    } finally { db.close(); }
+    const nazwa = `Notatnik_${this.dzis()}.jwlibrary`, man = JSON.parse(new TextDecoder().decode(await zPliku(Z.get('manifest.json')))), skrot = [...new Uint8Array(await crypto.subtle.digest('SHA-256', u8))].map(b => b.toString(16).padStart(2, 0)).join('');
+    man.name = nazwa; man.creationDate = t.replace('Z', '+00:00'); Object.assign(man.userDataBackup, {hash: skrot, lastModifiedDate: t});
+    return {nazwa, dane: piszZip([await doPliku('manifest.json', new TextEncoder().encode(JSON.stringify(man))), await doPliku('userData.db', u8), ...[...Z.values()].filter(x => x.nazwa !== 'manifest.json' && x.nazwa !== 'userData.db')])};
+  }
+
+  /* ---- wejście z ekranów ---- */
+  async polecenie(co, d) {
+    if (co === 'cofnij') return this.cofnij(); if (!this.raw) throw Error('Najpierw wczytaj kopię z JW Library.');
+    const zb = {polacz: 'łączenie etykiet', polacz_wiele: 'łączenie etykiet', usun_tag: 'usunięcie etykiety', usun_puste_tagi: 'usunięcie pustych etykiet', tag_wielu: 'etykieta dla wielu notatek', usun_wiele: 'przeniesienie do kosza'};
+    if (zb[co]) this.migawka(zb[co]); else if (co !== 'szkic' && co !== 'wlasna') this.cofka = null; const w = this.rob(co, d) || {}; await this.utrwal(); return {ok: 1, ...w};
+  }
+  rob(co, d) {
+    const g = d.guid, n = this.n.get(g);
+    switch (co) {
+      case 'zapisz': { if (!n) throw Error('Nie ma takiej notatki.');
+        if (n.tytul !== d.tytul || n.tresc !== d.tresc) { const ost = Math.max(0, ...[...this.D.historia.values()].filter(h => h.guid === g).map(h => czas(h.kiedy))); if ((n.nt || n.nc) && Date.now() - ost > 6e5) this.doHistorii(g, n.tytul, n.tresc, 'przed edycją'); this.dziennik(g, {tytul: d.tytul, tresc: d.tresc, usunieta: 0}); this.wstaw(g, d.tytul, d.tresc, this.D.edycja.get(g).zmieniono, n.utworzono, n.ref, n.tagi); }
+        this.ust('bogata', g, {html: d.html, tekst: d.tresc}); return {wersety: wersety(d.tytul + '\n' + d.tresc), zmieniono: this.n.get(g).zmieniono}; }
+      case 'nowa': { const x = guid(), t = teraz(); this.wstaw(x, d.tytul || '', d.tresc || '', t, t, null, new Set()); this.dziennik(x, {}); if (d.html) this.ust('bogata', x, {html: d.html, tekst: d.tresc}); for (const e of d.tagi || []) this.tag(x, e, true); return {guid: x}; }
+      case 'tag': return void this.tag(g, d.dodaj ? d.nazwa.trim() : d.nazwa, d.dodaj);
+      case 'tag_wielu': for (const x of d.guidy) this.tag(x, d.nazwa.trim(), true); return;
+      case 'przypnij': return void this.ust('przypiete', g, d.tak ? 1 : undefined);
+      case 'usun_wiele': for (const x of d.guidy) this.usun(x); return;
+      case 'przywroc': return void this.przywroc(g);
+      case 'polacz': return void this.polacz(d.zrodla, d.cel);
+      case 'polacz_wiele': for (const x of d.grupy) this.polacz(x.zrodla, x.cel); return;
+      case 'usun_tag': return void this.skasujTag(d.nazwa);
+      case 'usun_puste_tagi': for (const t of this.porzadki().puste) this.skasujTag(t); return;
+      case 'dzial': return void this.ust('dzial', d.nazwa, d.dzial);
+      case 'szkic': return {notatki: d.guidy.map(x => this.n.get(x)).filter(Boolean).map(n => ({guid: n.guid, tytul: n.tytul.trim(), tresc: n.tresc, zrodlo: n.zrodlo}))};
+      case 'wlasna': return void this.ust('meta', 'wlasna', teraz());
+    }
+    throw Error('Nieznane polecenie.');
+  }
+  async api(url, d) {
+    const [p, q] = url.split('?'), Q = new URLSearchParams(q);
+    if (p === '/api/stan') return this.stan(); if (p === '/api/lista') return this.lista(Q); if (p === '/api/notatka') return this.notatka(Q.get('guid')); if (p === '/api/porzadki') return this.porzadki();
+    if (p.startsWith('/api/do/')) return this.polecenie(p.slice(8), d || {}); throw Error('Nieznane polecenie.');
+  }
+}
+if (typeof module !== 'undefined') module.exports = {Silnik, czytajZip, zPliku, piszZip, doPliku, ksiega};
