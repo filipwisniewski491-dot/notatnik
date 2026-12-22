@@ -147,7 +147,7 @@ const wroc = () => history.state?.nota ? history.back() : bezp(naListe)();
 addEventListener('popstate', () => { if (document.body.classList.contains('nota')) bezp(naListe)(); });
 async function otworz(g) {
   await zapisz(); const n = await api('/api/notatka?guid=' + encodeURIComponent(g)); akt = n; akt.brudna = false; wejdz();
-  $('#edytor').innerHTML = `<div class="pasek"><button id="wroc">‹ Lista</button><span class="od"></span><span id="zapis">Zapisane</span><button id="skup">Skupienie</button></div>
+  $('#edytor').innerHTML = `<div class="pasek"><button id="wroc">‹ Lista</button><span class="od"></span><span id="zapis">Zapisane</span><button id="skup">Skupienie</button></div><nav id="spis" aria-label="Działy w tej notatce" hidden></nav>
   <div class="kartka"><textarea id="tytul" rows="1" placeholder="Tytuł" aria-label="Tytuł"></textarea>
   ${n.zrodlo ? `<div class="meta"><span>${esc(n.zrodlo)}</span>${n.url ? `<a href="${esc(n.app)}">Otwórz w JW Library</a><a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">jw.org</a>` : ''}</div>` : ''}
   <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść notatki" data-pusta="Zacznij pisać"></div></div>
@@ -170,7 +170,21 @@ function bezZakreslacza() {
   if (!b || !$('#tresc').contains(b) || b.textContent.trim() || !(b.querySelector('mark,span') || w.closest('mark,span'))) return;
   b.innerHTML = '<br>'; s.collapse(b, 0); if (document.queryCommandValue('backColor') in KOL) document.execCommand('removeFormat');
 }
-const czyPusta = () => $('#tresc').classList.toggle('pusta', !$('#tresc').textContent.trim() && !$('#tresc').querySelector('li'));
+const czyPusta = () => { spis(); return $('#tresc').classList.toggle('pusta', !$('#tresc').textContent.trim() && !$('#tresc').querySelector('li')); };
+/* Spis działów: dotknięcie przewija do nagłówka. Pojawia się od trzech nagłówków. */
+const nagl2 = () => [...$('#tresc').querySelectorAll('h2')].filter(h => h.textContent.trim());
+function spis() {
+  const s = $('#spis'), H = nagl2(); if (!s) return; s.hidden = H.length < 3; if (s.hidden) { s.dataset.k = ''; return; }
+  const O = H.map(h => { let n = 0; for (let e = h.nextElementSibling; e && e.nodeName !== 'H2'; e = e.nextElementSibling) if (/^[UO]L$/.test(e.nodeName)) n += e.children.length; return [h.textContent.trim(), n]; }), k = JSON.stringify(O);
+  if (s.dataset.k !== k) { s.dataset.k = k; s.innerHTML = O.map(([t, n], i) => `<button data-i="${i}">${esc(t)}${n ? ` <small>${n}</small>` : ''}</button>`).join(''); } gdzieSpis();
+}
+const podSpisem = () => $('#spis').getBoundingClientRect().bottom;
+function gdzieSpis() {
+  const s = $('#spis'); if (!s || s.hidden) return; s.style.top = $('.pasek').offsetHeight + 'px'; const H = nagl2(), ed = $('#edytor'), y = podSpisem() + 24; let i = H.findLastIndex(h => h.getBoundingClientRect().top <= y); if (ed.scrollTop + ed.clientHeight >= ed.scrollHeight - 2 && s.dataset.cel) i = +s.dataset.cel;
+  for (const b of s.children) { const on = +b.dataset.i === i; if (on === b.classList.contains('on')) continue; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); if (on) s.scrollTo({left: b.offsetLeft - s.clientWidth / 2 + b.offsetWidth / 2}); }
+}
+$('#edytor').addEventListener('scroll', () => { if ($('#spis') && !$('#spis').hidden) requestAnimationFrame(gdzieSpis); }, {passive: true});
+$('#edytor').addEventListener('click', e => { const b = e.target.closest('#spis button'); if (!b) return; const h = nagl2()[b.dataset.i]; if (!h) return; $('#spis').dataset.cel = b.dataset.i; document.activeElement?.blur(); $('#edytor').scrollTo({top: $('#edytor').scrollTop + h.getBoundingClientRect().top - podSpisem() - 8, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); });
 /* ---- wygląd: czcionka, rozmiar, tło ---- */
 const CZCIONKI = {in: ['Inter', '"N Inter",system-ui,sans-serif'], ro: ['Roboto', '"N Roboto",system-ui,sans-serif'], os: ['Open Sans', '"N Open Sans",system-ui,sans-serif'], la: ['Lato', '"N Lato",system-ui,sans-serif'], mo: ['Montserrat', '"N Montserrat",system-ui,sans-serif'], po: ['Poppins', '"N Poppins",system-ui,sans-serif'], nu: ['Nunito', '"N Nunito",system-ui,sans-serif'], ny: ['New York', 'ui-serif,"New York",Georgia,serif'], sf: ['San Francisco', 'system-ui,-apple-system,sans-serif'], ok: ['Zaokrąglona', 'ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif'], ge: ['Georgia', 'Georgia,serif'], av: ['Avenir', '"Avenir Next",Avenir,sans-serif'], ch: ['Charter', 'Charter,"Iowan Old Style",Georgia,serif'], no: ['Odręczna', 'Noteworthy,"Bradley Hand",cursive'], am: ['Maszynowa', '"American Typewriter",Courier,serif']};
 const ROZMIARY = [16, 18, 20, 23, 27], TLA = {auto: 'Jak w telefonie', jasne: 'Jasne', kremowe: 'Kremowe', ciemne: 'Ciemne'};
