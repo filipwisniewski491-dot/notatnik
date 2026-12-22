@@ -89,7 +89,7 @@ Object.assign(Silnik.prototype, {
   auto_dopisz(d) {
     if (d.ucz) { const k = normS(d.ucz.et), s = (this.D.etgal.get(k) || []).filter(x => x !== d.ucz.gal); if (d.ucz.tak) s.push(d.ucz.gal); this.ust('etgal', k, s.length ? s : undefined); this._wer++; }
     for (const x of d.strony) { const g = this.stronaT(x.gal); if (x.pusta) { if (g) this.usun(g); } else this.temat_dopisz(x); }
-    if (d.wpisy) { this.ust('meta', 'nowe', {kiedy: d.kiedy || new Date().toISOString(), wpisy: d.wpisy}); const Z = new Map(); for (const w of d.wpisy) Z.set(w.guid, (Z.get(w.guid) ?? true) && (w.stan === 'dopisz' || w.stan === 'jest')); for (const [g, ok] of Z) if (ok && this.n.has(g)) this.ust('przejrzane', g, 1); }
+    if (d.wpisy) { this.ust('meta', 'nowe', {kiedy: d.kiedy || new Date().toISOString(), wpisy: d.wpisy, ai: d.ai ?? this.meta('nowe')?.ai * (d.kiedy ? 1 : 0)}); const Z = new Map(); for (const w of d.wpisy) Z.set(w.guid, (Z.get(w.guid) ?? true) && (w.stan === 'dopisz' || w.stan === 'jest' || w.stan === 'slabe')); for (const [g, ok] of Z) if (ok && this.n.has(g)) this.ust('przejrzane', g, 1); }
   },
   etykietaUczaca(g) { const E = [...(this.n.get(g)?.tagi || [])].filter(t => !OGOLNE.test(normS(t))); return E.length === 1 ? E[0] : null; },
   temat_dopisz(d) {

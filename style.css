@@ -93,3 +93,5 @@ button,nav,.kg,.kd,small{-webkit-user-select:none;user-select:none}
 .mo{display:flex;gap:10px;align-items:center;padding-left:36px;margin-top:4px}.mysl .mo select{margin:0}.gwi{color:var(--sz);padding:4px 8px;font-size:15px}.gwi.on{color:light-dark(#9a6200,#ffcf66);font-weight:600}
 .nt{margin:2px 0;font-size:16px;line-height:1.45;overflow-wrap:anywhere}.mo2{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-top:6px}.prop.on{border-style:solid;color:var(--ink);background:var(--et)}
 .tem{margin:4px 0 8px}#tresc li a[data-note]{text-decoration:underline}
+.aiu input,.aiu textarea{width:100%;font:inherit;font-size:17px;color:inherit;background:var(--tlo);border:1px solid var(--lin);border-radius:12px;padding:12px;margin:8px 0}.aiu ol{padding-left:22px;line-height:1.5}.aiu select{font:inherit;padding:8px;border-radius:10px;min-height:44px}.prac .post{margin:14px 0}.prop small{opacity:.75}
+.aiu .male{margin:12px 0}.aiu .gl,.aiu .zw{margin:4px 6px 4px 0}.aiu a{color:var(--akc)}p.propoz{margin:4px 0;font-size:14px}

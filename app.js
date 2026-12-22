@@ -38,7 +38,7 @@ function bok() {
     const b = stan.biblia.filter(k => !f || norm(k.nazwa).includes(f)), p = stan.publikacje.filter(k => !f || norm(k.nazwa).includes(f));
     h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
   }
-  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (filtr.widok === 'nowe' ? 'przeglad' : EKRANY[filtr.widok] && filtr.widok !== 'porzadki' ? filtr.widok : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['nowe', 'praca', 'ai'].includes(filtr.widok) ? 'przeglad' : EKRANY[filtr.widok] && filtr.widok !== 'porzadki' ? filtr.widok : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   $('#jw-stan').textContent = stan.zmiany ? odm(stan.zmiany, 'zmiana czeka', 'zmiany czekają', 'zmian czeka') + ' na przeniesienie' : 'Kopia z ' + data(stan.kopia);
   if (stan.gotowe && trzebaKopii()) $('#jw-stan').textContent += '. Pora na kopię Notatnika';
 }
@@ -58,7 +58,7 @@ async function wczytaj(dalej) {
   if (!stan.gotowe) return;
   const nr = ++nrListy, w = await api('/api/lista?' + param(dalej ? lista.length : 0)); if (nr !== nrListy) return;
   lista = dalej ? lista.concat(w.notatki) : w.notatki; razem = w.razem;
-  $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie', drzewo: 'Wszystkie', przeglad: 'Wszystkie', nowe: 'Wszystkie'}[filtr.widok]; galazAkcje();
+  $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie', drzewo: 'Wszystkie', przeglad: 'Wszystkie', nowe: 'Wszystkie', praca: 'Wszystkie', ai: 'Wszystkie'}[filtr.widok]; galazAkcje();
   $('#ile').textContent = notatek(razem) + (w.luzne ? ' – nie ma notatki ze wszystkimi słowami, pokazuję najbliższe' : '');
   rysuj(); if (!dalej) $('#wyniki').scrollTop = 0;
 }
@@ -253,7 +253,7 @@ function boczne() {
     const b = e.target.closest('button'); if (!b) return; if (b.dataset.o) return otworz(b.dataset.o);
     const dajGal = async id => { await zrob('decyzja', {guid: n.guid, galaz: id}); const x = await api('/api/notatka?guid=' + encodeURIComponent(n.guid)); n.galaz = x.galaz; if (akt === n) boczne(); await odswiez(true); };
     if (b.dataset.g) return dajGal(b.dataset.g); if (b.dataset.a === 'gal') return wybierzGalaz(dajGal, n.galaz && (async () => { await zrob('decyzja_cofnij', {guid: n.guid, co: 'galaz'}); n.galaz = null; boczne(); await odswiez(true); }));
-    if (b.dataset.a === 'temat') return zbieraj({guid: n.guid}); if (b.dataset.a === 'pin') { n.przyp = !n.przyp; await zrob('przypnij', {guid: n.guid, tak: n.przyp}); boczne(); await odswiez(true); }
+    if (b.dataset.a === 'temat') { if (!ust.klucz) return zbieraj({guid: n.guid}); await zapisz(); if (silnik.aiPrywatna(silnik.n.get(n.guid), frazy())) return zbieraj({guid: n.guid}); return aiPraca('nowe', [{guid: n.guid, nowa: 1}]); } if (b.dataset.a === 'pin') { n.przyp = !n.przyp; await zrob('przypnij', {guid: n.guid, tak: n.przyp}); boczne(); await odswiez(true); }
     if (b.dataset.a === 'usun') { await zapisz(); await zrob('usun_wiele', {guidy: [n.guid]}); pusto(); await odswiez(); dymek('Notatka jest w koszu', 1); }
     if (b.dataset.a === 'hist') okno(`<h2>Poprzednie wersje</h2>${n.historia.map((h, i) => `<div class="hist"><h3>${new Date(h.kiedy).toLocaleString('pl-PL')} – ${esc(h.powod)}</h3><pre>${esc(h.tytul + '\n' + h.tresc)}</pre><button class="link" data-h="${i}">Przywróć tę wersję</button></div>`).join('') || '<p>Ta notatka nie ma jeszcze wcześniejszych wersji.</p>'}`, null, null, bezp(async e => { const i = e.target.dataset?.h; if (i === undefined) return; $('#tytul').value = n.historia[i].tytul; $('#tresc').innerHTML = naHtml(n.historia[i].tresc); wys(); zmiana(); await zapisz(); $('#okno').close(); }));
   });
@@ -277,7 +277,7 @@ async function importuj(plik, o = {}) {
   try {
     const w = await silnik.importuj(new Uint8Array(await plik.arrayBuffer()), o); if ($('#okno').open) $('#okno').close(); akt = null; filtr = {widok: 'wszystkie'}; await odswiez(); pusto(); navigator.storage?.persist?.().catch(() => {});
     if (w.sklej?.length) { await sklej(w.sklej); await odswiez(); }
-    if (w.nowe?.length > 300) { okno(`<h2>${notatek(w.nowe.length)} nowych lub zmienionych</h2><p>To dużo jak na jeden raz. Mogę rozłożyć je po tematach albo zostawić do przeglądu.</p>`, 'Rozłóż po tematach', () => rozloz(w.nowe)); $('#o-nie').textContent = 'Zostaw'; return; }
+    if (w.nowe?.length > 300) { okno(`<h2>${notatek(w.nowe.length)} nowych lub zmienionych</h2><p>To dużo jak na jeden raz. Mogę rozłożyć je po tematach albo zostawić do przeglądu.${ust.klucz ? ' Szacowany koszt: około ' + dol(szacunek(silnik.aiZnaki(w.nowe.map(x => x.guid)), w.nowe.length)) + '.' : ''}</p>`, 'Rozłóż po tematach', () => rozloz(w.nowe)); $('#o-nie').textContent = 'Zostaw'; return; }
     if (w.nowe?.length) return await rozloz(w.nowe);
     dymek((w.zNotatnika ? 'Połączono z drugą kopią. ' : 'Wczytano. ') + 'Masz ' + notatek(w.notatek) + (w.konflikty ? `. Zmienione w obu miejscach: ${w.konflikty}, starsze wersje są w historii notatek` : ''), stan.cofnij);
   } catch (e) {
@@ -304,7 +304,7 @@ function oddajPlik(el, tekst, zrobPlik, po) {
 $('#jw').onclick = bezp(async () => {
   document.body.classList.remove('menu'); await zapisz(); if (!stan.gotowe) return pusto(); await odswiez(true);
   okno(`<h2>JW Library i kopie</h2>
-  <h3>1. Wczytaj świeżą kopię z JW Library</h3><p>Zrób w JW Library kopię zapasową, zapisz ją w Plikach i wybierz tutaj. Nowe notatki same trafią do tematów, a Twoje porządki zostaną. Ostatnio wczytana: ${data(stan.kopia)}.</p><input type="file" id="plik2" aria-label="Plik kopii">
+  <h3>1. Wczytaj świeżą kopię z JW Library</h3><p>Zrób w JW Library kopię zapasową, zapisz ją w Plikach i wybierz tutaj. Nowe notatki same trafią do tematów${ust.klucz ? ' (robi to Claude)' : ''}, a Twoje porządki zostaną. Ostatnio wczytana: ${data(stan.kopia)}.</p><input type="file" id="plik2" aria-label="Plik kopii">
   <h3>2. Przekaż notatki do JW Library</h3><p>${stan.zmiany ? 'Do przeniesienia: ' + odm(stan.zmiany, 'zmieniona notatka', 'zmienione notatki', 'zmienionych notatek') + '.' : 'Nie ma nowych zmian do przeniesienia.'} Po udostępnieniu wybierz JW Library i potwierdź przywrócenie.</p><div id="e-jw"></div>
   <p class="uw">Przywracanie zastępuje wszystkie notatki i podkreślenia w JW Library na tym urządzeniu. Zawsze zaczynaj od kroku 1 i zachowaj tamtą kopię.</p>
   <h3>Kopia Notatnika</h3><p>Zawiera też kolory, przypięcia, działy i historię. Zapisz ją w Plikach co jakiś czas, bo usunięcie Notatnika z ekranu kasuje notatki. Na drugim urządzeniu wczytaj ją w kroku 1, a zmiany się połączą. ${stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) + '.' : 'Nie masz jeszcze żadnej.'}</p><div id="e-wl"></div>`);
@@ -340,7 +340,7 @@ $('#porzadki').onclick = bezp(() => stan.gotowe ? porzadki() : pusto());
 
 /* ---- drzewo myśli ---- */
 let powrot = '', otwarte = new Set(), sesja = null;
-const EKRANY = {porzadki: () => porzadki(), drzewo: () => drzewoEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran()};
+const EKRANY = {porzadki: () => porzadki(), drzewo: () => drzewoEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran()};
 async function ekran(nazwa, html) {
   await zapisz(); akt = null; powrot = ''; filtr = {widok: nazwa}; bok(); document.body.classList.remove('menu', 'skup'); document.body.classList.add('nota', 'ekran');
   $('#edytor').innerHTML = html; $('#edytor').scrollTop = 0;
@@ -380,11 +380,11 @@ async function przeglad() {
   sesja = null; const p = await api('/api/przeglad'), g = p.grupy, zost = Object.values(g).reduce((a, b) => a + b, 0), proc = Math.floor(100 * p.zrobione / Math.max(1, p.zrobione + zost));
   const w = (k, n, o) => g[k] ? `<button class="wiersz" data-gr="${k}"><span><b>${esc(n)}</b>${o ? `<small>${esc(o)}</small>` : ''}</span><i>${g[k].toLocaleString('pl-PL')}</i></button>` : '';
   await ekran('przeglad', `<div class="por prz"><h1>Przegląd</h1><p>Zobaczysz jedną notatkę naraz, po ${PORCJA} w porcji. Usunięte trafiają do kosza.</p>
-  <div class="post" role="img" aria-label="Przejrzane ${proc} procent"><span style="width:${proc}%"></span></div><p class="male">Przejrzane: ${p.zrobione.toLocaleString('pl-PL')}. Zostało: ${zost.toLocaleString('pl-PL')}. W koszu: ${p.kosz.toLocaleString('pl-PL')}.</p>${stan.nowe?.ile ? `<button class="wiersz" data-nowe="1"><span><b>Nowe z JW Library</b><small>${data(stan.nowe.kiedy)}${stan.nowe.bez ? ', bez tematu: ' + stan.nowe.bez : ''}</small></span><i>${stan.nowe.ile}</i></button>` : ''}
+  <div class="post" role="img" aria-label="Przejrzane ${proc} procent"><span style="width:${proc}%"></span></div><p class="male">Przejrzane: ${p.zrobione.toLocaleString('pl-PL')}. Zostało: ${zost.toLocaleString('pl-PL')}. W koszu: ${p.kosz.toLocaleString('pl-PL')}.</p>${stan.praca ? `<button class="wiersz" data-praca="1"><span><b>${idzie ? 'Claude czyta notatki' : 'Dokończ pracę Claude'}</b><small>Zostało: ${stan.praca.zostalo.toLocaleString('pl-PL')}</small></span><i>›</i></button>` : ''}<button class="wiersz" data-ai="1"><span><b>${ust.klucz ? 'Claude' : 'Podłącz Claude'}</b><small>${ust.klucz ? 'Ustawienia, próba i dotychczasowe notatki' : 'Sam rozłoży nowe notatki po tematach'}</small></span><i>›</i></button>${stan.nowe?.ile ? `<button class="wiersz" data-nowe="1"><span><b>Nowe z JW Library</b><small>${data(stan.nowe.kiedy)}${stan.nowe.bez ? ', bez tematu: ' + stan.nowe.bez : ''}</small></span><i>${stan.nowe.ile}</i></button>` : ''}
   ${g.pewne ? `<div class="uw"><b>${notatek(g.pewne)} bez treści lub powtórzone</b><p>Nie mają etykiety. Możesz usunąć je od razu.</p><button class="gl" data-pewne="1">Przenieś do kosza</button> <button class="link" data-gr="pewne">Zobacz</button></div>` : ''}
   ${g.program + g.tytul + g.krotkie ? '<h2>Zacznij od tych</h2>' : ''}${['program', 'tytul', 'krotkie'].map(k => w(k, ...GRUPY[k])).join('')}
   <h2>Według tematu</h2>${p.pnie.map(x => w('pien-' + x.id, x.nazwa)).join('')}${w('reszta', ...GRUPY.reszta)}</div>`);
-  $('.prz').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.nowe) return noweEkran(); if (b.dataset.gr) return zacznij(b.dataset.gr);
+  $('.prz').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.nowe) return noweEkran(); if (b.dataset.praca) return pracaEkran(); if (b.dataset.ai) return aiEkran(); if (b.dataset.gr) return zacznij(b.dataset.gr);
     if (b.dataset.pewne) okno(`<h2>Przenieść do kosza ${notatek(g.pewne)}?</h2><p>Możesz to cofnąć albo przywrócić je z kosza.</p>`, 'Przenieś', async () => { const r = await zrob('usun_pewne'); await odswiez(); await przeglad(); dymek('Do kosza: ' + notatek(r.ile), 1); }); });
 }
 async function zacznij(gr) { const w = await api('/api/kolejka?grupa=' + encodeURIComponent(gr)); sesja = {gr, k: w.guidy, i: 0, w: [], porcja: 0, n: {kosz: 0, zostaw: 0, galaz: 0}}; await karta(); }
@@ -419,14 +419,15 @@ const tekstLi = m => m.link ? m.nazwa + (m.zrodlo ? ` (${m.zrodlo})` : '') : m.t
 /* Dopisuje myśli do działów strony i zostawia resztę tekstu bez zmian. Zwraca nowy HTML. */
 function wstawMysli(html, mysli) {
   const d = document.createElement('div'); d.innerHTML = html; const SL = t => new Set(norm(t).match(/[a-z0-9]{5,}/g)?.map(x => x.slice(0, 6)) || []);
+  const zn = new WeakMap(), SE = e => { let x = zn.get(e); if (!x) zn.set(e, x = SL(e.textContent)); return x; }, linki = new Set([...d.querySelectorAll('a[data-note]')].map(e => e.dataset.note));
   const nagl = () => [...d.children].filter(e => SEKCJE.includes(e.textContent.trim()));
   for (const m of mysli) {
     let h = nagl().find(e => e.textContent.trim() === m.sekcja);
     if (!h) { h = document.createElement('h2'); h.textContent = m.sekcja; const po = nagl().find(e => SEKCJE.indexOf(e.textContent.trim()) > SEKCJE.indexOf(m.sekcja)); po ? po.before(h) : d.append(h); }
     const w = []; for (let e = h.nextElementSibling; e && !SEKCJE.includes(e.textContent.trim()); e = e.nextElementSibling) w.push(e);
-    const li = document.createElement('li'); if (m.link) { if ([...d.querySelectorAll('a[data-note]')].some(e => e.dataset.note === m.guid)) continue; const x = document.createElement('a'); x.dataset.note = m.guid; x.textContent = tekstLi(m); li.append(x); } else li.textContent = tekstLi(m);
+    const li = document.createElement('li'); if (m.link) { if (linki.has(m.guid)) continue; linki.add(m.guid); const x = document.createElement('a'); x.dataset.note = m.guid; x.textContent = tekstLi(m); li.append(x); } else li.textContent = tekstLi(m);
     // Myśl trafia obok najbardziej podobnej w tym samym dziale.
-    const a = SL(m.tekst); let naj = 1, obok = null; for (const e of w.flatMap(e => e.nodeName === 'UL' ? [...e.children] : [])) { const b = SL(e.textContent), k = [...a].filter(x => b.has(x)).length; if (k > naj) { naj = k; obok = e; } }
+    const a = SL(m.tekst); let naj = 1, obok = null; for (const e of w.flatMap(e => e.nodeName === 'UL' ? [...e.children] : [])) { const b = SE(e), k = [...a].filter(x => b.has(x)).length; if (k > naj) { naj = k; obok = e; } }
     if (obok) { obok.after(li); continue; } let ul = w.filter(e => e.nodeName === 'UL' && e.className !== 'zad').at(-1); if (!ul) { ul = document.createElement('ul'); (w.filter(e => e.textContent.trim()).at(-1) || h).after(ul); } ul.append(li);
   }
   return d.innerHTML;
@@ -436,7 +437,7 @@ const jakoTekst = html => { const d = document.createElement('div'); d.innerHTML
 const nazwaGal = id => stan.drzewo.flatMap(p => p.g).find(g => g.id === id)?.nazwa || '';
 /* ---- nowe z JW Library ---- */
 async function rozloz(lista) {
-  const wpisy = await api('/api/plan', {lista}), G = new Map(); for (const w of wpisy) if (w.stan === 'dopisz') for (const g of w.gale) { if (!G.has(g)) G.set(g, []); G.get(g).push(w); }
+  if (ust.klucz) return aiPraca('nowe', lista.map(x => ({...x, nowa: 1}))); const wpisy = await api('/api/plan', {lista}), G = new Map(); for (const w of wpisy) if (w.stan === 'dopisz') for (const g of w.gale) { if (!G.has(g)) G.set(g, []); G.get(g).push(w); }
   const strony = []; for (const [gal, M] of G) { const html = wstawMysli(await htmlStrony(gal), M); strony.push({gal, html, tresc: jakoTekst(html)}); }
   await zrob('auto_dopisz', {strony, wpisy}); await odswiez(true); await noweEkran(); if (strony.length) dymek('Dopisano: ' + wpisy.filter(w => w.stan === 'dopisz').length, 1);
 }
@@ -449,10 +450,10 @@ async function sklej(L) {
 }
 async function noweEkran() {
   const o = await api('/api/ostatnie'); if (!o) return przeglad(); const W = o.wpisy, ile = s => W.filter(w => w.stan === s).length;
-  const poz = (w, i) => { const g = w.gale || [], T = [...new Set([...g, ...(w.prop || [])])]; return `<div class="mysl">${w.link ? '<small class="propoz">Dłuższa notatka, na stronie będzie odnośnik do całości</small>' : ''}<p class="nt">${esc(w.link ? w.nazwa : zdanie(w.tekst))}</p><small class="male">${esc([w.zrodlo, ...(w.etyk || [])].filter(Boolean).join(' · '))}</small>${w.stan === 'jest' ? `<p class="masz"><b>Już jest w „${esc(nazwaGal(w.byla))}”:</b> ${esc(zdanie(w.naj))}</p>` : ''}<div class="mo2">${T.map(x => `<button class="prop ${g.includes(x) ? 'on' : ''}" aria-pressed="${g.includes(x)}" data-t="${x}" data-i="${i}">${g.includes(x) ? '✓' : '+'} ${esc(nazwaGal(x))}</button>`).join('')}<button class="prop" data-inny="${i}">Inny temat</button></div><div class="mo2"><button class="link" data-org="${esc(w.guid)}">Otwórz notatkę</button>${w.link ? `<button class="link" data-mysli="${esc(w.guid)}">Wybierz z niej myśli</button>` : ''}</div></div>`; };
+  const poz = (w, i) => { const g = w.gale || [], T = [...new Set([...g, ...(w.prop || [])])]; return `<div class="mysl">${w.link ? '<small class="propoz">Dłuższa notatka, na stronie będzie odnośnik do całości</small>' : ''}<p class="nt">${esc(w.link ? w.nazwa : zdanie(w.tekst))}</p><small class="male">${esc([w.zrodlo, ...(w.etyk || [])].filter(Boolean).join(' · '))}</small>${w.pryw ? '<p class="propoz">Prywatna, nie wysłałem jej</p>' : ''}${w.stan === 'jest' ? `<p class="masz"><b>Już jest w „${esc(nazwaGal(w.byla))}”:</b> ${esc(zdanie(w.naj))}</p>` : ''}<div class="mo2">${T.map(x => `<button class="prop ${g.includes(x) ? 'on' : ''}" aria-pressed="${g.includes(x)}" data-t="${x}" data-i="${i}">${g.includes(x) ? '✓' : '+'} ${esc(nazwaGal(x))}</button>`).join('')}<button class="prop" data-inny="${i}">Inny temat</button></div><div class="mo2"><button class="link" data-org="${esc(w.guid)}">Otwórz notatkę</button>${w.link ? `<button class="link" data-mysli="${esc(w.guid)}">Wybierz z niej myśli</button>` : ''}</div></div>`; };
   const gr = (s, n, op, zw) => ile(s) ? `<details data-gr="${s}" ${zw ? '' : 'open'}><summary><h2>${n} (${ile(s)})</h2></summary>${op ? `<p class="male">${op}</p>` : ''}${W.map((w, i) => w.stan === s ? poz(w, i) : '').join('')}</details>` : '', sc = $('.nowe') ? $('#edytor').scrollTop : 0, otw = $('.nowe') && new Set([...document.querySelectorAll('.nowe details[open]')].map(e => e.dataset.gr));
-  await ekran('nowe', `<div class="por zb nowe"><button class="link" data-c="wroc">‹ Przegląd</button><h1>Nowe z JW Library</h1><p>${W.length ? `Dopisane do tematów: ${ile('dopisz')}. Powtórki: ${ile('jest')}. Bez tematu: ${ile('bez')}. Zbyt krótkie: ${ile('krotkie')}.` : 'Nie ma nowych myśli.'} Notatki z JW Library zostały bez zmian.</p>
-  ${gr('bez', 'Wybierz temat', 'Tu nie mam pewności. Dotknij tematu, a dopiszę. Możesz wybrać kilka.')}${gr('dopisz', 'Dopisane', '')}${gr('jest', 'Powtórki', 'Nie dopisałem ich drugi raz.', 1)}${gr('krotkie', 'Zbyt krótkie', 'Pominąłem je.', 1)}</div>`);
+  await ekran('nowe', `<div class="por zb nowe"><button class="link" data-c="wroc">‹ Przegląd</button><h1>${o.ai ? 'Co dopisał Claude' : 'Nowe z JW Library'}</h1><p>${W.length ? `Dopisane do tematów: ${ile('dopisz')}. Powtórki: ${ile('jest')}. Bez tematu: ${ile('bez')}. Bez treści: ${ile('krotkie')}.${ile('slabe') ? ` Mniej ważne: ${ile('slabe')}.` : ''}${o.ai ? ` Koszt: ${dol(o.ai)}.` : ''}` : 'Nie ma nowych myśli.'} Notatki z JW Library zostały bez zmian.</p>
+  ${gr('bez', 'Wybierz temat', 'Tu nie mam pewności. Dotknij tematu, a dopiszę. Możesz wybrać kilka.')}${gr('dopisz', 'Dopisane', '')}${gr('slabe', 'Mniej ważne', 'Nie dopisałem ich do tematów.', 1)}${gr('jest', 'Powtórki', 'Nie dopisałem ich drugi raz.', 1)}${gr('krotkie', 'Bez treści', 'Pominąłem je.', 1)}</div>`);
   if (otw) for (const e of document.querySelectorAll('.nowe details')) e.open = otw.has(e.dataset.gr); $('#edytor').scrollTop = sc;
   /* Dodaje myśl do tematu albo ją zdejmuje. Jedna myśl może być w kilku tematach. */
   const przelacz = async (i, gal) => {
@@ -467,6 +468,70 @@ async function noweEkran() {
   };
   $('.nowe').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; const x = b.dataset; if (x.c === 'wroc') return przeglad(); if (x.t) return przelacz(+x.i, x.t); if (x.inny !== undefined) return wybierzGalaz(g => (W[+x.inny].gale || []).includes(g) ? null : przelacz(+x.inny, g)); if (x.mysli) return zbieraj({guid: x.mysli});
     if (x.org) { await otworz(x.org); powrot = 'nowe'; } });
+}
+/* ---- Claude ---- */
+const AI0 = {klucz: '', model: 'dokladny', prywatne: [], limit: 5, wydane: {}, stawka: {}}, wczytajAI = () => { try { return {...AI0, ...JSON.parse(localStorage.getItem('notatnik-ai') || '{}')}; } catch { return {...AI0}; } };
+let ust = wczytajAI(), praca = null, idzie = false, przerwij = false; const zapiszAI = z => { ust = {...ust, ...z}; localStorage.setItem('notatnik-ai', JSON.stringify(ust)); };
+const mies = () => new Date().toISOString().slice(0, 7), wydano = () => ust.wydane[mies()] || 0, dol = x => x < .01 ? 'mniej niż 0,01 $' : x.toFixed(2).replace('.', ',') + ' $', frazy = () => ust.prywatne.map(norm).filter(p => p.length > 2);
+const licz = usd => { zapiszAI({wydane: {[mies()]: wydano() + usd}}); if (praca) praca.koszt += usd; };
+/* Szacunek dla wielu notatek. Po pierwszej pracy liczy z prawdziwego kosztu. */
+function szacunek(znaki, ile, model = ust.model) { const m = AI_MODELE[model]; if (ust.stawka[model]) return znaki * ust.stawka[model]; return (znaki / 2.2 * 1.8 * m.we + znaki / 12000 * 2500 * m.cz + ile * 130 * m.wy) / 1e6; }
+async function aiPraca(tryb, lista, granica) {
+  if (idzie || praca) { if (!praca) throw Error('Claude już pracuje.'); praca.czeka.push(...lista); praca.ile += lista.length; return aiRusz(); }
+  praca = {tryb, czeka: lista, ile: lista.length, znaki: silnik.aiZnaki(lista.map(x => x.guid)), wpisy: [], koszt: 0, granica: granica || null, faza: 1, od: new Date().toISOString()}; await zrob('ai_stan', {praca}); await aiRusz();
+}
+async function aiRusz() {
+  if (idzie) return pracaEkran(); idzie = true; przerwij = false; let blokada = null, blad = null, W = null, zapis = Promise.resolve(), kiedyZapis = 0; praca.blad = null; praca.faza = 1; navigator.wakeLock?.request('screen').then(b => blokada = b).catch(() => {}); await pracaEkran();
+  const model = ust.model, naLimicie = () => praca.granica ? praca.koszt >= praca.granica : wydano() >= ust.limit;
+  try {
+    W = await aiRozloz(silnik, praca, {u: {klucz: ust.klucz, model}, prywatne: frazy(), licz, stop: () => przerwij || naLimicie(), postep: pracaPostep,
+      zapisz: () => { if (Date.now() - kiedyZapis < 4000 && praca.czeka.length) return zapis; kiedyZapis = Date.now(); return zapis = zapis.then(() => zrob('ai_stan', {praca})); }});
+  } catch (e) { blad = e; }
+  blokada?.release().catch(() => {}); idzie = false; await zapis.catch(() => {});
+  if (blad) { praca.blad = blad.kod === 'stop' ? naLimicie() ? 'Osiągnięto limit kosztów.' : 'Zatrzymano.' : blad.message; if (!blad.kod) console.error(blad); await zrob('ai_stan', {praca}); await odswiez(true); if (filtr.widok === 'praca') await pracaEkran(); else dymek(praca.blad + ' Dokończysz w Przeglądzie.'); return; }
+  await aiKoniec(W, model);
+}
+async function stronyZ(wpisy) { const G = new Map(), strony = []; for (const w of wpisy) if (w.stan === 'dopisz') for (const g of w.gale) { if (!G.has(g)) G.set(g, []); G.get(g).push(w); } for (const [gal, M] of G) { const html = wstawMysli(await htmlStrony(gal), M); strony.push({gal, html, tresc: jakoTekst(html)}); await new Promise(r => setTimeout(r)); } return strony; }
+async function aiKoniec(W, model) {
+  const p = praca, otwarta = akt?.guid, naPracy = filtr.widok === 'praca'; await zapisz(); if (p.znaki > 20000) zapiszAI({stawka: {...ust.stawka, [model]: p.koszt / p.znaki}});
+  if ($('#ai-post')) $('#ai-post').textContent = 'Zapisuję na stronach tematów…'; const strony = await stronyZ(W), n = s => W.filter(w => w.stan === s).length; praca = null; await zrob('ai_stan', {praca: null}); await zrob('auto_dopisz', {strony, ai: p.koszt, ...(p.tryb === 'wszystko' ? {} : {wpisy: W})}); await odswiez(true);
+  if (p.tryb === 'wszystko') { if (naPracy) await drzewoEkran(); else if (otwarta) await otworz(otwarta); return okno(`<h2>Gotowe</h2><p>Claude przeczytał ${notatek(p.ile)}. Dopisał ${n('dopisz').toLocaleString('pl-PL')} myśli na ${strony.length} stronach tematów. Pominął powtórki (${n('jest')}), mniej ważne (${n('slabe')}) i zapiski bez treści (${n('krotkie')}).</p><p>Oryginały zostały bez zmian. Koszt: ${dol(p.koszt)}.</p><button class="link" id="ai-cof">Cofnij całość</button>`, null, null, bezp(async e => { if (e.target.id === 'ai-cof') { $('#okno').close(); await zrob('cofnij'); await odswiez(true); await drzewoEkran(); dymek('Cofnięto'); } })); }
+  if (naPracy) await noweEkran(); else if (otwarta) await otworz(otwarta); dymek('Claude dopisał: ' + n('dopisz') + (n('jest') ? ', powtórki: ' + n('jest') : ''), strony.length);
+}
+const pracaPostep = () => { const e = $('#ai-post'); if (!e || !praca) return; const zr = praca.ile - praca.czeka.length, proc = praca.faza === 2 ? 90 + 10 * praca.krok / Math.max(1, praca.kroki) : 90 * zr / Math.max(1, praca.ile); $('#ai-pasek').style.width = proc + '%'; e.textContent = (praca.faza === 2 ? 'Sprawdzam powtórki…' : `Przeczytane: ${zr.toLocaleString('pl-PL')} z ${praca.ile.toLocaleString('pl-PL')}.`) + ' Koszt: ' + dol(praca.koszt) + '.'; };
+async function pracaEkran() {
+  if (!praca) return przeglad(); await ekran('praca', `<div class="por prac"><button class="link" data-c="wroc">‹ Przegląd</button><h1>${idzie ? 'Claude czyta notatki' : 'Praca zatrzymana'}</h1><div class="post"><span id="ai-pasek"></span></div><p id="ai-post" role="status"></p>${praca.blad ? `<p class="uw">${esc(praca.blad)}</p>` : ''}<p>${idzie ? 'Zostaw Notatnik otwarty. Możesz w tym czasie czytać i pisać.' : 'To, co już przeczytane, jest zapisane. Nic jeszcze nie trafiło na strony tematów.'}</p>${idzie ? '<button class="zw" data-c="stop">Zatrzymaj</button>' : '<button class="gl" data-c="dalej">Dokończ</button> <button class="zw" data-c="ust">Ustawienia</button> <button class="link" data-c="porzuc">Porzuć</button>'}</div>`); pracaPostep();
+  $('.prac').onclick = bezp(async e => { const c = e.target.closest('button')?.dataset.c; if (c === 'wroc') return przeglad(); if (c === 'stop') { przerwij = true; e.target.disabled = true; e.target.textContent = 'Zatrzymuję…'; } if (c === 'ust') return aiEkran();
+    if (c === 'dalej') { if (!ust.klucz) return aiEkran(); if (praca.granica && praca.koszt >= praca.granica) praca.granica = praca.koszt + Math.max(1, praca.granica / 2); return aiRusz(); }
+    if (c === 'porzuc') okno('<h2>Porzucić tę pracę?</h2><p>Notatki zostaną bez zmian. Koszt, który już powstał, nie wróci.</p>', 'Porzuć', async () => { praca = null; await zrob('ai_stan', {praca: null}); await odswiez(true); await przeglad(); }); });
+}
+async function aiEkran() {
+  const ma = !!ust.klucz, L = silnik.aiWszystkie(), zn = silnik.aiZnaki(L), ukr = () => { const P = frazy(); return P.length ? [...silnik.n.values()].filter(n => silnik.aiPrywatna(n, P)).length : 0; };
+  await ekran('ai', `<div class="por aiu"><button class="link" data-c="wroc">‹ Przegląd</button><h1>Claude</h1><p>Claude czyta nowe notatki i sam dopisuje je do pasujących tematów. Pomija powtórki, także zapisane innymi słowami.</p>
+  <h2>Klucz</h2>${ma ? `<p>Klucz jest zapisany na tym urządzeniu (…${esc(ust.klucz.slice(-4))}).</p><button class="zw" data-c="usunk">Usuń klucz</button>` : `<ol><li>Wejdź na <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a> i załóż konto.</li><li>Doładuj je w części Billing. To osobna płatność, poza abonamentem Claude.</li><li>W części API keys utwórz klucz i wklej go tutaj.</li></ol><input id="ai-klucz" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…" aria-label="Klucz Claude"><button class="gl" data-c="klucz">Sprawdź i zapisz</button><p class="male">Treść notatek będzie wysyłana do firmy Anthropic. Klucz zostaje tylko tutaj, nie trafia do żadnej kopii. Nikomu go nie pokazuj.</p>`}
+  <h2>Prywatne</h2><p>Notatek z tymi etykietami program nigdy nie wyśle. Wpisz jedną w wierszu, wystarczy fragment.</p><textarea id="ai-pryw" rows="4" aria-label="Prywatne etykiety" placeholder="Na przykład:
+wizyta pasterska">${esc(ust.prywatne.join('\n'))}</textarea><p class="male" id="ai-ukr">Ukryte notatki: ${ukr()}.</p>
+  <h2>Dokładność i koszt</h2><div class="mo2">${Object.entries(AI_MODELE).map(([k, m]) => `<button class="prop ${ust.model === k ? 'on' : ''}" aria-pressed="${ust.model === k}" data-model="${k}">${m.nazwa}<small> ${m.opis}</small></button>`).join('')}</div>
+  <p>Limit na miesiąc: <select id="ai-limit" aria-label="Limit kosztów na miesiąc">${[1, 2, 5, 10, 20].map(x => `<option value="${x}" ${x === ust.limit ? 'selected' : ''}>${x} $</option>`).join('')}</select> W tym miesiącu: ${dol(wydano())}.</p>
+  ${ma ? `<h2>Dotychczasowe notatki</h2><p>Najpierw wypróbuj na 100 i oceń wynik. Potem Claude może przeczytać wszystkie ${L.length.toLocaleString('pl-PL')} i zebrać z nich najlepsze myśli na stronach tematów.</p><button class="gl" data-c="proba">Wypróbuj na 100 notatkach</button> <button class="zw" data-c="wszystko">Przeczytaj wszystkie</button><p class="male">Szacowany koszt wszystkich: około ${dol(szacunek(zn, L.length))}.</p>` : ''}</div>`);
+  $('#ai-pryw').onchange = e => { zapiszAI({prywatne: e.target.value.split('\n').map(x => x.trim()).filter(Boolean)}); const kr = ust.prywatne.filter(x => norm(x).length < 3); $('#ai-ukr').textContent = 'Ukryte notatki: ' + ukr() + '.' + (kr.length ? ' Za krótkie, wpisz co najmniej 3 litery: ' + kr.join(', ') : ''); };
+  $('#ai-limit').onchange = e => zapiszAI({limit: +e.target.value});
+  $('.aiu').onclick = bezp(async e => {
+    const b = e.target.closest('button'); if (!b) return; const c = b.dataset.c; if (c === 'wroc') return przeglad(); if (b.dataset.model) { zapiszAI({model: b.dataset.model}); const sc = $('#edytor').scrollTop; await aiEkran(); $('#edytor').scrollTop = sc; return; }
+    if (c === 'klucz') { const klucz = $('#ai-klucz').value.trim(); if (!klucz) throw Error('Wklej klucz.'); b.disabled = true; b.textContent = 'Sprawdzam…'; try { await sprawdzKlucz({klucz, model: ust.model}); } finally { b.disabled = false; b.textContent = 'Sprawdź i zapisz'; } zapiszAI({klucz}); await aiEkran(); return dymek('Klucz działa'); }
+    if (c === 'usunk') return okno('<h2>Usunąć klucz z tego urządzenia?</h2><p>Nowe notatki znów będą rozkładane bez Claude. Klucz możesz też wyłączyć na platform.claude.com.</p>', 'Usuń', async () => { zapiszAI({klucz: ''}); await aiEkran(); });
+    if ((c === 'proba' || c === 'wszystko') && praca) { dymek('Najpierw dokończ rozpoczętą pracę'); return pracaEkran(); }
+    if (c === 'proba') { const N = L.filter(g => +String(silnik.n.get(g).utworzono).slice(0, 4) >= 2020), k = Math.max(1, N.length / 100); return aiPraca('proba', Array.from({length: Math.min(100, N.length)}, (_, i) => ({guid: N[Math.floor(i * k)]}))); }
+    if (c === 'wszystko') { const sz = szacunek(zn, L.length), gr = Math.ceil(sz * 1.5); okno(`<h2>Przeczytać ${notatek(L.length)}?</h2><p>Szacowany koszt to około ${dol(sz)}. Praca zatrzyma się sama przy ${gr} $. Miesięczny limit jej nie dotyczy.</p><p>Potrwa to co najmniej kilkadziesiąt minut. Notatnik musi być otwarty, ale możesz przerwać i dokończyć później.</p><p class="male">Oryginały zostaną bez zmian.</p>`, 'Zacznij', async () => { $('#okno').close(); aiPraca('wszystko', L.map(guid => ({guid})), gr).catch(e => dymek(e.message)); }); }
+  });
+}
+/* Jedna myśl wpisana w Notatniku: Claude sam wybiera tematy. */
+async function dopiszAI(tekst, gal) {
+  if (wydano() >= ust.limit) throw Error('Osiągnięto miesięczny limit kosztów. Zmienisz go w ustawieniach Claude.'); dymek('Claude szuka miejsca…'); const W = await aiRozloz(silnik, {tryb: 'mysl', czeka: [{tekst}], ile: 1, wpisy: [], koszt: 0}, {u: {klucz: ust.klucz, model: ust.model}, prywatne: frazy(), licz, stop: () => false, zapisz: async () => {}, postep: () => {}});
+  if (gal) for (const w of W) if (w.stan === 'bez' || w.stan === 'krotkie' || w.stan === 'dopisz' && !w.gale.includes(gal)) { w.gale = [gal, ...(w.gale || [])]; w.stan = 'dopisz'; w.sekcja ||= 'Inne myśli'; }
+  const D = W.filter(w => w.stan === 'dopisz'), J = W.find(w => w.stan === 'jest'); if (!D.length && !J) return zbieraj({tekst, gal});
+  if (!D.length) return okno(`<h2>Masz już tę myśl</h2><p>Strona „${esc(nazwaGal(J.byla))}”: ${esc(zdanie(J.naj))}</p>`, 'Dopisz mimo to', async () => { $('#okno').close(); await zbieraj({tekst, gal: gal || J.byla}); });
+  const strony = await stronyZ(D); await zrob('auto_dopisz', {strony}); await odswiez(true); const T = [...new Set(D.flatMap(w => w.gale))]; await otworz(stan.drzewo.flatMap(p => p.g).find(x => x.id === (gal || T[0])).strona); powrot = 'drzewo'; dymek('Dopisano do: ' + T.map(nazwaGal).join(', '), 1);
 }
 let zbior = null;
 async function zbieraj(src) { await zapisz(); const w = await api('/api/zbierz', src); zbior = {src, w, gale: new Set(w.gal ? [w.gal.id] : []), wyb: new Set(w.mysli.map((m, i) => m.stan === 'perla' && !(src.gal && !src.guid && src.tekst === undefined) ? i : -1).filter(i => i >= 0)), wiecej: 0}; await zbiorEkran(); }
@@ -497,7 +562,7 @@ async function dopiszWybrane() {
   zbior = null; await odswiez(true); const pierw = strony[0].gal; await otworz(stan.drzewo.flatMap(p => p.g).find(x => x.id === pierw).strona); powrot = 'drzewo'; dymek('Dopisano: ' + M.length + (ile > 1 ? ', tematów: ' + ile : ''), 1);
   if (g.length) okno(`<h2>Co z oryginałami?</h2><p>${notatek(g.length)}: cała treść jest już na stronie tematu. Możesz przenieść oryginały do kosza, żeby się nie powtarzały.</p><p class="male">Podkreślenia zostaną. Notatki znikną sprzed wersetów w JW Library dopiero, gdy przywrócisz tam nową kopię.</p>`, 'Przenieś do kosza', async () => { await zrob('usun_wiele', {guidy: g}); await odswiez(true); dymek('W koszu: ' + notatek(g.length), 1); }); if (g.length) $('#o-nie').textContent = 'Zostaw';
 }
-function nowaMysl(gal) { okno('<h2>Dopisz myśl</h2><p>Sprawdzę, czy już ją masz, i podpowiem temat.</p><textarea id="nm" rows="6" aria-label="Twoja myśl" placeholder="Na przykład: Pokorny człowiek chętnie słucha rad"></textarea>', 'Sprawdź', async () => { const tekst = $('#nm').value.trim(); if (!tekst) throw Error('Wpisz myśl.'); $('#okno').close(); await zbieraj({tekst, gal}); }, null, 1); $('#nm').focus(); }
+function nowaMysl(gal) { okno(`<h2>Dopisz myśl</h2><p>${ust.klucz ? 'Claude sam wybierze tematy i sprawdzi, czy już ją masz.' : 'Sprawdzę, czy już ją masz, i podpowiem temat.'}</p><textarea id="nm" rows="6" aria-label="Twoja myśl" placeholder="Na przykład: Pokorny człowiek chętnie słucha rad"></textarea>`, ust.klucz ? 'Dopisz' : 'Sprawdź', async () => { const tekst = $('#nm').value.trim(); if (!tekst) throw Error('Wpisz myśl.'); $('#okno').close(); if (ust.klucz) await dopiszAI(tekst, gal); else await zbieraj({tekst, gal}); }, null, 1); $('#nm').focus(); }
 /* Podczas pisania: czy ta myśl nie jest już zapisana gdzie indziej? */
 let tJuz; async function sprawdzJuz() {
   const n = akt, e = $('#juz'); if (!n || !e) return; let w = getSelection().anchorNode; w = w?.nodeType === 3 ? w.parentElement : w; const b = w?.closest?.('#tresc p,#tresc li,#tresc h2,#tresc h3'), t = (b && $('#tresc').contains(b) ? b : $('#tresc')).textContent.trim();
@@ -508,11 +573,11 @@ let tJuz; async function sprawdzJuz() {
 /* ---- start ---- */
 const vv = window.visualViewport;  // klawiatura iOS nie może zasłaniać paska edytora; przybliżenie palcami to nie klawiatura
 if (vv) { const dop = () => { if (vv.scale > 1.02) return; const k = innerHeight - vv.height > 120, s = document.body.style; document.body.classList.toggle('klaw', k); s.height = k ? vv.height + 'px' : ''; s.top = k ? vv.offsetTop + 'px' : ''; if (k) scrollTo(0, 0); }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); addEventListener('orientationchange', () => setTimeout(dop, 350)); }
-{ let byl = !!navigator.serviceWorker?.controller; navigator.serviceWorker?.addEventListener('controllerchange', () => { if (byl && !akt && !$('#okno').open && filtr.widok !== 'przeglad') location.reload(); byl = true; }); }
+{ let byl = !!navigator.serviceWorker?.controller; navigator.serviceWorker?.addEventListener('controllerchange', () => { if (byl && !akt && !$('#okno').open && filtr.widok !== 'przeglad' && !idzie && filtr.widok !== 'ai') location.reload(); byl = true; }); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 function start() {
   return (async () => {
-    try { const SQL = await initSqlJs({locateFile: f => f}); silnik = new Silnik(SQL, new MagazynIDB()); await silnik.start(); history.replaceState(null, ''); await odswiez(); pusto(); }
+    try { const SQL = await initSqlJs({locateFile: f => f}); silnik = new Silnik(SQL, new MagazynIDB()); await silnik.start(); history.replaceState(null, ''); await odswiez(); pusto(); praca = silnik.meta('ai_praca') || null; if (praca && ust.klucz && praca.tryb === 'nowe') aiRusz().catch(e => dymek(e.message)); }
     catch (e) { console.error(e); $('#edytor').innerHTML = `<div class="pusto"><h1>Nie udało się otworzyć notatek</h1><p>${esc(e.message)}</p><p>Zamknij Notatnik i otwórz go ponownie. Potrzebny jest iOS 16.4 lub nowszy.</p></div>`; }
   })();
 }
