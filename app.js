@@ -62,6 +62,7 @@ function bok() {
   }
   if (!f) h += `<div class="inne">${widoki([['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']])}</div>`;
   $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['nowe', 'praca', 'ai'].includes(filtr.widok) ? 'przeglad' : EKRANY[filtr.widok] && filtr.widok !== 'porzadki' ? filtr.widok : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  $('#stare-stan').textContent = !stan.stare.ile ? 'nie ma' : (stan.stare.schowane ? 'schowane: ' : 'widoczne: ') + stan.stare.ile.toLocaleString('pl-PL');
   $('#jw-stan').textContent = stan.zmiany ? odm(stan.zmiany, 'zmiana czeka', 'zmiany czekają', 'zmian czeka') + ' na przeniesienie' : 'Kopia z ' + data(stan.kopia);
   if (stan.gotowe && trzebaKopii()) $('#jw-stan').textContent += '. Pora na kopię Notatnika';
 }
@@ -87,7 +88,8 @@ $('#menu').onclick = e => { e.stopPropagation(); if (document.body.classList.tog
 document.addEventListener('click', e => { if (!e.composedPath().includes($('#bok'))) document.body.classList.remove('menu'); });
 
 /* ---- lista ---- */
-function param(od = 0, guidy) { const p = new URLSearchParams({q: $('#szukaj').value, sort: $('#sort').value, od}); for (const k of ['widok', 'gal', 'tag', 'dzial', 'ks', 'roz', 'pub']) if (filtr[k] !== undefined) p.set(k, filtr[k]); if (guidy) p.set('guidy', 1); return p; }
+function param(od = 0, guidy) { const p = new URLSearchParams({q: $('#szukaj').value, sort: $('#sort').value, od}); for (const k of ['widok', 'gal', 'tag', 'dzial', 'ks', 'roz', 'pub']) if (filtr[k] !== undefined) p.set(k, filtr[k]); if (guidy) p.set('guidy', 1); if (zeStarymi && $('#szukaj').value.trim()) p.set('stare', 1); return p; }
+let zeStarymi = false;
 async function wczytaj(dalej) {
   if (!stan.gotowe) return;
   const nr = ++nrListy, w = await api('/api/lista?' + param(dalej ? lista.length : 0)); if (nr !== nrListy) return;
@@ -104,17 +106,19 @@ function podsw(t) {
 const ciecie = t => t.length <= 70 ? t.length : (t.lastIndexOf(' ', 70) > 20 ? t.lastIndexOf(' ', 70) : 70);
 function rysuj() {
   $('#wyniki').innerHTML = lista.map(n => `<button class="poz ${akt?.guid === n.guid && !zazn || zazn?.has(n.guid) ? 'on' : ''}" data-g="${esc(n.guid)}">${zazn ? `<small>${zazn.has(n.guid) ? '☑ zaznaczona' : '☐'}</small>` : ''}<b>${n.kolor ? `<span class="kol k${+n.kolor}"></span>` : ''}${podsw(n.tytul || n.skrot.slice(0, ciecie(n.skrot)) || 'Pusta notatka')}</b>${n.tytul && n.skrot ? `<p>${podsw(n.skrot)}</p>` : n.skrot.length > 70 ? `<p>${podsw(n.skrot.slice(ciecie(n.skrot)))}</p>` : ''}${n.pewna === false ? '<small class="propoz">propozycja</small>' : ''}${n.strona ? '<small class="propoz">Strona tematu</small>' : ''}<small>${esc([n.zrodlo, data(n.zmieniono)].filter(Boolean).join(' · '))}</small>${n.tagi.length ? `<small>${esc(n.tagi.map(t => t.trim()).join(', '))}</small>` : ''}</button>`).join('') || '<p class="male" style="padding:14px">Nic tu nie ma. Spróbuj krótszego słowa albo innego działu.</p>';
+  if (stan.stare?.schowane && !zeStarymi && $('#szukaj').value.trim() && lista.length >= razem && (filtr.gal || ['wszystkie', 'bez', 'puste'].includes(filtr.widok))) $('#wyniki').insertAdjacentHTML('beforeend', '<button class="zw szer" data-stare="1">Szukaj też w starych notatkach</button>');
   const z = $('#zbiorcze'); z.hidden = !zazn; $('#zaznacz').textContent = zazn ? 'Zakończ zaznaczanie' : 'Zaznacz kilka'; $('#zaznacz').hidden = filtr.widok === 'kosz';
   if (zazn) z.innerHTML = `<button class="zw" data-z="wsz">Zaznacz ${razem}</button>` + (zazn.size ? `<button class="zw" data-z="tag">Dodaj etykietę (${zazn.size})</button><button class="zw" data-z="szkic">Zbierz w jeden szkic</button><button class="zw" data-z="kosz">Do kosza</button>` : '');
 }
 $('#wyniki').onclick = bezp(async e => {
+  if (e.target.closest('[data-stare]')) { zeStarymi = true; return wczytaj(); }
   const g = e.target.closest('.poz')?.dataset.g; if (!g) return;
   if (zazn) { zazn.has(g) ? zazn.delete(g) : zazn.add(g); return rysuj(); }
   if (filtr.widok === 'kosz') return okno('<h2>Przywrócić notatkę?</h2><p>Wróci na swoje miejsce razem z etykietami.</p>', 'Przywróć', async () => { await zrob('przywroc', {guid: g}); await odswiez(); await otworz(g); });
   await otworz(g);
 });
 $('#wyniki').onscroll = bezp(async e => { const t = e.target; if (lista.length < razem && !t.w && t.scrollTop + t.clientHeight > t.scrollHeight - 500) { t.w = 1; try { await wczytaj(true); } finally { t.w = 0; } } });
-let tSz; $('#szukaj').oninput = () => { clearTimeout(tSz); tSz = setTimeout(bezp(() => wczytaj()), 160); };
+let tSz; $('#szukaj').oninput = () => { if (!$('#szukaj').value) zeStarymi = false; clearTimeout(tSz); tSz = setTimeout(bezp(() => wczytaj()), 160); };
 $('#sort').onchange = bezp(() => wczytaj());
 $('#zaznacz').onclick = () => { zazn = zazn ? null : new Set(); rysuj(); };
 $('#zbiorcze').onclick = bezp(async e => {
@@ -177,10 +181,13 @@ function pusto() {
 }
 const samodzielna = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, waski = matchMedia('(max-width:700px),(max-height:480px) and (orientation:landscape)');
 function wejdz() { document.body.classList.remove('ekran'); if (waski.matches && !history.state?.nota) history.pushState({nota: 1}, ''); document.body.classList.add('nota'); }
-async function naListe() { await zapisz(); document.body.classList.remove('nota', 'skup'); if (powrot) { const p = powrot; powrot = ''; akt = null; await EKRANY[p](); if (p === 'drzewo') $('#edytor').scrollTop = drzewoY; return; } if (EKRANY[filtr.widok]) { filtr = {widok: 'wszystkie'}; pusto(); } await odswiez(); }
+async function naListe() { await zapisz(); if (slad.length) { const s = slad.pop(); await otworz(s.guid, true); $('#edytor').scrollTop = s.y; return; } document.body.classList.remove('nota', 'skup'); if (powrot) { const p = powrot; powrot = ''; akt = null; await EKRANY[p](); if (p === 'drzewo') $('#edytor').scrollTop = drzewoY; return; } if (EKRANY[filtr.widok]) { filtr = {widok: 'wszystkie'}; pusto(); } await odswiez(); }
 const wroc = () => history.state?.nota ? history.back() : bezp(naListe)();
 addEventListener('popstate', () => { if (document.body.classList.contains('nota')) bezp(naListe)(); });
-async function otworz(g) {
+/* Skąd przyszedłeś, gdy z okienka wersetu przechodzisz do innej notatki. */
+let slad = [];
+async function otworz(g, zeSladem) {
+  if (!zeSladem) slad = [];
   await zapisz(); const n = await api('/api/notatka?guid=' + encodeURIComponent(g)); akt = n; akt.brudna = false; wejdz();
   $('#edytor').innerHTML = `<div class="pasek"><button id="wroc">‹ Lista</button><span class="od"></span><span id="zapis">Zapisane</span><button id="skup">Skupienie</button></div><nav id="spis" aria-label="Działy w tej notatce" hidden></nav>
   <div class="kartka"><textarea id="tytul" rows="1" placeholder="Tytuł" aria-label="Tytuł"></textarea>
@@ -191,7 +198,7 @@ async function otworz(g) {
   $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); wys(); etykiety(); boczne(); czyPusta();
   $('#skup').onclick = () => $('#skup').textContent = document.body.classList.toggle('skup') ? 'Zakończ skupienie' : 'Skupienie'; if (document.body.classList.contains('skup')) $('#skup').textContent = 'Zakończ skupienie';
   $('.guz').addEventListener('click', e => { const p = e.target.closest('[data-p]')?.dataset.p; panel(p && $('#panel').dataset.co !== p ? p : ''); });
-  $('#edytor').scrollTop = 0; $('#wroc').onclick = wroc;
+  $('#edytor').scrollTop = 0; $('#wroc').onclick = wroc; if (slad.length) { $('#wroc').textContent = '‹ Wróć'; $('#wroc').classList.add('zawsze'); }
   $('#tytul').oninput = () => { wys(); zmiana(); }; $('#tytul').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#tresc').focus(); } };
   const t = $('#tresc'); t.oninput = e => { if (e.inputType === 'insertParagraph') bezZakreslacza(); czyPusta(); zmiana(); }; t.onfocus = () => panel(''); document.execCommand('defaultParagraphSeparator', false, 'p');
   t.onpaste = e => { e.preventDefault(); const h = e.clipboardData.getData('text/html'), x = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, h ? oczysc(h) : x.includes('\n') ? naHtml(x) : esc(x)); };
@@ -199,13 +206,51 @@ async function otworz(g) {
   t.onkeydown = e => { if (e.key === 'Tab' && document.queryCommandState('insertUnorderedList') | document.queryCommandState('insertOrderedList')) { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); } };
   for (const p of document.querySelectorAll('.poz')) p.classList.toggle('on', p.dataset.g === g);
 }
+/* ---- wersety w tekście ----
+   Podkreślenie to nakładka przeglądarki, a nie zmiana treści, więc nic z tego nie trafia do notatki ani do kopii. */
+let miejscaW = [], tWer = 0;
+const blokiW = () => [...$('#tresc').querySelectorAll('p,li,h2,h3,blockquote')].filter(e => !e.querySelector('p,li,h2,h3,blockquote'));
+function podkresl() {
+  miejscaW = []; const t = $('#tresc'); if (!t) return;
+  for (const e of blokiW()) {
+    if (!/\d:\d/.test(e.textContent)) continue; const W = wersetyW(e.textContent); if (!W.length) continue;
+    const T = [], tw = document.createTreeWalker(e, 4); let p = 0, x; while (x = tw.nextNode()) { T.push([x, p]); p += x.data.length; }
+    const gdzie = i => { const y = T.findLast(([, s]) => s <= i) || T[0]; return [y[0], i - y[1]]; }, koniec = i => { const y = T.findLast(([, s]) => s < i) || T[0]; return [y[0], i - y[1]]; };
+    for (const w of W) { const r = document.createRange(); r.setStart(...gdzie(w.i)); r.setEnd(...koniec(w.k)); if (!r.startContainer.parentElement.closest('a')) miejscaW.push([r, w]); }
+  }
+  if (window.Highlight && CSS.highlights) CSS.highlights.set('werset', new Highlight(...miejscaW.map(x => x[0])));
+}
+const wersetTu = (x, y) => miejscaW.find(([r]) => [...r.getClientRects()].some(q => x >= q.left - 3 && x <= q.right + 3 && y >= q.top - 4 && y <= q.bottom + 4))?.[1];
+/* Podczas pisania dotknięcie wersetu ma ustawiać kursor, a nie otwierać okienko. */
+{
+  const ed = $('#edytor'), pisze = () => document.activeElement === $('#tresc'); let start = null;
+  ed.addEventListener('touchstart', e => { const d = e.touches[0]; start = e.touches.length === 1 && e.target.closest('#tresc') && !pisze() ? [d.clientX, d.clientY, Date.now()] : null; }, {passive: true});
+  ed.addEventListener('touchend', e => { const s = start, d = e.changedTouches[0]; start = null; if (!s || Math.hypot(d.clientX - s[0], d.clientY - s[1]) > 10 || Date.now() - s[2] > 450) return; const w = wersetTu(d.clientX, d.clientY); if (w) { e.preventDefault(); bezp(pokazWerset)(w); } }, {passive: false});
+  let mysz = null; ed.addEventListener('pointerdown', e => { mysz = e.pointerType === 'mouse' && e.button === 0 && e.target.closest('#tresc') ? wersetTu(e.clientX, e.clientY) : null; });
+  ed.addEventListener('click', e => { const w = mysz; mysz = null; if (w && getSelection().isCollapsed && wersetTu(e.clientX, e.clientY) === w) bezp(pokazWerset)(w); });
+  ed.addEventListener('mousemove', e => { const t = e.target.closest('#tresc'); if (t) t.style.cursor = wersetTu(e.clientX, e.clientY) ? 'pointer' : ''; });
+}
+async function pokazWerset(w) {
+  const r = await api('/api/werset?' + new URLSearchParams({b: w.b, c: w.c, w: w.W.join(), poza: akt?.guid || ''})); let ileM = 6, ileN = 6;
+  const wiecej = (n, k) => n > 0 ? `<button class="link" data-w="${k}">Pokaż jeszcze ${n}</button>` : '';
+  const rys = () => `<h2>${esc(w.nazwa)}</h2><div class="wer-a"><a class="gl" href="${esc(w.app)}">Czytaj w JW Library</a><a class="zw" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">jw.org</a></div>`
+    + (r.mysli.length ? `<h3>Myśli z innych tematów (${r.mysli.length})</h3><div class="wyb">${r.mysli.slice(0, ileM).map((m, i) => `<button data-m="${i}">${esc(m.tekst)}<small>${esc(m.temat)}</small></button>`).join('')}</div>${wiecej(r.mysli.length - ileM, 'm')}` : '')
+    + (r.noty.length ? `<h3>Twoje notatki (${r.noty.length})</h3><div class="wyb">${r.noty.slice(0, ileN).map((n, i) => `<button data-o="${i}">${n.tytul ? `<b>${esc(n.tytul)}</b> ` : ''}${esc(n.skrot)}<small>${n.przy ? 'zapisana przy tym wersecie' : 'wymienia ten werset'}</small></button>`).join('')}</div>${wiecej(r.noty.length - ileN, 'n')}` : '')
+    + (r.mysli.length + r.noty.length ? '' : '<p>Nie masz innych notatek do tego wersetu.</p>');
+  const klik = bezp(async e => {
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.w) { b.dataset.w === 'm' ? ileM = 1e4 : ileN = 1e4; const y = $('#okno').scrollTop; okno(rys(), null, null, klik); $('#okno').scrollTop = y; return; }
+    const m = r.mysli[b.dataset.m], n = r.noty[b.dataset.o]; if (!m && !n) return; $('#okno').close(); if (akt) slad.push({guid: akt.guid, y: $('#edytor').scrollTop}); await otworz((m || n).guid, true);
+    if (m) { const c = [...$('#tresc').querySelectorAll('li,p')].find(x => x.textContent.trim() === m.tekst.trim()); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2200); } }
+  });
+  okno(rys(), null, null, klik); $('#okno').classList.add('ow'); $('#okno').onclose = () => $('#okno').classList.remove('ow'); $('#okno').scrollTop = 0;
+}
 // Nowa linia po zakreślonym tekście zaczyna się bez zakreślacza.
 function bezZakreslacza() {
   const s = getSelection(); let w = s.anchorNode; w = w?.nodeType === 3 ? w.parentElement : w; const b = w?.closest('p,li,h2,h3,div:not(#tresc)');
   if (!b || !$('#tresc').contains(b) || b.textContent.trim() || !(b.querySelector('mark,span') || w.closest('mark,span'))) return;
   b.innerHTML = '<br>'; s.collapse(b, 0); if (document.queryCommandValue('backColor') in KOL) document.execCommand('removeFormat');
 }
-const czyPusta = () => { spis(); return $('#tresc').classList.toggle('pusta', !$('#tresc').textContent.trim() && !$('#tresc').querySelector('li')); };
+const czyPusta = () => { spis(); clearTimeout(tWer); if (document.activeElement === $('#tresc')) tWer = setTimeout(podkresl, 400); else podkresl(); return $('#tresc').classList.toggle('pusta', !$('#tresc').textContent.trim() && !$('#tresc').querySelector('li')); };
 /* Spis działów: dotknięcie przewija do nagłówka. Pojawia się od trzech nagłówków. */
 const nagl2 = () => [...$('#tresc').querySelectorAll('h2')].filter(h => h.textContent.trim());
 function spis() {
@@ -356,11 +401,32 @@ $('#jw').onclick = bezp(async () => {
   <h3>1. Wczytaj świeżą kopię z JW Library</h3><p>Zrób w JW Library kopię zapasową, zapisz ją w Plikach i wybierz tutaj. Nowe notatki same trafią do tematów${ust.klucz ? ' (robi to Claude)' : ''}, a Twoje porządki zostaną. Ostatnio wczytana: ${data(stan.kopia)}.</p><input type="file" id="plik2" aria-label="Plik kopii">
   <h3>2. Przekaż notatki do JW Library</h3><p>${stan.zmiany ? 'Do przeniesienia: ' + odm(stan.zmiany, 'zmieniona notatka', 'zmienione notatki', 'zmienionych notatek') + '.' : 'Nie ma nowych zmian do przeniesienia.'} Po udostępnieniu wybierz JW Library i potwierdź przywrócenie.</p><div id="e-jw"></div>
   <p class="uw">Przywracanie zastępuje wszystkie notatki i podkreślenia w JW Library na tym urządzeniu. Zawsze zaczynaj od kroku 1 i zachowaj tamtą kopię.</p>
-  <h3>Kopia Notatnika</h3><p>Zawiera też kolory, przypięcia, działy i historię. Zapisz ją w Plikach co jakiś czas, bo usunięcie Notatnika z ekranu kasuje notatki. Na drugim urządzeniu wczytaj ją w kroku 1, a zmiany się połączą. ${stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) + '.' : 'Nie masz jeszcze żadnej.'}</p><div id="e-wl"></div>`);
+  <h3>Kopia Notatnika</h3><p>Zawiera też kolory, przypięcia, działy i historię. Zapisz ją w Plikach co jakiś czas, bo usunięcie Notatnika z ekranu kasuje notatki. Na drugim urządzeniu wczytaj ją w kroku 1, a zmiany się połączą. ${stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) + '.' : 'Nie masz jeszcze żadnej.'}</p><div id="e-wl"></div>
+  <h3>Zacznij od nowa</h3><p>Kasuje wszystkie notatki z Notatnika na tym urządzeniu. JW Library zostaje bez zmian.</p><button class="zw kosz" id="czysc-n">Wyczyść Notatnik</button>`);
+  $('#czysc-n').onclick = wyczyscNotatnik;
   $('#plik2').onchange = e => importuj(e.target.files[0]);
   oddajPlik($('#e-jw'), 'Przygotuj plik dla JW Library', () => silnik.eksportuj());
   oddajPlik($('#e-wl'), 'Przygotuj kopię Notatnika', () => silnik.kopiaNotatnika(), async () => { await zrob('wlasna'); await odswiez(true); });
 });
+
+function wyczyscNotatnik() {
+  okno(`<h2>Wyczyścić Notatnik?</h2><p>Zniknie ${notatek(stan.licz.wszystkie + stan.licz.puste + (stan.stare.schowane ? stan.stare.ile : 0))} z tego urządzenia, razem z tym, co tu dopisałeś. <b>Tego nie da się cofnąć.</b></p><p>Najpierw sprawdź, czy masz w Plikach kopię, którą chcesz potem wczytać. Wygląd i klucz do Claude zostaną.</p>`, 'Wyczyść', async () => {
+    await zapisz(); akt = null; await silnik.mag.wyczysc(); history.replaceState(null, ''); location.reload();
+  });
+}
+/* ---- stare notatki ---- */
+$('#stare').onclick = bezp(async () => {
+  document.body.classList.remove('menu'); if (!stan.gotowe) return pusto(); await zapisz(); await odswiez(true); const s = stan.stare, w = n => n.toLocaleString('pl-PL');
+  if (!s.ile) return okno('<h2>Stare notatki</h2><p>Nie masz już starych notatek. Zostały strony tematów i to, co dopisujesz.</p>');
+  okno(`<h2>Stare notatki</h2><p>To ${notatek(s.ile)} z JW Library, które nie są stroną tematu ani przypięte. Notatki nowsze niż ostatnia wczytana kopia zawsze zostają na wierzchu.</p>
+  <button class="gl szer" data-st="${s.schowane ? 'pokaz' : 'schowaj'}">${s.schowane ? 'Pokaż stare notatki' : 'Schowaj stare notatki'}</button><p class="male">${s.schowane ? 'Teraz są schowane. Nadal znajdziesz je przy wersetach, w etykietach i przez „Szukaj też w starych”.' : 'Znikną z list i tematów, a niczego nie stracisz. W każdej chwili możesz je pokazać.'}</p>
+  ${s.doKosza ? `<h3>Usuń je z Notatnika</h3><p>Do kosza trafi ${w(s.doKosza)}. ${s.ile - s.doKosza ? `Zostanie ${w(s.ile - s.doKosza)} długich notatek, do których prowadzą odnośniki ze stron tematów. ` : ''}Z kosza można je przywrócić.</p><p class="uw">Jeśli potem przygotujesz plik dla JW Library i go tam przywrócisz, te notatki znikną też z JW Library.</p><button class="zw kosz szer" data-st="kosz">Przenieś do kosza</button>` : ''}`, null, null, bezp(async e => {
+    const co = e.target.closest('[data-st]')?.dataset.st; if (!co) return;
+    if (co === 'kosz') return okno(`<h2>Przenieść ${notatek(s.doKosza)} do kosza?</h2><p>Zrób wcześniej kopię Notatnika w zakładce Kopie. Możesz to też od razu cofnąć.</p>`, 'Przenieś do kosza', async () => { dymek('Przenoszę…'); await new Promise(r => setTimeout(r, 60)); const x = await zrob('stare', {co}); await poStarych(); dymek('W koszu: ' + notatek(x.ile), 1); });
+    await zrob('stare', {co}); $('#okno').close(); await poStarych(); dymek(co === 'schowaj' ? 'Stare notatki są schowane.' : 'Stare notatki są znowu widoczne.', 1);
+  }));
+});
+async function poStarych() { akt = null; filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; pusto(); await odswiez(); }
 
 /* ---- porządki ---- */
 async function porzadki() {

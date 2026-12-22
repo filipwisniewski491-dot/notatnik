@@ -109,3 +109,7 @@ button,nav,.kg,.kd,small{-webkit-user-select:none;user-select:none}
 @media(hover:none){#bok button:not(.on):not(#nowa):hover{background:none}#drzewo .dz.otw>button:hover{background:#1c656b!important}}
 #drzewo{scrollbar-width:thin;scrollbar-color:#ffffff40 transparent}#widoki button{gap:6px}#drzewo .spisp [aria-expanded=true]{background:#ffffff1f;font-weight:600}
 @media(min-width:1051px){#widoki{grid-template-columns:1.25fr 1fr}#widoki button{padding-inline:8px}}
+
+/* wersety */
+::highlight(werset){color:light-dark(#0b6670,#7fd3dc);text-decoration:underline;text-decoration-color:light-dark(#0b667080,#7fd3dc80)}
+.ow h3{margin:22px 0 4px}.ow .wyb button{padding:10px 0;border-bottom:1px solid var(--lin);border-radius:0;font-size:16px;line-height:1.4}.ow .wyb small{display:block;color:var(--sz);font-size:13px;margin-top:2px}.wer-a{display:flex;gap:10px;flex-wrap:wrap}.wer-a a{text-decoration:none;border-radius:9px;min-height:44px;display:flex;align-items:center}.wer-a .zw{color:inherit}
