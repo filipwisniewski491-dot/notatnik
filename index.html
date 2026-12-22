@@ -6,17 +6,17 @@
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Notatnik"><meta name="theme-color" content="#eff5f4"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="ikona-180.png"><link rel="icon" href="ikona-180.png"><link rel="stylesheet" href="czcionki.css"><link rel="stylesheet" href="style.css"></head>
 <body>
-<nav id="bok" aria-label="Działy i źródła">
+<nav id="bok" aria-label="Tematy, etykiety i źródła">
   <div class="marka"><b>Notatnik</b><button id="nowa">Nowa notatka</button></div>
   <div id="widoki"></div>
-  <div class="zakl"><button id="z-dzialy">Działy</button><button id="z-zrodla">Biblia i publikacje</button></div>
+  <div class="zakl"><button id="z-tematy">Tematy</button><button id="z-etykiety">Etykiety</button><button id="z-zrodla">Źródła</button></div>
   <input id="filtr" type="search" placeholder="Znajdź etykietę" aria-label="Znajdź etykietę">
   <div id="drzewo"></div>
   <div class="dol"><button data-ek="drzewo">Drzewo myśli</button><button data-ek="przeglad">Przegląd notatek</button><button id="porzadki">Porządki w etykietach</button><button id="jw">JW Library i kopie<small id="jw-stan"></small></button></div>
 </nav>
 <section id="lista" aria-label="Lista notatek">
-  <header><div class="rz"><button id="menu">Działy</button><input id="szukaj" type="search" placeholder="Szukaj" aria-label="Szukaj w notatkach" autocapitalize="off" autocorrect="off"><button id="nowa2" aria-label="Nowa notatka">+</button></div>
-  <div class="rz"><h1 id="gdzie">Notatnik</h1><select id="sort" aria-label="Kolejność"><option value="">Domyślnie</option><option value="zmienione">Ostatnio zmieniane</option><option value="utworzone">Najnowsze</option><option value="najstarsze">Najstarsze</option><option value="tytul">Tytuł A–Z</option><option value="biblia">Kolejność biblijna</option></select></div>
+  <header><div class="rz"><button id="menu">Tematy</button><input id="szukaj" type="search" placeholder="Szukaj" aria-label="Szukaj w notatkach" autocapitalize="off" autocorrect="off"><button id="nowa2" aria-label="Nowa notatka">+</button></div>
+  <div class="rz"><div><small id="skad" hidden></small><h1 id="gdzie">Notatnik</h1></div><select id="sort" aria-label="Kolejność"><option value="">Domyślnie</option><option value="zmienione">Ostatnio zmieniane</option><option value="utworzone">Najnowsze</option><option value="najstarsze">Najstarsze</option><option value="tytul">Tytuł A–Z</option><option value="biblia">Kolejność biblijna</option></select></div>
   <div class="rz male"><span id="ile"></span><button id="zaznacz" class="link">Zaznacz kilka</button></div>
   <div id="gal-akcje" hidden></div><div id="zbiorcze" hidden></div></header>
   <div id="wyniki"></div>

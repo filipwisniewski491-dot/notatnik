@@ -4,7 +4,7 @@ const norm = s => s.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/
 const data = s => { const d = new Date((s || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); return isNaN(d) ? '' : d.toLocaleDateString('pl-PL', {day: 'numeric', month: 'short', year: 'numeric'}); };
 const odm = (n, a, b, c) => n.toLocaleString('pl-PL') + ' ' + (n === 1 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c);
 const notatek = n => odm(n, 'notatka', 'notatki', 'notatek');
-let stan = {}, filtr = {widok: 'wszystkie'}, akt = null, lista = [], razem = 0, zakl = 'dzialy', rozw = new Set(), zazn = null, czekaj = null, zapisuje = Promise.resolve(), nrListy = 0;
+let stan = {}, filtr = {widok: 'wszystkie'}, akt = null, lista = [], razem = 0, zakl = 'tematy', otwDz = '', otwSek = -1, ostTemat = '', zazn = null, czekaj = null, zapisuje = Promise.resolve(), nrListy = 0;
 
 let silnik = null;
 const api = (url, body) => silnik.api(url, body);
@@ -21,36 +21,70 @@ const trzebaKopii = () => stan.zmiany > 0 && Date.now() - (Date.parse(stan.wlasn
 /* ---- panel boczny ---- */
 async function odswiez(tylkoStan) { stan = await api('/api/stan'); bok(); if (!tylkoStan) await wczytaj(); }
 const przyc = (tekst, ile, f, on, cls = '') => `<button class="${on ? 'on' : ''} ${cls}" data-f="${esc(JSON.stringify(f))}"><span>${esc(tekst)}</span><i>${ile.toLocaleString('pl-PL')}</i></button>`;
+const tematow = n => odm(n, 'temat', 'tematy', 'tematów'), podtematow = n => odm(n, 'podtemat', 'podtematy', 'podtematów');
+const temat = id => { for (const p of stan.drzewo || []) for (const g of p.g) if (g.id === id) return {...g, pien: p}; };
+/* Jeden dział w panelu. Zwinięty mówi, co jest w środku, a gdy jesteś w jednym z jego tematów, także w którym. */
+const dzialP = (id, nazwa, ile, wsrodku, tu, srodek) => { const o = otwDz === id; return `<section class="dz ${o ? 'otw' : ''} ${tu ? 'tu' : ''}"><button data-dz="${esc(id)}" aria-expanded="${o}"><span><b>${esc(nazwa)}</b>${o ? '' : `<small>${tu ? '<em>Jesteś tu: ' + esc(tu) + '</em>' : esc(wsrodku)}</small>`}</span><i>${ile}</i></button>${o ? `<div class="pod">${srodek()}</div>` : ''}</section>`; };
+const tematP = g => { const on = filtr.gal === g.id; return `<button class="${on ? 'on' : ''}" ${on ? 'aria-current="page"' : ''} data-gal="${g.id}"><span>${esc(g.nazwa)}</span><i>${(g.pewne + g.prop).toLocaleString('pl-PL')}</i></button>` + (on ? spisP(g) : ''); };
+/* Działy otwartej strony. Dział z podtematami rozwija się po dotknięciu. */
+function spisP(g) {
+  let h = '', sek = -1; const ile = i => { let n = 0; while (g.spis[i + 1 + n]?.[0] === 3) n++; return n; };
+  g.spis.forEach(([p, t], i) => { if (p === 2) { sek = i; const n = ile(i); h += `<button data-gal="${g.id}" data-nr="${i}" ${n ? `aria-expanded="${otwSek === i}"` : ''}><span>${esc(t)}</span>${n ? `<i>${podtematow(n)}</i>` : ''}</button>`; } else if (sek === otwSek) h += `<button class="pt" data-gal="${g.id}" data-nr="${i}"><span>${esc(t)}</span></button>`; });
+  return h && `<div class="spisp" aria-label="Na tej stronie">${h}</div>`;
+}
+function szukajTematu(f) {
+  let ile = 0, h = ''; const ma = t => norm(t).includes(f);
+  for (const p of stan.drzewo) {
+    let x = ''; for (const g of p.g) { const S = g.spis.map((s, i) => [...s, i]).filter(([poz, t]) => poz === 3 && ma(t)); if (!S.length && !ma(g.nazwa) && !ma(p.nazwa)) continue; ile++;
+      x += `<button class="${filtr.gal === g.id ? 'on' : ''}" data-gal="${g.id}"><span>${esc(g.nazwa)}</span></button>` + (S.length ? `<div class="spisp">${S.map(([, t, i]) => `<button class="pt" data-gal="${g.id}" data-nr="${i}"><span>${esc(t)}</span></button>`).join('')}</div>` : ''); }
+    if (x) h += `<section class="dz"><h3>${esc(p.nazwa)}</h3><div class="pod">${x}</div></section>`;
+  }
+  return ile ? h : '<p class="brak">Nie ma takiego tematu. Słów z treści notatek szukaj w polu „Szukaj” nad listą.</p>';
+}
 function bok() {
   document.body.classList.toggle('gotowe', !!stan.gotowe); if (!stan.gotowe) { $('#widoki').innerHTML = $('#drzewo').innerHTML = ''; return; }
-  const l = stan.licz, w = [['wszystkie', 'Wszystkie'], ['przypiete', 'Przypięte'], ['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']];
-  $('#widoki').innerHTML = w.map(([k, n]) => przyc(n, l[k], {widok: k}, filtr.widok === k)).join('');
-  $('#z-dzialy').className = zakl === 'dzialy' ? 'on' : ''; $('#z-zrodla').className = zakl === 'zrodla' ? 'on' : '';
+  const l = stan.licz, widoki = w => w.map(([k, n]) => przyc(n, l[k], {widok: k}, filtr.widok === k)).join('');
+  $('#widoki').innerHTML = widoki([['wszystkie', 'Wszystkie'], ['przypiete', 'Przypięte']]);
+  for (const z of ZAKL) { const b = $('#z-' + z); b.className = zakl === z ? 'on' : ''; b.setAttribute('aria-pressed', zakl === z); }
   const f = norm($('#filtr').value); let h = '';
-  $('#filtr').placeholder = zakl === 'dzialy' ? 'Znajdź etykietę' : 'Znajdź księgę lub publikację';
-  if (zakl === 'dzialy') {
-    for (const d of stan.dzialy) {
-      const t = stan.tagi.filter(t => t.dzial === d && (!f || norm(t.nazwa).includes(f))).sort((a, b) => f ? 0 : b.ile - a.ile); if (!t.length) continue;
-      const o = f || rozw.has(d);
-      h += `<button data-d="${esc(d)}" class="${filtr.dzial === d ? 'on' : ''}"><span>${o ? '▾' : '▸'} ${esc(d)}</span><i>${t.length}</i></button>` + (o ? `<div class="pod">${f ? '' : `<button data-f="${esc(JSON.stringify({dzial: d}))}"><span>Cały dział</span></button>`}${t.map(t => przyc(t.nazwa.trim(), t.ile, {tag: t.nazwa}, filtr.tag === t.nazwa)).join('')}</div>` : '');
+  $('#filtr').placeholder = {tematy: 'Znajdź temat lub podtemat', etykiety: 'Znajdź etykietę', zrodla: 'Znajdź księgę lub publikację'}[zakl]; $('#filtr').setAttribute('aria-label', $('#filtr').placeholder);
+  if (zakl === 'tematy') h = f ? szukajTematu(f) : stan.drzewo.map(p => dzialP(p.id, p.nazwa, tematow(p.g.length), p.g.map(g => g.nazwa).join(', '), p.g.find(g => g.id === filtr.gal)?.nazwa, () => p.g.map(tematP).join(''))).join('') + `<button class="${filtr.gal === '?' ? 'on' : ''}" data-f="${esc(JSON.stringify({gal: '?', nazwa: 'Bez rozpoznanego tematu'}))}"><span>Bez rozpoznanego tematu</span><i>${stan.nieznane.toLocaleString('pl-PL')}</i></button>`;
+  else if (zakl === 'etykiety') {
+    const et = t => przyc(t.nazwa.trim(), t.ile, {tag: t.nazwa}, filtr.tag === t.nazwa);
+    if (f) h = stan.tagi.filter(t => norm(t.nazwa).includes(f)).map(et).join('') || '<p class="brak">Nie ma takiej etykiety.</p>';
+    else for (const d of stan.dzialy) {
+      const t = stan.tagi.filter(t => t.dzial === d).sort((a, b) => b.ile - a.ile); if (!t.length) continue;
+      h += dzialP('e:' + d, d, odm(t.length, 'etykieta', 'etykiety', 'etykiet'), t.slice(0, 8).map(t => t.nazwa.trim()).join(', '), filtr.dzial === d ? 'cały dział' : t.find(t => t.nazwa === filtr.tag)?.nazwa.trim(), () => `<button class="${filtr.dzial === d ? 'on' : ''}" data-f="${esc(JSON.stringify({dzial: d}))}"><span>Cały dział</span></button>` + t.map(et).join(''));
     }
   } else {
     const b = stan.biblia.filter(k => !f || norm(k.nazwa).includes(f)), p = stan.publikacje.filter(k => !f || norm(k.nazwa).includes(f));
     h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
   }
+  if (!f) h += `<div class="inne">${widoki([['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']])}</div>`;
   $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['nowe', 'praca', 'ai'].includes(filtr.widok) ? 'przeglad' : EKRANY[filtr.widok] && filtr.widok !== 'porzadki' ? filtr.widok : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   $('#jw-stan').textContent = stan.zmiany ? odm(stan.zmiany, 'zmiana czeka', 'zmiany czekają', 'zmian czeka') + ' na przeniesienie' : 'Kopia z ' + data(stan.kopia);
   if (stan.gotowe && trzebaKopii()) $('#jw-stan').textContent += '. Pora na kopię Notatnika';
 }
+const ZAKL = ['tematy', 'etykiety', 'zrodla'];
+/* Otwiera temat: gotową stronę, a gdy jej nie ma, listę notatek. nr to numer nagłówka, do którego przewinąć. */
+async function doTematu(id, nr) {
+  const g = temat(id); if (!g) return; const h = nr === undefined ? null : g.spis[nr];
+  if (filtr.gal !== id) otwSek = -1; otwDz = g.pien.id; ostTemat = id; if (h) { let i = nr; while (i > 0 && g.spis[i][0] !== 2) i--; otwSek = h[0] === 2 && otwSek === i ? -1 : i; }
+  if (filtr.gal === id && akt && akt.guid === g.strona) { bok(); wejdz(); } else { await doGalezi(id, g.nazwa); if (g.strona) await otworz(g.strona); }
+  if (h) { const e = $('#tresc')?.querySelectorAll('h2,h3')[nr]; if (e) $('#edytor').scrollTop += e.getBoundingClientRect().top - podSpisem() - 8; }
+}
+const pokazGdzie = () => $('#drzewo [aria-current],#drzewo .on')?.scrollIntoView({block: 'center'});
 $('#bok').onclick = bezp(async e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.d) { const d = b.dataset.d; rozw.has(d) ? rozw.delete(d) : rozw.add(d); return bok(); }
-  if (b.dataset.f) { filtr = JSON.parse(b.dataset.f); $('#szukaj').value = ''; document.body.classList.remove('menu', 'nota', 'ekran'); powrot = ''; bok(); if (!akt) pusto(); await wczytaj(); }
+  if (b.dataset.dz) { const d = b.dataset.dz; otwDz = otwDz === d ? '' : d; bok(); const s = $('#drzewo .dz.otw'); if (s) $('#drzewo').scrollTop = s.offsetTop; const x = [...document.querySelectorAll('#drzewo [data-dz]')].find(x => x.dataset.dz === d); x?.focus({preventScroll: true}); return; }
+  if (b.dataset.gal) { document.body.classList.remove('menu'); return doTematu(b.dataset.gal, b.dataset.nr === undefined ? undefined : +b.dataset.nr); }
+  if (b.dataset.f) { await zapisz(); filtr = JSON.parse(b.dataset.f); $('#szukaj').value = ''; document.body.classList.remove('menu', 'nota', 'ekran'); powrot = ''; bok(); if (!akt) pusto(); await wczytaj(); }
 });
-$('#filtr').oninput = bok;
-for (const z of ['dzialy', 'zrodla']) $('#z-' + z).onclick = () => { zakl = z; $('#filtr').value = ''; bok(); };
-$('#menu').onclick = e => { e.stopPropagation(); document.body.classList.toggle('menu'); };
-document.addEventListener('click', e => { if (!e.target.closest('#bok')) document.body.classList.remove('menu'); });
+$('#filtr').oninput = () => { bok(); $('#drzewo').scrollTop = 0; };
+for (const z of ZAKL) $('#z-' + z).onclick = () => { zakl = z; $('#filtr').value = ''; bok(); $('#drzewo').scrollTop = 0; pokazGdzie(); };
+$('#menu').onclick = e => { e.stopPropagation(); if (document.body.classList.toggle('menu')) pokazGdzie(); };
+// composedPath, bo panel przerysowuje się przy dotknięciu i sam przycisk może już nie być w dokumencie.
+document.addEventListener('click', e => { if (!e.composedPath().includes($('#bok'))) document.body.classList.remove('menu'); });
 
 /* ---- lista ---- */
 function param(od = 0, guidy) { const p = new URLSearchParams({q: $('#szukaj').value, sort: $('#sort').value, od}); for (const k of ['widok', 'gal', 'tag', 'dzial', 'ks', 'roz', 'pub']) if (filtr[k] !== undefined) p.set(k, filtr[k]); if (guidy) p.set('guidy', 1); return p; }
@@ -58,6 +92,7 @@ async function wczytaj(dalej) {
   if (!stan.gotowe) return;
   const nr = ++nrListy, w = await api('/api/lista?' + param(dalej ? lista.length : 0)); if (nr !== nrListy) return;
   lista = dalej ? lista.concat(w.notatki) : w.notatki; razem = w.razem;
+  const nad = temat(filtr.gal)?.pien.nazwa || filtr.tag && stan.tagi.find(t => t.nazwa === filtr.tag)?.dzial; $('#skad').textContent = nad || ''; $('#skad').hidden = !nad;
   $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie', drzewo: 'Wszystkie', przeglad: 'Wszystkie', nowe: 'Wszystkie', praca: 'Wszystkie', ai: 'Wszystkie'}[filtr.widok]; galazAkcje();
   $('#ile').textContent = notatek(razem) + (w.luzne ? ' – nie ma notatki ze wszystkimi słowami, pokazuję najbliższe' : '');
   rysuj(); if (!dalej) $('#wyniki').scrollTop = 0;
@@ -142,7 +177,7 @@ function pusto() {
 }
 const samodzielna = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, waski = matchMedia('(max-width:700px),(max-height:480px) and (orientation:landscape)');
 function wejdz() { document.body.classList.remove('ekran'); if (waski.matches && !history.state?.nota) history.pushState({nota: 1}, ''); document.body.classList.add('nota'); }
-async function naListe() { await zapisz(); document.body.classList.remove('nota', 'skup'); if (powrot) { const p = powrot; powrot = ''; akt = null; return EKRANY[p](); } if (EKRANY[filtr.widok]) { filtr = {widok: 'wszystkie'}; pusto(); } await odswiez(); }
+async function naListe() { await zapisz(); document.body.classList.remove('nota', 'skup'); if (powrot) { const p = powrot; powrot = ''; akt = null; await EKRANY[p](); if (p === 'drzewo') $('#edytor').scrollTop = drzewoY; return; } if (EKRANY[filtr.widok]) { filtr = {widok: 'wszystkie'}; pusto(); } await odswiez(); }
 const wroc = () => history.state?.nota ? history.back() : bezp(naListe)();
 addEventListener('popstate', () => { if (document.body.classList.contains('nota')) bezp(naListe)(); });
 async function otworz(g) {
@@ -360,15 +395,15 @@ async function ekran(nazwa, html) {
   $('#edytor').innerHTML = html; $('#edytor').scrollTop = 0;
 }
 const doGalezi = async (id, nazwa) => { filtr = {gal: id, nazwa}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj(); };
+let drzewoY = 0;
 async function drzewoEkran() {
-  const max = Math.max(1, ...stan.drzewo.flatMap(p => p.g.map(g => g.pewne + g.prop)));
-  await ekran('drzewo', `<div class="por drz"><h1>Drzewo myśli</h1><p>Notatnik sam rozłożył notatki według treści. To propozycje, a Ty je zatwierdzasz.</p><button class="gl szer mys" data-mysl="1">Dopisz myśl</button>
-  ${stan.drzewo.map(p => `<section class="pien ${otwarte.has(p.id) ? 'otw' : ''}"><button class="pien-n" data-pien="${p.id}" aria-expanded="${otwarte.has(p.id)}"><b>${esc(p.nazwa)}</b><i>${(p.pewne + p.prop).toLocaleString('pl-PL')}</i></button>${otwarte.has(p.id) ? `<div class="galezie">${p.g.map(g => `<button data-gal="${g.id}" data-nz="${esc(g.nazwa)}"><span>${esc(g.nazwa)}<small>${g.strona ? 'Strona gotowa. ' : ''}${g.pewne ? 'zatwierdzone: ' + g.pewne : ''}${g.pewne && g.prop ? ', ' : ''}${g.prop ? 'propozycje: ' + g.prop : ''}${g.pewne + g.prop ? '' : 'jeszcze pusta'}</small></span><em style="width:${Math.round(6 + 54 * Math.sqrt((g.pewne + g.prop) / max))}px"></em></button>`).join('')}<div class="pien-a"><button class="link" data-prz="${p.id}">Przejrzyj ten dział</button><button class="link" data-nowa="${p.id}">Nowa gałąź</button></div></div>` : ''}</section>`).join('')}
+  await ekran('drzewo', `<div class="por drz"><h1>Drzewo myśli</h1><p>${stan.drzewo.length} działów, a w nich ${tematow(stan.drzewo.reduce((a, p) => a + p.g.length, 0))}. Dotknij działu, żeby go otworzyć.</p><button class="gl szer mys" data-mysl="1">Dopisz myśl</button>
+  ${stan.drzewo.map(p => { const o = otwarte.has(p.id); return `<section class="pien ${o ? 'otw' : ''}"><button class="pien-n" data-pien="${p.id}" aria-expanded="${o}"><span><b>${esc(p.nazwa)}</b>${o ? '' : `<small>${esc(p.g.map(g => g.nazwa).join(', '))}</small>`}</span><i>${tematow(p.g.length)}</i></button>${o ? `<div class="galezie">${p.g.map(g => { const n = g.spis.filter(s => s[0] === 3).length; return `<button class="${ostTemat === g.id ? 'ost' : ''}" data-gal="${g.id}"><span>${esc(g.nazwa)}<small>${[ostTemat === g.id && 'ostatnio otwarty', g.strona ? n ? podtematow(n) : 'strona gotowa' : 'bez strony', notatek(g.pewne + g.prop)].filter(Boolean).join(', ')}</small></span></button>`; }).join('')}<div class="pien-a"><button class="link" data-prz="${p.id}">Przejrzyj ten dział</button><button class="link" data-nowa="${p.id}">Nowa gałąź</button></div></div>` : ''}</section>`; }).join('')}
   <button class="zw szer" data-gal="?" data-nz="Bez rozpoznanego tematu">Bez rozpoznanego tematu (${stan.nieznane.toLocaleString('pl-PL')})</button></div>`);
   $('.drz').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
     if (x.pien) { const s = $('#edytor').scrollTop; otwarte.has(x.pien) ? otwarte.delete(x.pien) : otwarte.add(x.pien); await drzewoEkran(); $('#edytor').scrollTop = s; }
-    if (x.mysl) return nowaMysl(); if (x.gal) await doGalezi(x.gal, x.nz); if (x.prz) await zacznij('pien-' + x.prz); if (x.nowa) nowaGalaz(x.nowa, async () => { await odswiez(true); await drzewoEkran(); });
+    if (x.mysl) return nowaMysl(); if (x.gal === '?') return doGalezi(x.gal, x.nz); if (x.gal) { drzewoY = $('#edytor').scrollTop; const st = temat(x.gal).strona; await doTematu(x.gal); if (st) powrot = 'drzewo'; return; } if (x.prz) await zacznij('pien-' + x.prz); if (x.nowa) nowaGalaz(x.nowa, async () => { await odswiez(true); await drzewoEkran(); });
   });
 }
 function nowaGalaz(pien, po) { okno(`<h2>Nowa gałąź</h2><p>W dziale „${esc(stan.drzewo.find(p => p.id === pien).nazwa)}”. Notatnik sam podpowie notatki, w których są słowa z nazwy.</p><input id="ng" aria-label="Nazwa gałęzi" placeholder="Na przykład: Pokora Mojżesza">`, 'Dodaj', async () => { const w = await zrob('galaz_zapisz', {nazwa: $('#ng').value, pien}); await po(w.id); }); $('#ng').focus(); }

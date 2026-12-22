@@ -44,6 +44,12 @@ Object.assign(Silnik.prototype, {
     if (gal && this.propozycje({ne: '', nt: '', nc: s, k: null}).includes(gal)) p += 1.5;
     if (n) { if (n.k === 'mwb') p -= 1; if (this.D.przypiete.has(n.guid) || /ulubion|perl/.test(n.ne)) p += 3; const r = +String(n.utworzono).slice(0, 4); if (r && r < DAWNE) p -= 3; else if (r) p += Math.min(1, (r - DAWNE) / 6); } else p += 1; return p;
   },
+  /* Nagłówki strony tematu: [poziom, tekst] w kolejności ze strony. */
+  spisT(gal) {
+    const st = this.stronaT(gal), html = st && this.D.bogata.get(st)?.html; if (!html) return []; const C = this._spisy ||= new Map(), c = C.get(gal); if (c?.html === html) return c.w;
+    const zn = {amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' '}, w = [...html.matchAll(/<h([23])\b[^>]*>(.*?)<\/h\1>/gs)].map(m => [+m[1], m[2].replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot|nbsp);/g, (_, x) => zn[x]).replace(/&#(\d+);/g, (_, x) => String.fromCodePoint(+x)).trim()]);
+    C.set(gal, {html, w}); return w;
+  },
   stronaT(gal) { const g = this.D.temat.get(gal); return g && this.n.has(g) ? g : null; },
   /* src: {gal} cała gałąź, {guid} jedna notatka, {tekst} świeżo wpisana myśl. */
   zbierz({gal, guid: jedna, tekst}) {
