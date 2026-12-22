@@ -68,7 +68,7 @@ function podsw(t) {
 }
 const ciecie = t => t.length <= 70 ? t.length : (t.lastIndexOf(' ', 70) > 20 ? t.lastIndexOf(' ', 70) : 70);
 function rysuj() {
-  $('#wyniki').innerHTML = lista.map(n => `<button class="poz ${akt?.guid === n.guid && !zazn || zazn?.has(n.guid) ? 'on' : ''}" data-g="${esc(n.guid)}">${zazn ? `<small>${zazn.has(n.guid) ? '☑ zaznaczona' : '☐'}</small>` : ''}<b>${n.kolor ? `<span class="kol k${+n.kolor}"></span>` : ''}${podsw(n.tytul || n.skrot.slice(0, ciecie(n.skrot)) || 'Pusta notatka')}</b>${n.tytul && n.skrot ? `<p>${podsw(n.skrot)}</p>` : n.skrot.length > 70 ? `<p>${podsw(n.skrot.slice(ciecie(n.skrot)))}</p>` : ''}${n.pewna === false ? '<small class="propoz">propozycja</small>' : ''}<small>${esc([n.zrodlo, data(n.zmieniono)].filter(Boolean).join(' · '))}</small>${n.tagi.length ? `<small>${esc(n.tagi.map(t => t.trim()).join(', '))}</small>` : ''}</button>`).join('') || '<p class="male" style="padding:14px">Nic tu nie ma. Spróbuj krótszego słowa albo innego działu.</p>';
+  $('#wyniki').innerHTML = lista.map(n => `<button class="poz ${akt?.guid === n.guid && !zazn || zazn?.has(n.guid) ? 'on' : ''}" data-g="${esc(n.guid)}">${zazn ? `<small>${zazn.has(n.guid) ? '☑ zaznaczona' : '☐'}</small>` : ''}<b>${n.kolor ? `<span class="kol k${+n.kolor}"></span>` : ''}${podsw(n.tytul || n.skrot.slice(0, ciecie(n.skrot)) || 'Pusta notatka')}</b>${n.tytul && n.skrot ? `<p>${podsw(n.skrot)}</p>` : n.skrot.length > 70 ? `<p>${podsw(n.skrot.slice(ciecie(n.skrot)))}</p>` : ''}${n.pewna === false ? '<small class="propoz">propozycja</small>' : ''}${n.strona ? '<small class="propoz">Strona tematu</small>' : ''}<small>${esc([n.zrodlo, data(n.zmieniono)].filter(Boolean).join(' · '))}</small>${n.tagi.length ? `<small>${esc(n.tagi.map(t => t.trim()).join(', '))}</small>` : ''}</button>`).join('') || '<p class="male" style="padding:14px">Nic tu nie ma. Spróbuj krótszego słowa albo innego działu.</p>';
   const z = $('#zbiorcze'); z.hidden = !zazn; $('#zaznacz').textContent = zazn ? 'Zakończ zaznaczanie' : 'Zaznacz kilka'; $('#zaznacz').hidden = filtr.widok === 'kosz';
   if (zazn) z.innerHTML = `<button class="zw" data-z="wsz">Zaznacz ${razem}</button>` + (zazn.size ? `<button class="zw" data-z="tag">Dodaj etykietę (${zazn.size})</button><button class="zw" data-z="szkic">Zbierz w jeden szkic</button><button class="zw" data-z="kosz">Do kosza</button>` : '');
 }
@@ -152,7 +152,7 @@ async function otworz(g) {
   ${n.zrodlo ? `<div class="meta"><span>${esc(n.zrodlo)}</span>${n.url ? `<a href="${esc(n.app)}">Otwórz w JW Library</a><a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">jw.org</a>` : ''}</div>` : ''}
   <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść notatki" data-pusta="Zacznij pisać"></div></div>
   <div class="et" id="et"></div><div class="boczne" id="boczne"></div>
-  <div class="narz"><div id="panel" hidden></div><div class="guz"><button data-p="aa" aria-label="Czcionka, rozmiar i tło">Aa</button><button data-n="bold" aria-label="Pogrubienie"><b>B</b></button><button data-p="farby" aria-label="Zakreślacz"><span class="zakr">A</span></button><button data-n="zad" aria-label="Lista do odhaczania"><span class="kw"></span></button><button data-n="ul" aria-label="Lista punktowana">•&thinsp;—</button><button data-p="wiecej" aria-label="Więcej">•••</button></div></div>`;
+  <div class="narz"><button id="juz" hidden></button><div id="panel" hidden></div><div class="guz"><button data-p="aa" aria-label="Czcionka, rozmiar i tło">Aa</button><button data-n="bold" aria-label="Pogrubienie"><b>B</b></button><button data-p="farby" aria-label="Zakreślacz"><span class="zakr">A</span></button><button data-n="zad" aria-label="Lista do odhaczania"><span class="kw"></span></button><button data-n="ul" aria-label="Lista punktowana">•&thinsp;—</button><button data-p="wiecej" aria-label="Więcej">•••</button></div></div>`;
   $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); wys(); etykiety(); boczne(); czyPusta();
   $('#skup').onclick = () => $('#skup').textContent = document.body.classList.toggle('skup') ? 'Zakończ skupienie' : 'Skupienie'; if (document.body.classList.contains('skup')) $('#skup').textContent = 'Zakończ skupienie';
   $('.guz').addEventListener('click', e => { const p = e.target.closest('[data-p]')?.dataset.p; panel(p && $('#panel').dataset.co !== p ? p : ''); });
@@ -225,7 +225,7 @@ $('#edytor').addEventListener('click', bezp(async e => {
   else if (/^c\d/.test(k)) { x('styleWithCSS', true); x('hiliteColor', BARWA[k]); x('styleWithCSS', false); } else if (k === 'czysc') { x('removeFormat'); const s = getSelection(); if (s.rangeCount) for (const m of [...$('#tresc').querySelectorAll('mark,span')]) if (s.containsNode(m, true)) m.replaceWith(...m.childNodes); } else x(k);
   czyPusta(); zmiana();
 }));
-function zmiana() { akt.brudna = true; $('#zapis').textContent = 'Piszesz…'; clearTimeout(czekaj); czekaj = setTimeout(bezp(zapisz), 700); }
+function zmiana() { clearTimeout(tJuz); tJuz = setTimeout(bezp(sprawdzJuz), 900); akt.brudna = true; $('#zapis').textContent = 'Piszesz…'; clearTimeout(czekaj); czekaj = setTimeout(bezp(zapisz), 700); }
 function zapisz() {
   clearTimeout(czekaj); if (!akt?.brudna) return zapisuje; const n = akt, t = $('#tresc'); n.brudna = false;
   const d = {guid: n.guid, tytul: $('#tytul').value, tresc: naTekst(t), html: oczysc(t.innerHTML)};
@@ -247,13 +247,13 @@ function etykiety() {
 }
 function boczne() {
   const n = akt, l = (t, a) => a.length ? `<h2>${t}</h2>` + a.map(x => `<button data-o="${esc(x.guid)}">${esc(x.tytul || 'Bez tytułu')}<small>${esc(x.zrodlo)}</small></button>`).join('') : '';
-  $('#boczne').innerHTML = `<div class="gal"><b>Drzewo myśli</b>${n.galaz ? `<button class="zw on" data-a="gal">${esc(n.galaz.pien)} › ${esc(n.galaz.nazwa)}</button>` : (n.galProp || []).map(x => `<button class="prop" data-g="${x.id}">+ ${esc(x.nazwa)}</button>`).join('') + '<button class="prop" data-a="gal">Wybierz gałąź</button>'}</div>` + `<div class="rz" style="justify-content:flex-start"><button class="zw" style="width:auto" data-a="pin">${n.przyp ? 'Odepnij' : 'Przypnij'}</button><button class="zw" style="width:auto" data-a="hist">Poprzednie wersje (${n.historia.length})</button><button class="zw" style="width:auto" data-a="usun">Do kosza</button></div>` +
+  $('#boczne').innerHTML = `<div class="gal"><b>Drzewo myśli</b>${n.galaz ? `<button class="zw on" data-a="gal">${esc(n.galaz.pien)} › ${esc(n.galaz.nazwa)}</button>` : (n.galProp || []).map(x => `<button class="prop" data-g="${x.id}">+ ${esc(x.nazwa)}</button>`).join('') + '<button class="prop" data-a="gal">Wybierz gałąź</button>'}${n.stronaTematu ? '' : '<button class="zw" data-a="temat">Dopisz do strony tematu</button>'}</div>` + `<div class="rz" style="justify-content:flex-start"><button class="zw" style="width:auto" data-a="pin">${n.przyp ? 'Odepnij' : 'Przypnij'}</button><button class="zw" style="width:auto" data-a="hist">Poprzednie wersje (${n.historia.length})</button><button class="zw" style="width:auto" data-a="usun">Do kosza</button></div>` +
     (n.wersety.length ? `<h2>Wersety w tej notatce</h2><div class="wer">${n.wersety.map(w => `<a href="${esc(w.app)}">${esc(w.nazwa)}</a>`).join('')}</div>` : '') + l('Notatki, które tu prowadzą', n.wskazuja) + l('Podobne notatki', n.podobne);
   $('#boczne').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; if (b.dataset.o) return otworz(b.dataset.o);
     const dajGal = async id => { await zrob('decyzja', {guid: n.guid, galaz: id}); const x = await api('/api/notatka?guid=' + encodeURIComponent(n.guid)); n.galaz = x.galaz; if (akt === n) boczne(); await odswiez(true); };
     if (b.dataset.g) return dajGal(b.dataset.g); if (b.dataset.a === 'gal') return wybierzGalaz(dajGal, n.galaz && (async () => { await zrob('decyzja_cofnij', {guid: n.guid, co: 'galaz'}); n.galaz = null; boczne(); await odswiez(true); }));
-    if (b.dataset.a === 'pin') { n.przyp = !n.przyp; await zrob('przypnij', {guid: n.guid, tak: n.przyp}); boczne(); await odswiez(true); }
+    if (b.dataset.a === 'temat') return zbieraj({guid: n.guid}); if (b.dataset.a === 'pin') { n.przyp = !n.przyp; await zrob('przypnij', {guid: n.guid, tak: n.przyp}); boczne(); await odswiez(true); }
     if (b.dataset.a === 'usun') { await zapisz(); await zrob('usun_wiele', {guidy: [n.guid]}); pusto(); await odswiez(); dymek('Notatka jest w koszu', 1); }
     if (b.dataset.a === 'hist') okno(`<h2>Poprzednie wersje</h2>${n.historia.map((h, i) => `<div class="hist"><h3>${new Date(h.kiedy).toLocaleString('pl-PL')} – ${esc(h.powod)}</h3><pre>${esc(h.tytul + '\n' + h.tresc)}</pre><button class="link" data-h="${i}">Przywróć tę wersję</button></div>`).join('') || '<p>Ta notatka nie ma jeszcze wcześniejszych wersji.</p>'}`, null, null, bezp(async e => { const i = e.target.dataset?.h; if (i === undefined) return; $('#tytul').value = n.historia[i].tytul; $('#tresc').innerHTML = naHtml(n.historia[i].tresc); wys(); zmiana(); await zapisz(); $('#okno').close(); }));
   });
@@ -345,13 +345,13 @@ async function ekran(nazwa, html) {
 const doGalezi = async (id, nazwa) => { filtr = {gal: id, nazwa}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj(); };
 async function drzewoEkran() {
   const max = Math.max(1, ...stan.drzewo.flatMap(p => p.g.map(g => g.pewne + g.prop)));
-  await ekran('drzewo', `<div class="por drz"><h1>Drzewo myśli</h1><p>Notatnik sam rozłożył notatki według treści. To propozycje, a Ty je zatwierdzasz.</p>
-  ${stan.drzewo.map(p => `<section class="pien ${otwarte.has(p.id) ? 'otw' : ''}"><button class="pien-n" data-pien="${p.id}" aria-expanded="${otwarte.has(p.id)}"><b>${esc(p.nazwa)}</b><i>${(p.pewne + p.prop).toLocaleString('pl-PL')}</i></button>${otwarte.has(p.id) ? `<div class="galezie">${p.g.map(g => `<button data-gal="${g.id}" data-nz="${esc(g.nazwa)}"><span>${esc(g.nazwa)}<small>${g.pewne ? 'zatwierdzone: ' + g.pewne : ''}${g.pewne && g.prop ? ', ' : ''}${g.prop ? 'propozycje: ' + g.prop : ''}${g.pewne + g.prop ? '' : 'jeszcze pusta'}</small></span><em style="width:${Math.round(6 + 54 * Math.sqrt((g.pewne + g.prop) / max))}px"></em></button>`).join('')}<div class="pien-a"><button class="link" data-prz="${p.id}">Przejrzyj ten dział</button><button class="link" data-nowa="${p.id}">Nowa gałąź</button></div></div>` : ''}</section>`).join('')}
+  await ekran('drzewo', `<div class="por drz"><h1>Drzewo myśli</h1><p>Notatnik sam rozłożył notatki według treści. To propozycje, a Ty je zatwierdzasz.</p><button class="gl szer mys" data-mysl="1">Dopisz myśl</button>
+  ${stan.drzewo.map(p => `<section class="pien ${otwarte.has(p.id) ? 'otw' : ''}"><button class="pien-n" data-pien="${p.id}" aria-expanded="${otwarte.has(p.id)}"><b>${esc(p.nazwa)}</b><i>${(p.pewne + p.prop).toLocaleString('pl-PL')}</i></button>${otwarte.has(p.id) ? `<div class="galezie">${p.g.map(g => `<button data-gal="${g.id}" data-nz="${esc(g.nazwa)}"><span>${esc(g.nazwa)}<small>${g.strona ? 'Strona gotowa. ' : ''}${g.pewne ? 'zatwierdzone: ' + g.pewne : ''}${g.pewne && g.prop ? ', ' : ''}${g.prop ? 'propozycje: ' + g.prop : ''}${g.pewne + g.prop ? '' : 'jeszcze pusta'}</small></span><em style="width:${Math.round(6 + 54 * Math.sqrt((g.pewne + g.prop) / max))}px"></em></button>`).join('')}<div class="pien-a"><button class="link" data-prz="${p.id}">Przejrzyj ten dział</button><button class="link" data-nowa="${p.id}">Nowa gałąź</button></div></div>` : ''}</section>`).join('')}
   <button class="zw szer" data-gal="?" data-nz="Bez rozpoznanego tematu">Bez rozpoznanego tematu (${stan.nieznane.toLocaleString('pl-PL')})</button></div>`);
   $('.drz').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
     if (x.pien) { const s = $('#edytor').scrollTop; otwarte.has(x.pien) ? otwarte.delete(x.pien) : otwarte.add(x.pien); await drzewoEkran(); $('#edytor').scrollTop = s; }
-    if (x.gal) await doGalezi(x.gal, x.nz); if (x.prz) await zacznij('pien-' + x.prz); if (x.nowa) nowaGalaz(x.nowa, async () => { await odswiez(true); await drzewoEkran(); });
+    if (x.mysl) return nowaMysl(); if (x.gal) await doGalezi(x.gal, x.nz); if (x.prz) await zacznij('pien-' + x.prz); if (x.nowa) nowaGalaz(x.nowa, async () => { await odswiez(true); await drzewoEkran(); });
   });
 }
 function nowaGalaz(pien, po) { okno(`<h2>Nowa gałąź</h2><p>W dziale „${esc(stan.drzewo.find(p => p.id === pien).nazwa)}”. Notatnik sam podpowie notatki, w których są słowa z nazwy.</p><input id="ng" aria-label="Nazwa gałęzi" placeholder="Na przykład: Pokora Mojżesza">`, 'Dodaj', async () => { const w = await zrob('galaz_zapisz', {nazwa: $('#ng').value, pien}); await po(w.id); }); $('#ng').focus(); }
@@ -362,9 +362,9 @@ function wybierzGalaz(f, zdejmij) {
 /* Przyciski nad listą, gdy oglądasz jedną gałąź. */
 function galazAkcje() {
   const e = $('#gal-akcje'), g = filtr.gal && filtr.gal !== '?' && stan.drzewo.flatMap(p => p.g).find(g => g.id === filtr.gal); e.hidden = !filtr.gal; if (!filtr.gal) return;
-  e.innerHTML = `<button class="link" data-x="wroc">‹ Drzewo</button>${g?.prop ? `<button class="link" data-x="zatw">Zatwierdź ${notatek(g.prop)}</button>` : ''}${g ? '<button class="link" data-x="nazwa">Zmień nazwę</button>' : ''}${g?.wlasna ? '<button class="link" data-x="usun">Usuń gałąź</button>' : ''}`;
+  e.innerHTML = `<button class="link" data-x="wroc">‹ Drzewo</button>${g ? `<button class="gl" data-x="zbierz">${g.strona ? 'Uzupełnij stronę tematu' : 'Zbierz w jedną stronę'}</button>` : ''}${g?.prop ? `<button class="link" data-x="zatw">Zatwierdź ${notatek(g.prop)}</button>` : ''}${g ? '<button class="link" data-x="nazwa">Zmień nazwę</button>' : ''}${g?.wlasna ? '<button class="link" data-x="usun">Usuń gałąź</button>' : ''}`;
   e.onclick = bezp(async v => {
-    const x = v.target.dataset.x; if (x === 'wroc') return drzewoEkran();
+    const x = v.target.dataset.x; if (x === 'wroc') return drzewoEkran(); if (x === 'zbierz') return zbieraj({gal: g.id});
     if (x === 'zatw') okno(`<h2>Zatwierdzić ${notatek(g.prop)}?</h2><p>Zostaną w gałęzi „${esc(g.nazwa)}” i nie pojawią się już w przeglądzie. Możesz to cofnąć.</p>`, 'Zatwierdź', async () => { const w = await zrob('zatwierdz', {id: g.id}); await odswiez(); dymek('Zatwierdzono: ' + w.ile, 1); });
     if (x === 'nazwa') okno(`<h2>Nazwa gałęzi</h2><input id="ng" aria-label="Nazwa gałęzi" value="${esc(g.nazwa)}">`, 'Zapisz', async () => { const nazwa = $('#ng').value.trim(); await zrob('galaz_zapisz', {id: g.id, nazwa}); filtr.nazwa = nazwa; await odswiez(); });
     if (x === 'usun') okno('<h2>Usunąć gałąź?</h2><p>Notatki zostaną i dostaną nowe propozycje.</p>', 'Usuń', async () => { await zrob('usun_galaz', {id: g.id}); await odswiez(true); await drzewoEkran(); });
@@ -390,7 +390,7 @@ async function karta() {
   const s = sesja; let n = null; while (s.i < s.k.length && !(n = await api('/api/karta?guid=' + encodeURIComponent(s.k[s.i])))) s.i++;
   const gora = `<div class="kg"><button class="link" data-c="koniec">‹ Przegląd</button><span class="male">${esc(nazwaGr(s.gr))}, zostało ${(s.k.length - s.i).toLocaleString('pl-PL')}</span><button class="link" data-c="cofnij" ${s.w.length ? '' : 'disabled'}>Cofnij</button></div>`;
   if (!n || s.porcja >= PORCJA) await ekran('przeglad', `<div class="karty">${gora}<div class="pusto"><h1>${n ? 'Porcja gotowa' : 'Ta grupa jest gotowa'}</h1><p>Do kosza: ${s.n.kosz}. Zostawione: ${s.n.zostaw}. Na drzewie: ${s.n.galaz}.</p>${n ? `<button class="gl" data-c="dalej">Następne ${Math.min(PORCJA, s.k.length - s.i)}</button> ` : ''}<button class="zw" data-c="koniec">Zakończ</button></div></div>`);
-  else await ekran('przeglad', `<div class="karty">${gora}<article class="karta" id="karta"><small>${esc([n.zrodlo, data(n.utworzono)].filter(Boolean).join(' · '))}</small>${n.tytul ? `<h1>${esc(n.tytul)}</h1>` : ''}<div class="kt">${n.tresc ? naHtml(n.tresc) : '<p class="male">Bez treści</p>'}</div>${n.tagi.length ? `<p class="male">Etykiety: ${esc(n.tagi.map(t => t.trim()).join(', '))}</p>` : ''}<button class="link" data-c="otworz">Otwórz i popraw</button></article>
+  else await ekran('przeglad', `<div class="karty">${gora}<article class="karta" id="karta"><small>${esc([n.zrodlo, data(n.utworzono)].filter(Boolean).join(' · '))}</small>${n.tytul ? `<h1>${esc(n.tytul)}</h1>` : ''}<div class="kt">${n.tresc ? naHtml(n.tresc) : '<p class="male">Bez treści</p>'}</div>${n.tagi.length ? `<p class="male">Etykiety: ${esc(n.tagi.map(t => t.trim()).join(', '))}</p>` : ''}${n.podobna ? `<p class="masz"><b>Masz już podobną (${n.podobna.ile}%):</b> ${esc(zdanie(n.podobna.tekst))}</p>` : ''}<button class="link" data-c="otworz">Otwórz i popraw</button></article>
   <div class="kd"><div class="kgal">${n.prop.map((x, i) => `<button class="${i ? 'prop' : 'gl'}" data-gal="${x.id}">${esc(x.nazwa)}</button>`).join('')}<button class="prop" data-c="inna">${n.prop.length ? 'Inna gałąź' : 'Wybierz gałąź'}</button></div><div class="kp"><button class="zw kosz" data-c="kosz">Do kosza</button><button class="zw" data-c="pomin">Później</button><button class="zw" data-c="zostaw">Zostaw</button></div></div></div>`);
   let zaj = false; const guid = n?.guid;
   const dec = async (co, galaz) => { if (zaj) return; zaj = true; try { await zrob('decyzja', {guid, co, galaz}); s.w.push({guid, co}); s.n[co]++; s.porcja++; s.i++; stan = await api('/api/stan'); await karta(); } finally { zaj = false; } };
@@ -409,6 +409,61 @@ for (const b of document.querySelectorAll('[data-ek]')) b.onclick = bezp(async (
   if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') return drzewoEkran(); if (c === 'przeglad') return EKRANY.przeglad(); if (c === 'kopie') return $('#jw').onclick();
   filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; pusto(); await odswiez();
 });
+
+/* ---- strony tematów ---- */
+const zdanie = t => t.length > 420 ? t.slice(0, t.lastIndexOf(' ', 420)) + '…' : t;
+/* Dopisuje myśli do działów strony i zostawia resztę tekstu bez zmian. Zwraca nowy HTML. */
+function wstawMysli(html, mysli) {
+  const d = document.createElement('div'); d.innerHTML = html; const SL = t => new Set(norm(t).match(/[a-z0-9]{5,}/g)?.map(x => x.slice(0, 6)) || []);
+  const nagl = () => [...d.children].filter(e => SEKCJE.includes(e.textContent.trim()));
+  for (const m of mysli) {
+    let h = nagl().find(e => e.textContent.trim() === m.sekcja);
+    if (!h) { h = document.createElement('h2'); h.textContent = m.sekcja; const po = nagl().find(e => SEKCJE.indexOf(e.textContent.trim()) > SEKCJE.indexOf(m.sekcja)); po ? po.before(h) : d.append(h); }
+    const w = []; for (let e = h.nextElementSibling; e && !SEKCJE.includes(e.textContent.trim()); e = e.nextElementSibling) w.push(e);
+    const li = document.createElement('li'); li.textContent = m.tekst + (m.zrodlo && !m.tekst.includes(m.zrodlo) ? ` (${m.zrodlo})` : '');
+    // Myśl trafia obok najbardziej podobnej w tym samym dziale.
+    const a = SL(m.tekst); let naj = 1, obok = null; for (const e of w.flatMap(e => e.nodeName === 'UL' ? [...e.children] : [])) { const b = SL(e.textContent), k = [...a].filter(x => b.has(x)).length; if (k > naj) { naj = k; obok = e; } }
+    if (obok) { obok.after(li); continue; } let ul = w.filter(e => e.nodeName === 'UL' && e.className !== 'zad').at(-1); if (!ul) { ul = document.createElement('ul'); (w.filter(e => e.textContent.trim()).at(-1) || h).after(ul); } ul.append(li);
+  }
+  return d.innerHTML;
+}
+let zbior = null;
+async function zbieraj(src) { await zapisz(); const w = await api('/api/zbierz', src); zbior = {src, w, wyb: new Set(w.mysli.map((m, i) => m.stan === 'perla' && !(src.gal && !src.guid && src.tekst === undefined) ? i : -1).filter(i => i >= 0)), wiecej: 0}; await zbiorEkran(); }
+async function zbiorEkran() {
+  const {w, wyb, src} = zbior, malo = src.gal === undefined || src.guid || src.tekst !== undefined;
+  const poz = (m, i) => `<div class="mysl ${wyb.has(i) ? 'on' : ''}"><button class="mz" data-i="${i}" role="checkbox" aria-checked="${wyb.has(i)}"><span class="kw2"></span><span>${esc(zdanie(m.tekst))}<small>${esc([m.zrodlo, m.rok].filter(Boolean).join(' · '))}</small></span></button>${m.naj ? `<p class="masz"><b>${m.stan === 'jest' ? (m.naStronie ? 'Już jest na stronie:' : 'Powtórka:') : 'Podobne:'}</b> ${esc(zdanie(m.naj))}</p>` : ''}<div class="mo"><button class="gwi ${wyb.has(i) && m.sekcja === 'Perły' ? 'on' : ''}" data-p="${i}" aria-pressed="${wyb.has(i) && m.sekcja === 'Perły'}">${wyb.has(i) && m.sekcja === 'Perły' ? '★' : '☆'} Perła</button>${wyb.has(i) ? `<select data-s="${i}" aria-label="Dział">${SEKCJE.map(s => `<option ${s === m.sekcja ? 'selected' : ''}>${s}</option>`).join('')}</select>` : ''}</div></div>`;
+  const gr = (st, n, o, ile, zwin) => { const L = w.mysli.map((m, i) => [m, i]).filter(x => x[0].stan === st); if (!L.length) return ''; return `<details ${zwin ? '' : 'open'} data-gr="${st}"><summary><h2>${n} (${L.length})</h2></summary>${o ? `<p class="male">${o}</p>` : ''}${L.slice(0, ile).map(x => poz(...x)).join('')}${L.length > ile ? '<button class="zw" data-c="wiecej">Pokaż więcej</button>' : ''}</details>`; }, il = 15 + zbior.wiecej * 30;
+  const otw = new Set([...document.querySelectorAll('.zb details[open]')].map(e => e.dataset.gr)), bylo = !!$('.zb'), sc = $('#edytor').scrollTop;
+  await ekran('drzewo', `<div class="por zb"><button class="link" data-c="wroc">‹ Drzewo</button><h1>${w.gal ? esc(w.gal.nazwa) : 'Wybierz temat'}</h1>
+  <p>${malo ? 'Sprawdziłem, czy masz to już zapisane.' : `Przejrzałem ${notatek(w.notatek)} z tej gałęzi. Na górze są najlepiej zapowiadające się. Zaznacz, co ma trafić na stronę tematu, a perły oznacz gwiazdką.`} ${malo ? '<button class="link" data-c="temat">Zmień temat</button>' : ''}</p>
+  ${gr('perla', malo ? 'Nowe myśli' : 'Warte uwagi', '', 99)}${gr('nowe', 'Pozostałe', '', il, 1)}${gr('jest', 'Już to masz', 'Te myśli się powtarzają, więc ich nie zaznaczyłem.', il, !malo)}${gr('slabe', 'Dawne i krótkie', 'Z lat 2017–2019 albo bardzo krótkie.', il, 1)}
+  ${w.mysli.length ? '' : '<p class="uw">Nie ma tu jeszcze żadnych myśli.</p>'}<div class="zbd"><button class="gl" data-c="dopisz" ${wyb.size && w.gal ? '' : 'disabled'}>${w.strona ? 'Dopisz do strony' : 'Utwórz stronę tematu'} (${wyb.size})</button></div></div>`);
+  if (bylo) { for (const e of document.querySelectorAll('.zb details')) e.open = otw.has(e.dataset.gr); $('#edytor').scrollTop = sc; }
+  $('.zb').onchange = e => { const i = e.target.dataset.s; if (i !== undefined) w.mysli[i].sekcja = e.target.value; };
+  $('.zb').onclick = bezp(async e => {
+    const b = e.target.closest('button'); if (!b) return; const c = b.dataset.c; if (b.dataset.i !== undefined) { const i = +b.dataset.i; wyb.has(i) ? wyb.delete(i) : wyb.add(i); return zbiorEkran(); }
+    if (b.dataset.p !== undefined) { const i = +b.dataset.p, m = w.mysli[i]; if (wyb.has(i) && m.sekcja === 'Perły') m.sekcja = m.byla || 'Inne myśli'; else { m.byla = m.sekcja; m.sekcja = 'Perły'; wyb.add(i); } return zbiorEkran(); }
+    if (c === 'wroc') return drzewoEkran(); if (c === 'wiecej') { zbior.wiecej++; return zbiorEkran(); } if (c === 'temat') return wybierzGalaz(id => zbieraj({...src, gal: id}));
+    if (c === 'dopisz') { b.disabled = true; await dopiszWybrane(); }
+  });
+}
+async function dopiszWybrane() {
+  const {w, wyb, src} = zbior, M = [...wyb].map(i => w.mysli[i]).sort((a, b) => b.p - a.p); let html = '';
+  if (w.strona) { const n = await api('/api/notatka?guid=' + encodeURIComponent(w.strona)); html = n.html ? oczysc(n.html) : naHtml(n.tresc); }
+  html = wstawMysli(html, M); const d = document.createElement('div'); d.innerHTML = html;
+  const r = await zrob('temat_dopisz', {gal: w.gal.id, html, tresc: naTekst(d)});
+  // Oryginał można odłożyć tylko wtedy, gdy wszystkie jego myśli są już na stronie albo się powtarzają.
+  const los = new Map(); w.mysli.forEach((m, i) => { if (m.guid) los.set(m.guid, (los.get(m.guid) ?? true) && (wyb.has(i) || m.stan === 'jest' && m.naStronie)); }); const g = [...los].filter(x => x[1]).map(x => x[0]);
+  zbior = null; await odswiez(true); await otworz(r.guid); powrot = 'drzewo'; dymek('Dopisano: ' + M.length, 1);
+  if (g.length) okno(`<h2>Co z oryginałami?</h2><p>${notatek(g.length)}: cała treść jest już na stronie tematu. Możesz przenieść oryginały do kosza, żeby się nie powtarzały.</p><p class="male">Podkreślenia zostaną. Notatki znikną sprzed wersetów w JW Library dopiero, gdy przywrócisz tam nową kopię.</p>`, 'Przenieś do kosza', async () => { await zrob('usun_wiele', {guidy: g}); await odswiez(true); dymek('W koszu: ' + notatek(g.length), 1); }); if (g.length) $('#o-nie').textContent = 'Zostaw';
+}
+function nowaMysl(gal) { okno('<h2>Dopisz myśl</h2><p>Sprawdzę, czy już ją masz, i podpowiem temat.</p><textarea id="nm" rows="6" aria-label="Twoja myśl" placeholder="Na przykład: Pokorny człowiek chętnie słucha rad"></textarea>', 'Sprawdź', async () => { const tekst = $('#nm').value.trim(); if (!tekst) throw Error('Wpisz myśl.'); $('#okno').close(); await zbieraj({tekst, gal}); }, null, 1); $('#nm').focus(); }
+/* Podczas pisania: czy ta myśl nie jest już zapisana gdzie indziej? */
+let tJuz; async function sprawdzJuz() {
+  const n = akt, e = $('#juz'); if (!n || !e) return; let w = getSelection().anchorNode; w = w?.nodeType === 3 ? w.parentElement : w; const b = w?.closest?.('#tresc p,#tresc li,#tresc h2,#tresc h3'), t = (b && $('#tresc').contains(b) ? b : $('#tresc')).textContent.trim();
+  const W = t.length > 15 ? await api('/api/juz', {tekst: t, guid: n.guid}) : []; if (akt !== n) return; e.hidden = !W.length; e.textContent = W.length === 1 ? 'Masz już podobną myśl' : 'Masz już podobne myśli: ' + W.length;
+  e.onclick = () => okno('<h2>Podobne zapisy</h2>' + W.map(x => `<div class="mysl"><p>${esc(zdanie(x.tekst))}</p><small class="male">${esc([x.tytul, x.zrodlo, data(x.kiedy)].filter(Boolean).join(' · '))}</small><button class="link" data-g="${esc(x.guid)}">Otwórz</button></div>`).join(''), null, null, bezp(async v => { const g = v.target.dataset.g; if (g) { $('#okno').close(); await otworz(g); } }));
+}
 
 /* ---- start ---- */
 const vv = window.visualViewport;  // klawiatura iOS nie może zasłaniać paska edytora; przybliżenie palcami to nie klawiatura
