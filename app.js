@@ -194,17 +194,53 @@ async function otworz(g, zeSladem) {
   ${n.zrodlo ? `<div class="meta"><span>${esc(n.zrodlo)}</span>${n.url ? `<a href="${esc(n.app)}">Otwórz w JW Library</a><a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">jw.org</a>` : ''}</div>` : ''}
   <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść notatki" data-pusta="Zacznij pisać"></div></div>
   <div class="et" id="et"></div><div class="boczne" id="boczne"></div>
-  <div class="narz"><button id="juz" hidden></button><div id="panel" hidden></div><div class="guz"><button data-p="aa" aria-label="Czcionka, rozmiar i tło">Aa</button><button data-n="bold" aria-label="Pogrubienie"><b>B</b></button><button data-p="farby" aria-label="Zakreślacz"><span class="zakr">A</span></button><button data-n="zad" aria-label="Lista do odhaczania"><span class="kw"></span></button><button data-n="ul" aria-label="Lista punktowana">•&thinsp;—</button><button data-p="wiecej" aria-label="Więcej">•••</button></div></div>`;
-  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); wys(); etykiety(); boczne(); czyPusta();
+  <div class="narz"><button id="juz" hidden></button><div id="panel" hidden></div><div class="guz"><button data-k="-1" aria-label="Cofnij" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9"/></svg></button><button data-k="1" aria-label="Ponów" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h5"/></svg></button><button data-p="aa" aria-label="Czcionka, rozmiar i tło">Aa</button><button data-n="bold" aria-label="Pogrubienie"><b>B</b></button><button data-p="farby" aria-label="Zakreślacz"><span class="zakr">A</span></button><button data-n="zad" aria-label="Lista do odhaczania"><span class="kw"></span></button><button data-n="ul" aria-label="Lista punktowana">•&thinsp;—</button><button data-p="wiecej" aria-label="Więcej">•••</button></div></div>`;
+  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); wys(); etykiety(); boczne(); czyPusta(); noweKroki();
   $('#skup').onclick = () => $('#skup').textContent = document.body.classList.toggle('skup') ? 'Zakończ skupienie' : 'Skupienie'; if (document.body.classList.contains('skup')) $('#skup').textContent = 'Zakończ skupienie';
-  $('.guz').addEventListener('click', e => { const p = e.target.closest('[data-p]')?.dataset.p; panel(p && $('#panel').dataset.co !== p ? p : ''); });
+  $('.guz').addEventListener('click', e => { const k = e.target.closest('[data-k]'); if (k) { panel(''); return cofnij(+k.dataset.k); } const p = e.target.closest('[data-p]')?.dataset.p; panel(p && $('#panel').dataset.co !== p ? p : ''); });
   $('#edytor').scrollTop = 0; $('#wroc').onclick = wroc; if (slad.length) { $('#wroc').textContent = '‹ Wróć'; $('#wroc').classList.add('zawsze'); }
   $('#tytul').oninput = () => { wys(); zmiana(); }; $('#tytul').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#tresc').focus(); } };
   const t = $('#tresc'); t.oninput = e => { if (e.inputType === 'insertParagraph') bezZakreslacza(); czyPusta(); zmiana(); }; t.onfocus = () => panel(''); document.execCommand('defaultParagraphSeparator', false, 'p');
   t.onpaste = e => { e.preventDefault(); const h = e.clipboardData.getData('text/html'), x = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, h ? oczysc(h) : x.includes('\n') ? naHtml(x) : esc(x)); };
   t.onclick = bezp(async e => { const a = e.target.closest('a[data-note]'); if (a) return otworz(a.dataset.note); const li = e.target.closest('ul.zad > li'); if (li && e.offsetX < 26 && e.target === li) { li.classList.toggle('ok'); if (!li.className) li.removeAttribute('class'); zmiana(); } });
+  t.addEventListener('beforeinput', e => { if (/^history/.test(e.inputType)) { e.preventDefault(); cofnij(e.inputType === 'historyUndo' ? -1 : 1); } });
   t.onkeydown = e => { if (e.key === 'Tab' && document.queryCommandState('insertUnorderedList') | document.queryCommandState('insertOrderedList')) { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); } };
   for (const p of document.querySelectorAll('.poz')) p.classList.toggle('on', p.dataset.g === g);
+}
+/* ---- cofanie ----
+   Przeglądarka gubi własne cofanie, gdy program zmienia tekst (zakreślacz, czcionki, odhaczanie), dlatego kroki pamięta Notatnik.
+   Krok to cała notatka i miejsce kursora przed zmianą i po niej. Pisanie dzieli się na kroki po krótkiej przerwie albo po około dwóch sekundach. */
+let kroki = [], ktory = 0, tKrok = 0, odKiedy = 0, przedZm = null;
+const droga = (w, i) => { const t = $('#tresc'), D = [i]; for (; w !== t; w = w.parentNode) { if (!w) return null; D.unshift([...w.parentNode.childNodes].indexOf(w)); } return D; };
+function kursor() {
+  const a = document.activeElement, s = getSelection(), t = $('#tresc'); if (a?.id === 'tytul') return {t: a.selectionStart};
+  if (a !== t || !s.rangeCount || !t.contains(s.anchorNode)) return null; return {a: droga(s.anchorNode, s.anchorOffset), f: droga(s.focusNode, s.focusOffset)};
+}
+function ustawKursor(k) {
+  if (!k) return; const y = $('#tytul'), t = $('#tresc'); if (k.t !== undefined) { if (document.activeElement === y) y.setSelectionRange(k.t, k.t); return; }
+  if (document.activeElement !== t || !k.a || !k.f) return;
+  const gdzie = D => { let w = t; for (const i of D.slice(0, -1)) { if (!w.childNodes[i]) break; w = w.childNodes[i]; } return [w, Math.min(D.at(-1), w.nodeType === 3 ? w.data.length : w.childNodes.length)]; };
+  getSelection().setBaseAndExtent(...gdzie(k.a), ...gdzie(k.f));
+}
+const przyciskiK = () => { for (const b of document.querySelectorAll('.guz [data-k]')) b.disabled = b.dataset.k === '1' ? ktory >= kroki.length - 1 : !ktory && !tKrok; };
+function noweKroki() { clearTimeout(tKrok); tKrok = 0; przedZm = null; kroki = [{y: $('#tytul').value, h: $('#tresc').innerHTML}]; ktory = 0; przyciskiK(); }
+function krokZa() { const teraz = Date.now(); if (!tKrok) odKiedy = teraz; clearTimeout(tKrok); tKrok = setTimeout(krok, teraz - odKiedy > 2000 ? 0 : 450); przyciskiK(); }
+function krok() {
+  clearTimeout(tKrok); tKrok = 0; if (!$('#tresc') || !kroki.length) return; const n = {y: $('#tytul').value, h: $('#tresc').innerHTML, przed: przedZm, po: kursor()}, o = kroki[ktory];
+  przedZm = null; if (n.y !== o.y || n.h !== o.h) { kroki.length = ktory + 1; kroki.push(n); let ile = 0, i = kroki.length; while (i-- && (ile += kroki[i].h.length) < 2e7 && kroki.length - i < 200); if (i > 0) kroki.splice(0, Math.min(i, kroki.length - 2)); ktory = kroki.length - 1; } przyciskiK();
+}
+function cofnij(w) {
+  krok(); if (!kroki[ktory + w]) return; const k = w < 0 ? kroki[ktory].przed : kroki[ktory + 1].po, n = kroki[ktory += w];
+  $('#tytul').value = n.y; if ($('#tresc').innerHTML !== n.h) $('#tresc').innerHTML = n.h; zakres = null; ustawKursor(k); wys(); czyPusta(); zmiana(true); przyciskiK();
+}
+$('#edytor').addEventListener('beforeinput', e => { if (!tKrok && !przedZm && e.target.closest('#tresc,#tytul')) przedZm = kursor(); });
+addEventListener('keydown', e => { if (!(e.metaKey || e.ctrlKey) || e.altKey || !document.activeElement?.closest('#tresc,#tytul')) return; const z = e.key.toLowerCase(); if (z === 'z' || z === 'y' && e.ctrlKey) { e.preventDefault(); cofnij(z === 'y' || e.shiftKey ? 1 : -1); } });
+/* Linijka z kursorem nie może się schować pod paskiem nad klawiaturą. */
+function widac() {
+  if (!document.body.classList.contains('klaw') || document.activeElement !== $('#tresc')) return; const s = getSelection(); if (!s.rangeCount) return;
+  let q = s.getRangeAt(0).getClientRects()[0]; if (!q) { const w = s.focusNode; q = (w.nodeType === 1 ? w.childNodes[s.focusOffset]?.getBoundingClientRect ? w.childNodes[s.focusOffset] : w : w.parentElement).getBoundingClientRect(); }
+  const e = $('#edytor'), dol = $('.guz').getBoundingClientRect().top - 14, gora = $('.pasek').getBoundingClientRect().bottom + 8;
+  if (q.bottom > dol) e.scrollTop += q.bottom - dol; else if (q.top < gora) e.scrollTop -= gora - q.top;
 }
 /* ---- wersety w tekście ----
    Podkreślenie to nakładka przeglądarki, a nie zmiana treści, więc nic z tego nie trafia do notatki ani do kopii. */
@@ -278,7 +314,7 @@ let zakres = null, tryb = 'zazn';
 document.addEventListener('selectionchange', () => { const s = getSelection(), t = $('#tresc'); if (t && s.rangeCount && t.contains(s.anchorNode) && t.contains(s.focusNode)) zakres = s.getRangeAt(0).cloneRange(); });
 const maZazn = () => !!(zakres && !zakres.collapsed && $('#tresc')?.contains(zakres.commonAncestorContainer) && zakres.toString().trim());
 function styl(rodz, wart) {
-  if (!maZazn()) return; const t = $('#tresc'), s = getSelection(); t.focus(); s.removeAllRanges(); s.addRange(zakres);
+  if (!maZazn()) return; krok(); przedZm = kursor(); const t = $('#tresc'), s = getSelection(); t.focus(); s.removeAllRanges(); s.addRange(zakres);
   document.execCommand('styleWithCSS', false, false); document.execCommand('fontName', false, 'notatnik-x');
   const nowe = [...t.querySelectorAll('font[face="notatnik-x"]')].map(f => { const e = document.createElement('span'); e.append(...f.childNodes); f.replaceWith(e); return e; });
   const bez = e => { for (const c of [...e.classList]) if (c.startsWith(rodz + '-')) e.classList.remove(c); if (!e.classList.length && e.nodeName === 'SPAN') e.replaceWith(...e.childNodes); };
@@ -294,7 +330,7 @@ function styl(rodz, wart) {
   }
   for (const x of [...t.querySelectorAll('span')]) if (!x.textContent) x.remove();
   const zyw = nowe.filter(e => t.contains(e)); if (zyw.length) { const r = document.createRange(); r.setStartBefore(zyw[0]); r.setEndAfter(zyw.at(-1)); s.removeAllRanges(); s.addRange(r); zakres = r.cloneRange(); }
-  t.normalize(); zmiana();
+  t.normalize(); zmiana(); krok();
 }
 const akcStyl = rodz => { if (!maZazn()) return ''; let w = zakres.startContainer; if (w.nodeType === 1) w = w.childNodes[zakres.startOffset] || w; while (w.firstChild) w = w.firstChild; const e = w.parentElement?.closest(`#tresc span[class*="${rodz}-"]`); return e ? [...e.classList].find(c => c.startsWith(rodz + '-')).slice(2) : ''; };
 function panel(co) {
@@ -313,13 +349,13 @@ const wys = () => { const t = $('#tytul'); t.style.height = 'auto'; t.style.heig
 $('#edytor').addEventListener('mousedown', e => { if (e.target.closest('.narz')) e.preventDefault(); });
 $('#edytor').addEventListener('click', bezp(async e => {
   const k = e.target.closest('[data-n]')?.dataset.n; if (!k) return; const x = (a, b) => document.execCommand(a, false, b);
-  if (k === 'link') return polaczZ(); $('#tresc').focus();
+  if (k === 'link') return polaczZ(); krok(); $('#tresc').focus(); przedZm = kursor();
   if (/^(h2|h3|p|blockquote)$/.test(k)) x('formatBlock', '<' + k + '>'); else if (k === 'ul') x('insertUnorderedList'); else if (k === 'ol') x('insertOrderedList');
   else if (k === 'zad') { if (!document.queryCommandState('insertUnorderedList')) x('insertUnorderedList'); let w = getSelection().anchorNode; w = (w?.closest ? w : w?.parentElement)?.closest('ul'); w?.classList.toggle('zad', true); }
   else if (/^c\d/.test(k)) { x('styleWithCSS', true); x('hiliteColor', BARWA[k]); x('styleWithCSS', false); } else if (k === 'czysc') { x('removeFormat'); const s = getSelection(); if (s.rangeCount) for (const m of [...$('#tresc').querySelectorAll('mark,span')]) if (s.containsNode(m, true)) m.replaceWith(...m.childNodes); } else x(k);
-  czyPusta(); zmiana();
+  czyPusta(); zmiana(); krok();
 }));
-function zmiana() { clearTimeout(tJuz); tJuz = setTimeout(bezp(sprawdzJuz), 900); akt.brudna = true; $('#zapis').textContent = 'Piszesz…'; clearTimeout(czekaj); czekaj = setTimeout(bezp(zapisz), 700); }
+function zmiana(bezKroku) { if (!bezKroku) krokZa(); widac(); clearTimeout(tJuz); tJuz = setTimeout(bezp(sprawdzJuz), 900); akt.brudna = true; $('#zapis').textContent = 'Piszesz…'; clearTimeout(czekaj); czekaj = setTimeout(bezp(zapisz), 700); }
 function zapisz() {
   clearTimeout(czekaj); if (!akt?.brudna) return zapisuje; const n = akt, t = $('#tresc'); n.brudna = false;
   const d = {guid: n.guid, tytul: $('#tytul').value, tresc: naTekst(t), html: oczysc(t.innerHTML)};
@@ -687,7 +723,7 @@ let tJuz; async function sprawdzJuz() {
 
 /* ---- start ---- */
 const vv = window.visualViewport;  // klawiatura iOS nie może zasłaniać paska edytora; przybliżenie palcami to nie klawiatura
-if (vv) { const dop = () => { if (vv.scale > 1.02) return; const k = innerHeight - vv.height > 120, s = document.body.style; document.body.classList.toggle('klaw', k); s.height = k ? vv.height + 'px' : ''; s.top = k ? vv.offsetTop + 'px' : ''; if (k) scrollTo(0, 0); }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); addEventListener('orientationchange', () => setTimeout(dop, 350)); }
+if (vv) { const dop = () => { if (vv.scale > 1.02) return; const k = innerHeight - vv.height > 120, s = document.body.style; document.body.classList.toggle('klaw', k); s.height = k ? vv.height + 'px' : ''; s.top = k ? vv.offsetTop + 'px' : ''; if (k) { scrollTo(0, 0); requestAnimationFrame(widac); } }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); addEventListener('orientationchange', () => setTimeout(dop, 350)); }
 { let byl = !!navigator.serviceWorker?.controller; navigator.serviceWorker?.addEventListener('controllerchange', () => { if (byl && !akt && !$('#okno').open && filtr.widok !== 'przeglad' && !idzie && filtr.widok !== 'ai') location.reload(); byl = true; }); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 function start() {

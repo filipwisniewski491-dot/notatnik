@@ -113,3 +113,10 @@ button,nav,.kg,.kd,small{-webkit-user-select:none;user-select:none}
 /* wersety */
 ::highlight(werset){color:light-dark(#0b6670,#7fd3dc);text-decoration:underline;text-decoration-color:light-dark(#0b667080,#7fd3dc80)}
 .ow h3{margin:22px 0 4px}.ow .wyb button{padding:10px 0;border-bottom:1px solid var(--lin);border-radius:0;font-size:16px;line-height:1.4}.ow .wyb small{display:block;color:var(--sz);font-size:13px;margin-top:2px}.wer-a{display:flex;gap:10px;flex-wrap:wrap}.wer-a a{text-decoration:none;border-radius:9px;min-height:44px;display:flex;align-items:center}.wer-a .zw{color:inherit}
+/* pasek narzędzi: na telefonie i przy otwartej klawiaturze tworzy z kartką jedną płaszczyznę */
+.guz svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}.guz button:disabled{opacity:.28}
+body.klaw{background:var(--tlo)}html:has(body.klaw){background:var(--tlo)}
+body.klaw #edytor:has(#tresc:focus)>:is(.et,.boczne){display:none}
+body.klaw .narz{background:var(--tlo)}
+@media (max-width:700px),(max-height:480px) and (orientation:landscape){body.nota:not(.ekran) .narz{--bl:max(16px,var(--l));--bp:max(16px,var(--p));background:var(--tlo);margin-inline:calc(-1*var(--bl)) calc(-1*var(--bp));padding:0 0 var(--d);gap:0;justify-items:stretch}body.nota .narz>*{border:0;box-shadow:none;border-radius:0}body.nota .guz{padding:3px max(6px,var(--p)) 3px max(6px,var(--l));border-top:1px solid var(--lin)}body.nota .guz button{flex:1;min-width:0;border-radius:12px}body.nota .narz>#panel{width:100%;border-radius:0;padding:10px max(12px,var(--p)) 6px max(12px,var(--l));border-top:1px solid var(--lin)}body.nota .narz>#juz{border-radius:0;border-top:1px solid var(--lin);padding:8px 16px;text-align:left}}
+@media (min-width:701px){body.klaw .narz{padding:0 0 4px;gap:4px}body.klaw .guz{border:0;box-shadow:none;border-radius:0;width:100%;border-top:1px solid var(--lin);justify-content:space-around}}
