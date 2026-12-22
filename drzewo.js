@@ -61,8 +61,8 @@ const DRZEWO = [
     ['rozmowy', 'Rozpoczynanie rozmów', '!rozmow wstep zagad zainteres domownik oddrzwi pytani sluchacz'],
     ['kursy', 'Kursy biblijne', '!kurs zainteresowan pozyskiw uczniami nauczan nauczyc studiujac naucza'],
     ['zarzuty', 'Pytania i zarzuty', '!gdyktosmowi !gdyktospowie !zarzut ateist ksiadz katolik protestan kosciol religi wierzac'],
-    ['pionier', 'Pionierowanie', '!pionier zbiork godzin kwantum'],
-    ['metody', 'Sposoby głoszenia', '!glosz !glosic !glosi teren wozek wozkiem traktat literatur listow nieoficjaln dobranowin dobrejnowin swiadczen']]],
+    ['pionier', 'Pionierowanie', '!pionier godzin kwantum'],
+    ['metody', 'Sposoby głoszenia', '!zbiork !glosz !glosic !glosi teren wozek wozkiem traktat literatur listow nieoficjaln dobranowin dobrejnowin swiadczen']]],
   ['zbor', 'Zbór i starsi', [
     ['starsi', 'Usługiwanie starszych', '!starsi !starszych !starszy nadzorc uslugiw grono slugapomoc sludzypomoc obwodow'],
     ['pasterz', 'Wizyty pasterskie', '!pastersk !pasterz owce owiec trzod pokrzepia zachec zachet'],

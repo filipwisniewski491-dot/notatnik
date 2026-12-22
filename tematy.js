@@ -1,6 +1,7 @@
 'use strict';
 /* Strony tematów: dzieli notatki na myśli, wykrywa powtórki po słowach, ocenia wartość i proponuje dział. */
-const SEKCJE = ['Perły', 'Definicja', 'Co mówi Biblia', 'Przykłady', 'Doświadczenia', 'Próby', 'Inne myśli'];
+const SEKCJE = ['Perły', 'Definicja', 'Co mówi Biblia', 'Przykłady', 'Doświadczenia', 'Próby', 'Inne myśli', 'Wykłady i dłuższe notatki'];
+const OGOLNE = /^(ulubion.*|❤.*|przyklad|doswiadczenie|wyklad.*|notatki|wazne|perl.*)$/;  // te etykiety nie mówią o temacie
 const POSPOLITE = new Set('jest jego jemu jezeli jesli kiedy ktory ktora ktore ktorzy ktorych ktorym ktorej ktorego bedzie beda bylo byla byly bardzo tego temu tych tymi tylko takze takie taki taka rowniez przez przed poniewaz dlatego dlaczego oraz albo moze moga mozna mozemy mamy mial miala swoje swoja swoj swoich swojego naszego nasze nasza naszych nasz siebie sobie sposob wszystko wszyscy wszystkich innych inni inne inny czyli wiec wtedy teraz zawsze nigdy nawet jeszcze juz jako jaki jaka jakie jakis cos ktos czego czemu gdzie gdyby zeby aby chce chcemy trzeba powinnismy powinien robic zrobic kazdy kazda wiele duzo mysle jehowa jehowy jehowie jehowe'.split(' '));
 const WZORY = {
   def: /\b(definicj|oznacza\b|to znaczy|czym jest|co to jest|slowo (hebr|grec)|hebrajsk|greck|pochodzi od|polega na|bywa tlumacz|doslownie)/,
@@ -46,9 +47,9 @@ Object.assign(Silnik.prototype, {
   stronaT(gal) { const g = this.D.temat.get(gal); return g && this.n.has(g) ? g : null; },
   /* src: {gal} cała gałąź, {guid} jedna notatka, {tekst} świeżo wpisana myśl. */
   zbierz({gal, guid: jedna, tekst}) {
-    this.drzewo(); let N; const wybrany = gal;
-    if (tekst !== undefined) { const p = {tytul: '', tresc: tekst, ne: '', nt: '', nc: normS(tekst), k: null, tagi: new Set()}; gal ||= this.propozycje(p)[0]; N = [[null, this.mysliZ('', tekst)]]; }
-    else if (jedna) { const n = this.n.get(jedna); if (!n) throw Error('Nie ma takiej notatki.'); gal ||= this.galazN(n).id; N = [[n, this.mysliN(n).map(m => m.t)]]; }
+    this.drzewo(); let N, prop = []; const wybrany = gal;
+    if (tekst !== undefined) { const p = {tytul: '', tresc: tekst, ne: '', nt: '', nc: normS(tekst), k: null, tagi: new Set()}; prop = this.propozycje(p); gal ||= prop[0]; N = [[null, this.mysliZ('', tekst)]]; }
+    else if (jedna) { const n = this.n.get(jedna); if (!n) throw Error('Nie ma takiej notatki.'); prop = this.propozycje(n); gal ||= this.galazN(n).id; N = [[n, this.mysliN(n).map(m => m.t)]]; }
     else { const st = this.stronaT(gal); N = [...this.n.values()].filter(n => n.guid !== st && this.galazN(n).id === gal).map(n => [n, this.mysliN(n).map(m => m.t)]); }
     // Pojedyncza myśl: szukaj jej na wszystkich stronach tematów, nie tylko w zgadniętym.
     const malo = !!jedna || tekst !== undefined, naStr = new Map(); if (malo) { const T = new Map([...this.D.temat].map(([a, b]) => [b, a])); for (const t of N[0][1]) { const x = this.znajdzMysl(t, jedna, 8, .75).find(x => T.has(x.guid)); if (x) naStr.set(t, {tekst: x.tekst, gal: T.get(x.guid)}); } const p = [...naStr.values()][0]; if (p && !wybrany) gal = p.gal; }
@@ -61,8 +62,36 @@ Object.assign(Silnik.prototype, {
       wy.push({guid: k.n?.guid ?? null, tekst: k.t, zrodlo: k.n?.zrodlo || '', rok: k.n ? String(k.n.utworzono).slice(0, 4) : '', stan, naj: naj >= .42 ? z.t : '', naStronie, sekcja: this.sekcjaDla(k.t, k.n), p: k.p});
     }
     let i = 0; const zN = new Map(); for (const w of wy) if (w.stan === 'nowe') { if (malo) w.stan = 'perla'; else if (i < 12 && w.p >= 2.5 && !w.naj && (zN.get(w.guid) || 0) < 2) { w.stan = 'perla'; zN.set(w.guid, (zN.get(w.guid) || 0) + 1); i++; } }
-    return {gal: gal ? this.opisG(gal) : null, strona: st || null, notatek: N.length, mysli: wy};
+    return {gal: gal ? this.opisG(gal) : null, prop, strona: st || null, notatek: N.length, mysli: wy};
   },
+  /* Które z różnych wersji stron trzeba połączyć (dwa urządzenia albo poprawka w JW Library). */
+  sklejki() { const T = new Map([...this.D.temat].map(([a, b]) => [b, a])); return (this._sklej || []).filter(x => T.has(x.guid) && this.n.has(x.guid)).map(x => ({gal: T.get(x.guid), tresc: x.tresc})); },
+  myslStrony(gal) { const st = this.stronaT(gal); return st ? this.n.get(st).tresc.split('\n').map(l => l.replace(/^[•☐☑\s]+/, '').trim()).filter(t => t && !SEKCJE.includes(t)).map(t => ({t, r: rdzenie(t)})) : []; },
+  jestW(t, L, prog = .75) { const r = rdzenie(t), n = normS(t); return L.find(m => normS(m.t) === n || r.size >= 3 && this.podob(r, m.r) >= prog) || null; },
+  brakMysli(gal, M) { const L = this.myslStrony(gal); return M.filter(m => !this.jestW(m.tekst, L, .92)); },
+  /* Plan dla nowych notatek z JW Library: temat z etykiety, potem z treści; powtórki i strzępy pomija. */
+  planAuto(lista) {
+    this.drzewo(); this.indeksMysli(); const wy = [], S = new Map(), T = new Map([...this.D.temat].map(([a, b]) => [b, a])), strona = g => { if (!S.has(g)) S.set(g, this.myslStrony(g)); return S.get(g); };
+    for (const {guid: g, stare} of lista) {
+      const n = this.n.get(g); if (!n) continue; const et = n.ne, tyt = n.tytul.replace(/\s+/g, ' ').trim(), zEt = n.tagi.size > 0, slow = ileSlow(n.tresc); let W = this.mysliZ(n.tytul, n.tresc);
+      if (!W.length) W = tyt && (zEt || ileSlow(tyt) >= 6) ? [tyt] : zEt && n.b ? [n.zrodlo] : [];
+      const w = {guid: g, tekst: W.join(' ') || tyt || n.zrodlo || 'Pusta notatka', zrodlo: W[0] === n.zrodlo ? '' : n.zrodlo, etyk: [...n.tagi].map(t => t.trim())}; w.prop = this.propozycje(n).slice(0, 3);
+      if (stare) { const bylo = [...this.mysliZ(...stare), stare[0]].map(t => ({t, r: rdzenie(t)})); W = W.filter(t => !this.jestW(t, bylo, .95)); if (!W.length) continue; w.tekst = W.join(' '); }
+      wy.push(w); if (!W.length || !zEt && (ileSlow(w.tekst) < 5 || n.k === 'mwb' && slow <= 8 || /^(piesn|czytanie biblii)\b/.test(normS(w.tekst)))) { w.stan = 'krotkie'; continue; }
+      const dl = ileSlow(w.tekst) > 130, t = w.tekst, pg = this.D.galaz.get(g), gale = pg ? [pg] : this.pewne(n, dl); if (dl) { w.link = 1; w.nazwa = tyt || t.slice(0, t.lastIndexOf(' ', 90)) + '…'; w.tekst = t.slice(0, 500); }
+      w.sekcja = dl ? 'Wykłady i dłuższe notatki' : /perl|ulubion|❤/.test(et) ? 'Perły' : /doswiadcz/.test(et) ? 'Doświadczenia' : /przyklad|ilustracj/.test(et) ? 'Przykłady' : /definicj|czym jest/.test(et) ? 'Definicja' : this.sekcjaDla(t, n);
+      const inne = this.znajdzMysl(t, g, 8, .75).filter(x => T.has(x.guid)).map(x => T.get(x.guid)), co = dl ? w.nazwa : t; w.gale = []; for (const x of new Set([...gale, ...(gale.length ? [] : inne)])) { const m = this.jestW(co, strona(x), dl ? .95 : .75); if (m) { w.naj = m.t; w.byla = x; } else if (gale.includes(x)) { w.gale.push(x); strona(x).push({t: co, r: rdzenie(co)}); } }
+      w.stan = w.gale.length ? 'dopisz' : w.naj ? 'jest' : 'bez';
+    }
+    for (const w of wy) if (w.stan === 'bez') for (const [g, L] of S) { const m = this.jestW(w.link ? w.nazwa : w.tekst, L, w.link ? .95 : .75); if (m) { w.stan = 'jest'; w.naj = m.t; w.byla = g; break; } }  // powtórka notatki z tej samej kopii
+    return wy;
+  },
+  auto_dopisz(d) {
+    if (d.ucz) { const k = normS(d.ucz.et), s = (this.D.etgal.get(k) || []).filter(x => x !== d.ucz.gal); if (d.ucz.tak) s.push(d.ucz.gal); this.ust('etgal', k, s.length ? s : undefined); this._wer++; }
+    for (const x of d.strony) { const g = this.stronaT(x.gal); if (x.pusta) { if (g) this.usun(g); } else this.temat_dopisz(x); }
+    if (d.wpisy) { this.ust('meta', 'nowe', {kiedy: d.kiedy || new Date().toISOString(), wpisy: d.wpisy}); const Z = new Map(); for (const w of d.wpisy) Z.set(w.guid, (Z.get(w.guid) ?? true) && (w.stan === 'dopisz' || w.stan === 'jest')); for (const [g, ok] of Z) if (ok && this.n.has(g)) this.ust('przejrzane', g, 1); }
+  },
+  etykietaUczaca(g) { const E = [...(this.n.get(g)?.tagi || [])].filter(t => !OGOLNE.test(normS(t))); return E.length === 1 ? E[0] : null; },
   temat_dopisz(d) {
     let g = this.stronaT(d.gal); this.drzewo(); const op = this._gal.get(d.gal); if (!op) throw Error('Wybierz temat.'); const t = teraz();
     if (!g) { g = guid(); this.wstaw(g, op.nazwa, d.tresc, t, t, null, new Set()); this.dziennik(g, {}); this.tag(g, 'Tematy', true); this.ust('temat', d.gal, g); this.ust('galaz', g, d.gal); this.ust('bogata', g, {html: d.html, tekst: d.tresc}); }

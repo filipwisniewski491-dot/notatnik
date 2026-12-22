@@ -91,3 +91,5 @@ button,nav,.kg,.kd,small{-webkit-user-select:none;user-select:none}
 .zb summary{cursor:pointer;list-style-position:inside}.zb summary h2{display:inline-block;margin:22px 0 6px}.zbd{position:sticky;bottom:0;padding:12px 0;background:var(--tlo)}.zbd .gl{width:100%;text-align:center;min-height:50px}.gl:disabled{opacity:.4}.mys{text-align:center;margin:6px 0 14px}
 .narz>#juz{background:light-dark(#fff1d8,#3a2c10);border-radius:20px;padding:4px 16px;font-size:15px}dialog textarea{width:100%;font:inherit;font-size:17px;color:inherit;background:var(--tlo);border:1px solid var(--lin);border-radius:12px;padding:12px;resize:vertical}#gal-akcje .gl{padding:6px 14px}
 .mo{display:flex;gap:10px;align-items:center;padding-left:36px;margin-top:4px}.mysl .mo select{margin:0}.gwi{color:var(--sz);padding:4px 8px;font-size:15px}.gwi.on{color:light-dark(#9a6200,#ffcf66);font-weight:600}
+.nt{margin:2px 0;font-size:16px;line-height:1.45;overflow-wrap:anywhere}.mo2{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin-top:6px}.prop.on{border-style:solid;color:var(--ink);background:var(--et)}
+.tem{margin:4px 0 8px}#tresc li a[data-note]{text-decoration:underline}

@@ -13,7 +13,7 @@ const DODATKOWE = {mat: 40, mar: 41, luk: 42, ap: 66, dan: 27, przyp: 20, psalmu
 const NAZWY = {nwtsty: 'Biblia do studium', nwt: 'Biblia (Nowy Świat)', bi12: 'Biblia (starsze wydanie)', mwb: 'Program zebrań', w: 'Strażnica', wp: 'Strażnica (do rozpowszechniania)', g: 'Przebudźcie się!',
   pt14: 'Kurs pionierski (pt14)', lff: 'Ciesz się życiem na zawsze!', bt: 'Dokładne świadectwo (Dzieje)', lmd: 'Miłość do ludzi', od: 'Zorganizowani do spełniania woli Jehowy', scels: 'Kurs dla starszych (scels)',
   sfl: 'Podręcznik starszych (sfl)', it: 'Wnikliwe poznawanie Pism', jy: 'Jezus – droga, prawda i życie', th: 'Czytanie i nauczanie', be: 'Szkoła teokratyczna', km: 'Służba Królestwa', rr: 'Czyste wielbienie', lfb: 'Historie z Biblii', lvs: 'Miłość Boża'};
-const MAGAZYNY = ['meta', 'edycja', 'etyk', 'etyk_usun', 'bogata', 'przypiete', 'dzial', 'historia', 'kosz', 'galaz', 'przejrzane', 'galezie', 'temat'];
+const MAGAZYNY = ['meta', 'edycja', 'etyk', 'etyk_usun', 'bogata', 'przypiete', 'dzial', 'historia', 'kosz', 'galaz', 'przejrzane', 'galezie', 'temat', 'etgal'];
 
 const normS = s => (s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
 const teraz = () => new Date().toISOString().slice(0, 19) + 'Z';
@@ -151,15 +151,24 @@ class Silnik {
     this._gal = new Map(D.flatMap(p => p.g.map(g => [g.id, {...g, pien: p.id, pienNazwa: p.nazwa}]))); this._lek = lek; this._cale = cale; this._wer = (this._wer || 0) + 1; return this._dr = D;
   }
   /* Propozycje gałęzi: etykieta waży najwięcej, potem tytuł, potem treść. */
-  propozycje(n) {
-    this.drzewo(); if (n.kl && n.klw === this._wer) return n.kl; const P = new Map(), wl = new Map();
-    const licz = (t, waga, max) => { const W = t.match(/[a-z0-9]+/g) || [], ile = new Map(); for (let i = 0; i < W.length; i++) for (const w of i + 1 < W.length ? [W[i], W[i] + W[i + 1], i + 2 < W.length ? W[i] + W[i + 1] + W[i + 2] : ''] : [W[i]]) {
+  punkty(n) {
+    this.drzewo(); if (n.kl && n.klw === this._wer) return n.kl; const P = new Map(), wl = new Map(), bezW = t => t.replace(/\b(?:[123] ?)?[a-z]{2,15}\.? ?\d{1,3}(?::\d[\d,; :-]*)?/g, m => /:/.test(m) ? ' ' : m);  // „1 Piotra 3:12” to adres, a nie notatka o Piotrze
+    const licz = (t, waga, max, zr) => { const W = t.match(/[a-z0-9]+/g) || [], ile = new Map(); for (let i = 0; i < W.length; i++) for (const w of i + 1 < W.length ? [W[i], W[i] + W[i + 1], i + 2 < W.length ? W[i] + W[i + 1] + W[i + 2] : ''] : [W[i]]) {
       const poj = w === W[i]; if (poj) for (const [g, k] of this._cale.get(w) || []) ile.set(g + ' ' + w, [g, k, (ile.get(g + ' ' + w)?.[2] || 0) + 1]);
       for (const [r, g, k] of this._lek.get(w.slice(0, 3)) || []) if (w.startsWith(r) && (poj || r.length > W[i].length)) ile.set(g + ' ' + r, [g, k, (ile.get(g + ' ' + r)?.[2] || 0) + 1]); }
-      for (const [kl, [g, k, x]] of ile) { if (g.startsWith('w-')) { if (!wl.has(g)) wl.set(g, new Set()); wl.get(g).add(kl); } P.set(g, (P.get(g) || 0) + k * waga * Math.min(x, max)); } };
-    licz(n.ne, 5, 2); licz(n.nt, 2.5, 1); licz(n.nc, 1, 3); if (n.k === 'pt14') P.set('pionier', (P.get('pionier') || 0) + .5);
-    for (const [g, z] of wl) if (z.size < Math.min(2, this._gal.get(g).s.length)) P.delete(g); else P.set(g, P.get(g) + 1000);  // własne gałęzie mają pierwszeństwo
-    n.klw = this._wer; return n.kl = [...P].filter(x => x[1] >= 2).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
+      for (const [kl, [g, k, x]] of ile) { if (g.startsWith('w-')) { if (!wl.has(g)) wl.set(g, new Set()); wl.get(g).add(kl); } let p = P.get(g); if (!p) P.set(g, p = {g, p: 0, rdz: new Set(), moc: 0, et: 0}); p.p += k * waga * Math.min(x, max); p.rdz.add(kl); if (k > 1) p.moc += Math.min(x, max); if (zr && k > 1) p.et = 1; } };
+    licz(n.ne.split(' | ').filter(e => !OGOLNE.test(e.trim())).join(' | '), 5, 2, 1); licz(bezW(n.nt), 2.5, 1); licz(bezW(n.nc), 1, 3); if (n.k === 'pt14') { const p = P.get('pionier') || {g: 'pionier', p: 0, rdz: new Set(), moc: 0, et: 0}; p.p += .5; P.set('pionier', p); }
+    for (const e of n.ne.split(' | ')) { for (const g of this.D.etgal.get(e) || []) if (this._gal.has(g)) P.set(g, {...(P.get(g) || {g, rdz: new Set(), moc: 0}), p: 500, et: 2}); }  // zapamiętany wybór użytkownika
+    for (const [g, z] of wl) if (z.size < Math.min(2, this._gal.get(g).s.length)) P.delete(g); else P.get(g).p += 1000;  // własne gałęzie mają pierwszeństwo
+    n.klw = this._wer; return n.kl = [...P.values()].filter(x => x.p >= 2).sort((a, b) => b.p - a.p).slice(0, 4);
+  }
+  propozycje(n) { return this.punkty(n).map(x => x.g); }
+  /* Tematy na tyle pewne, by dopisać bez pytania (najwyżej 3). Przy niejasności zwraca pustą listę. */
+  pewne(n, dluga) {
+    const L = this.punkty(n), wl = L.filter(x => x.p >= 500); if (wl.length) return wl.slice(0, 3).map(x => x.g);
+    const et = L.filter(x => x.et); if (et.length) return et.filter(x => x.p >= et[0].p * .5).slice(0, 3).map(x => x.g);
+    const a = L[0], ok = x => this._gal.get(x.g).pien !== 'postacie' && x.moc >= 2 && x.p >= (dluga ? 12 : 5) && x.moc >= (dluga ? 4 : 2) && !(dluga && x.g === 'rozmowy'); if (!a || !ok(a)) return [];
+    const blisko = L.filter(x => x.p > a.p * .6); return blisko.length > 2 || !blisko.every(ok) ? [] : blisko.map(x => x.g);
   }
   galazN(n) { const p = this.D.galaz.get(n.guid); this.drzewo(); return p && this._gal.has(p) ? {id: p, pewna: true} : {id: this.propozycje(n)[0], pewna: false}; }
   opisG(id) { this.drzewo(); const g = this._gal.get(id); return g && {id, nazwa: g.nazwa, pien: g.pienNazwa}; }
@@ -190,7 +199,7 @@ class Silnik {
       if (n.nt || n.nc) { wsz++; if (!n.tagi.size) bez++; } else puste++; if (this.D.przypiete.has(n.guid)) prz++;
       const x = this.galazN(n); if (!x.id) nieznane++; else { const l = gal.get(x.id) || [0, 0]; l[x.pewna ? 0 : 1]++; gal.set(x.id, l); }
     }
-    return {gotowe: true, nieznane, drzewo: this.drzewo().map(p => { const g = p.g.map(g => ({id: g.id, nazwa: g.nazwa, wlasna: !!g.wlasna, strona: this.stronaT(g.id), pewne: gal.get(g.id)?.[0] || 0, prop: gal.get(g.id)?.[1] || 0})); return {id: p.id, nazwa: p.nazwa, g, pewne: g.reduce((a, x) => a + x.pewne, 0), prop: g.reduce((a, x) => a + x.prop, 0)}; }), dzialy: DZIALY, tagi: [...this.tagi].map(t => ({nazwa: t, ile: uz.get(t) || 0, dzial: this.dzial(t), s: normS(t)})).sort((a, b) => a.s < b.s ? -1 : 1),
+    return {gotowe: true, nieznane, nowe: this.meta('nowe') ? {kiedy: this.meta('nowe').kiedy, bez: this.meta('nowe').wpisy.filter(x => x.stan === 'bez' && this.n.has(x.guid)).length, ile: this.meta('nowe').wpisy.length} : null, drzewo: this.drzewo().map(p => { const g = p.g.map(g => ({id: g.id, nazwa: g.nazwa, wlasna: !!g.wlasna, strona: this.stronaT(g.id), pewne: gal.get(g.id)?.[0] || 0, prop: gal.get(g.id)?.[1] || 0})); return {id: p.id, nazwa: p.nazwa, g, pewne: g.reduce((a, x) => a + x.pewne, 0), prop: g.reduce((a, x) => a + x.prop, 0)}; }), dzialy: DZIALY, tagi: [...this.tagi].map(t => ({nazwa: t, ile: uz.get(t) || 0, dzial: this.dzial(t), s: normS(t)})).sort((a, b) => a.s < b.s ? -1 : 1),
       biblia: [...bib].sort((a, b) => a[0] - b[0]).map(([nr, m]) => ({nr, nazwa: KSIEGI[nr - 1] || String(nr), ile: [...m.values()].reduce((a, b) => a + b, 0), rozdz: [...m].sort((a, b) => a[0] - b[0])})),
       publikacje: [...pub].sort((a, b) => b[1] - a[1]).map(([k, ile]) => ({k, nazwa: nazwaPub(k), ile})), licz: {wszystkie: wsz, przypiete: prz, bez, puste, kosz: this.D.kosz.size},
       zmiany: this.zmianIle(), kopia: this.meta('kopia_z'), urzadzenie: this.meta('urzadzenie'), wlasna: this.meta('wlasna'), wlasna_zm: this.meta('wlasna_zm'), cofnij: this.cofka?.powod};
@@ -234,7 +243,7 @@ class Silnik {
   }
 
   /* ---- zapis ---- */
-  doHistorii(g, tytul, tresc, powod) { this.ust('historia', guid(), {guid: g, tytul, tresc, kiedy: new Date().toISOString(), powod}); const h = [...this.D.historia].filter(x => x[1].guid === g).sort((a, b) => a[1].kiedy < b[1].kiedy ? -1 : 1); for (const [k] of h.slice(0, -15)) this.ust('historia', k); }
+  doHistorii(g, tytul, tresc, powod) { this._sklej?.push({guid: g, tresc}); this.ust('historia', guid(), {guid: g, tytul, tresc, kiedy: new Date().toISOString(), powod}); const h = [...this.D.historia].filter(x => x[1].guid === g).sort((a, b) => a[1].kiedy < b[1].kiedy ? -1 : 1); for (const [k] of h.slice(0, -15)) this.ust('historia', k); }
   dziennik(g, z) { const n = this.n.get(g), s = this.D.edycja.get(g), r = this.raw.noty.get(g); this.ust('edycja', g, {guid: g, tytul: n?.tytul ?? '', tresc: n?.tresc ?? '', baza: r?.zm ?? null, utworzono: n?.utworzono ?? teraz(), ref: n?.ref ?? null, usunieta: 0, ...s, zmieniono: teraz(), ...z}); }
   tag(g, t, dod) { const n = this.n.get(g); if (!n || !t || n.tagi.has(t) === dod) return; dod ? n.tagi.add(t) : n.tagi.delete(t); n.ne = normS([...n.tagi].join(' | ')); n.kl = null; this.dup = null;
     const wBazie = !!this.raw.noty.get(g)?.tagi.includes(t); this.ust('etyk', klucz(g, t), wBazie === dod ? undefined : {guid: g, nazwa: t, dodana: dod}); if (dod) { this.tagi.add(t); if (this.D.etyk_usun.has(t)) this.ust('etyk_usun', t); } }
@@ -263,10 +272,11 @@ class Silnik {
   /* ---- wczytywanie ---- */
   async importuj(u8, o = {}) {
     const z = czytajZip(u8), swoja = z.has('dodatki.json'); if (!swoja && !(z.has('manifest.json') && z.has('userData.db'))) throw Error('To nie jest kopia z JW Library ani z Notatnika.');
-    const c = {D: Object.fromEntries(MAGAZYNY.map(m => [m, new Map(this.D[m])])), baza: this.baza, raw: this.raw}, st = this.cofka; let w;
+    const c = {D: Object.fromEntries(MAGAZYNY.map(m => [m, new Map(this.D[m])])), baza: this.baza, raw: this.raw}, st = this.cofka; let w; this._sklej = []; this._nowe = null;
     try { if (this.raw) this.migawka('wczytanie kopii', true); w = swoja ? await this.zNotatnika(z, o) : await this.zJW(u8, z, o); this.zbuduj(); }
-    catch (e) { this.odtworz(c); this.op.clear(); this.pliki = {}; this.cofka = st; throw e; }
-    await this.utrwal(); return {ok: 1, notatek: this.n.size, ...w};
+    catch (e) { this.odtworz(c); this.op.clear(); this.pliki = {}; this.cofka = st; this._sklej = null; throw e; }
+    const nowe = swoja ? [] : (this._nowe || []).filter(x => this.n.has(x.guid)), sklej = this.sklejki(); this._sklej = this._nowe = null;
+    await this.utrwal(); return {ok: 1, notatek: this.n.size, ...w, nowe, sklej};
   }
   async zJW(u8, z, o) {
     const man = JSON.parse(new TextDecoder().decode(await zPliku(z.get('manifest.json')))), B = this.czytajBaze(await zPliku(z.get('userData.db'))); let nal = 0, konf = 0, nowych = 0;
@@ -276,6 +286,8 @@ class Silnik {
       if (bez.length && !o.brak) throw Object.assign(Error('BRAK'), {kod: 'BRAK', ile: bez.length});
       for (const n of brak) { const e = this.D.edycja.has(n.guid); if (!e && o.brak !== 'zachowaj') continue; if (!e) this.ust('edycja', n.guid, {guid: n.guid, tytul: n.tytul, tresc: n.tresc, zmieniono: n.zmieniono, baza: null, utworzono: n.utworzono, ref: n.ref, usunieta: 0}); for (const t of n.tagi) this.ust('etyk', klucz(n.guid, t), {guid: n.guid, nazwa: t, dodana: true}); }
       for (const g of B.noty.keys()) if (!this.raw.noty.has(g) && !this.D.edycja.has(g)) nowych++;
+      const str = new Set(this.D.temat.values()); this._nowe = [];  // nowe albo zmienione w JW Library, bez stron tematów
+      for (const [g, r] of B.noty) { if (str.has(g) || r.tagi.includes('Tematy') || this.D.edycja.get(g)?.usunieta) continue; const n = this.n.get(g), x = this.raw.noty.get(g); if (!n && !x) this._nowe.push({guid: g, stare: null}); else if (n && x && (x.t !== r.t || x.c !== r.c) && (n.tytul !== r.t || n.tresc !== r.c) && czas(r.zm) > n.tz) this._nowe.push({guid: g, stare: [n.tytul, n.tresc]}); }
     }
     for (const [g, e] of [...this.D.edycja]) {
       const r = B.noty.get(g), zmTel = r && (!e.baza || czas(r.zm) !== czas(e.baza)), nowsza = zmTel && czas(r.zm) > czas(e.zmieniono), koniec = () => this.ust('edycja', g);
@@ -308,7 +320,9 @@ class Silnik {
     this.zbuduj(); for (const [k, e] of T('etyk')) if (!this.D.etyk.has(k)) this.tag(e.guid, e.nazwa, !!e.dodana);
     for (const [t] of T('etyk_usun')) if (this.raw.tagi.has(t)) this.ust('etyk_usun', t, 1);
     for (const [g, b] of T('bogata')) { const n = this.n.get(g), my = this.D.bogata.get(g); if (n && b.tekst === n.tresc && my?.tekst !== n.tresc) this.ust('bogata', g, b); }
-    for (const m of ['przypiete', 'dzial', 'historia', 'galezie', 'galaz', 'przejrzane', 'temat']) for (const [k, v] of T(m)) if (!this.D[m].has(k)) this.ust(m, k, v);
+    for (const m of ['przypiete', 'dzial', 'historia', 'galezie', 'galaz', 'przejrzane', 'temat', 'etgal']) for (const [k, v] of T(m)) if (!this.D[m].has(k)) this.ust(m, k, v);
+    // Dwie strony tego samego tematu z dwóch urządzeń: zostaje jedna, brakujące myśli dopisze ekran.
+    for (const [gal, g] of T('temat')) { const my = this.D.temat.get(gal); if (my === g || !this.n.has(g)) continue; if (!this.n.has(my)) this.ust('temat', gal, g); else { this._sklej?.push({guid: my, tresc: this.n.get(g).tresc}); this.usun(g); } }
     return {...w, konflikty: (w.konflikty || 0) + konf, zNotatnika: 1};
   }
 
@@ -352,8 +366,8 @@ class Silnik {
   /* ---- wejście z ekranów ---- */
   async polecenie(co, d) {
     if (co === 'cofnij') return this.cofnij(); if (!this.raw) throw Error('Najpierw wczytaj kopię z JW Library.');
-    const zb = {polacz: 'łączenie etykiet', polacz_wiele: 'łączenie etykiet', usun_tag: 'usunięcie etykiety', usun_puste_tagi: 'usunięcie pustych etykiet', tag_wielu: 'etykieta dla wielu notatek', zatwierdz: 'zatwierdzenie gałęzi', usun_pewne: 'usunięcie zbędnych notatek', usun_galaz: 'usunięcie gałęzi', temat_dopisz: 'dopisanie do tematu', usun_wiele: 'przeniesienie do kosza'};
-    if (zb[co]) this.migawka(zb[co]); else if (co !== 'szkic' && co !== 'wlasna') this.cofka = null; const w = this.rob(co, d) || {}; await this.utrwal(); return {ok: 1, ...w};
+    const zb = {polacz: 'łączenie etykiet', polacz_wiele: 'łączenie etykiet', usun_tag: 'usunięcie etykiety', usun_puste_tagi: 'usunięcie pustych etykiet', tag_wielu: 'etykieta dla wielu notatek', zatwierdz: 'zatwierdzenie gałęzi', usun_pewne: 'usunięcie zbędnych notatek', usun_galaz: 'usunięcie gałęzi', temat_dopisz: 'dopisanie do tematu', auto_dopisz: 'rozłożenie po tematach', usun_wiele: 'przeniesienie do kosza'};
+    if (zb[co] && !d.cicho) this.migawka(zb[co]); else if (!zb[co] && co !== 'szkic' && co !== 'wlasna') this.cofka = null; const w = this.rob(co, d) || {}; await this.utrwal(); return {ok: 1, ...w};
   }
   rob(co, d) {
     const g = d.guid, n = this.n.get(g);
@@ -378,6 +392,7 @@ class Silnik {
       case 'usun_pewne': { const W = this.grupy().pewne; for (const x of W) this.usun(x.guid); return {ile: W.length}; }
       case 'galaz_zapisz': { const nazwa = (d.nazwa || '').trim(); if (!nazwa) throw Error('Wpisz nazwę gałęzi.'); this.drzewo(); const id = d.id || 'w-' + guid().slice(0, 8); if (!d.id && !DRZEWO.some(p => p[0] === d.pien)) throw Error('Wybierz dział.'); this.ust('galezie', id, {nazwa, pien: d.id ? this._gal.get(d.id)?.pien : d.pien}); this._dr = null; return {id}; }
       case 'usun_galaz': { if (!d.id.startsWith('w-')) throw Error('Można usunąć tylko własną gałąź.'); this.ust('galezie', d.id); for (const [k, v] of [...this.D.galaz]) if (v === d.id) this.ust('galaz', k); this._dr = null; return; }
+      case 'auto_dopisz': return this.auto_dopisz(d);
       case 'temat_dopisz': return this.temat_dopisz(d);
       case 'szkic': return {notatki: d.guidy.map(x => this.n.get(x)).filter(Boolean).map(n => ({guid: n.guid, tytul: n.tytul.trim(), tresc: n.tresc, zrodlo: n.zrodlo}))};
       case 'wlasna': return void this.ust('meta', 'wlasna', teraz());
@@ -386,7 +401,7 @@ class Silnik {
   }
   async api(url, d) {
     const [p, q] = url.split('?'), Q = new URLSearchParams(q);
-    if (p === '/api/stan') return this.stan(); if (p === '/api/lista') return this.lista(Q); if (p === '/api/notatka') return this.notatka(Q.get('guid')); if (p === '/api/porzadki') return this.porzadki(); if (p === '/api/przeglad') return this.przegladStan(); if (p === '/api/kolejka') return this.przeglad(Q.get('grupa')); if (p === '/api/zbierz') return this.zbierz(d); if (p === '/api/juz') return this.znajdzMysl(d.tekst, d.guid); if (p === '/api/karta') return this.karta(Q.get('guid'));
+    if (p === '/api/stan') return this.stan(); if (p === '/api/lista') return this.lista(Q); if (p === '/api/notatka') return this.notatka(Q.get('guid')); if (p === '/api/porzadki') return this.porzadki(); if (p === '/api/przeglad') return this.przegladStan(); if (p === '/api/kolejka') return this.przeglad(Q.get('grupa')); if (p === '/api/zbierz') return this.zbierz(d); if (p === '/api/plan') return this.planAuto(d.lista); if (p === '/api/ostatnie') return this.meta('nowe') || null; if (p === '/api/etucz') return this.etykietaUczaca(d.guid); if (p === '/api/brak') return this.brakMysli(d.gal, d.mysli); if (p === '/api/juz') return this.znajdzMysl(d.tekst, d.guid); if (p === '/api/karta') return this.karta(Q.get('guid'));
     if (p.startsWith('/api/do/')) return this.polecenie(p.slice(8), d || {}); throw Error('Nieznane polecenie.');
   }
 }
