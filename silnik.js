@@ -417,7 +417,7 @@ class Silnik {
   mowy() { return (this.meta('mowy') || []).filter(m => m.tekst && !(m.guid && this.n.has(m.guid))).sort((a, b) => czas(b.kiedy) - czas(a.kiedy)); }
   mowaZapisz(d) {
     const L = this.meta('mowy') || [], s = L.find(m => m.id === d.id); if (d.guid && !s) return;
-    this.ust('meta', 'mowy', [...L.filter(m => m !== s), d.usun ? {id: d.id, usun: 1, kiedy: teraz()} : d.guid ? {...s, guid: d.guid} : {id: d.id, tytul: d.tytul, tekst: d.tekst, wyb: d.wyb || [], poz: d.poz || 0, ile: d.ile, kiedy: d.kiedy || teraz()}]);
+    this.ust('meta', 'mowy', [...L.filter(m => m !== s), d.usun ? {id: d.id, usun: 1, kiedy: teraz()} : d.guid ? {...s, guid: d.guid} : {id: d.id, tytul: d.tytul, tekst: d.tekst, wyb: d.wyb || [], poz: d.poz || 0, otw: d.otw, wid: d.wid, notatki: d.notatki, ile: d.ile, kiedy: d.kiedy || teraz()}]);
   }
   async polecenie(co, d) {
     if (co === 'cofnij') return this.cofnij(); if (!this.raw) throw Error('Najpierw wczytaj kopię z JW Library.');

@@ -212,6 +212,8 @@ Object.assign(Silnik.prototype, {
     const L = podzielSzkic(tekst), P = [], nt = normS(tytul); if (nt && L.length > 1 && [normS(L[0].t), normS(L[0].t.replace(/^[^:]{3,25}:\s*/, ''))].includes(nt)) L.shift();
     for (const {t, nag: n0} of L) { const czas = /\(?\b\d{1,2}\s*min\b\.?\)?/i.test(t), bez = t.replace(/\(?\b\d{1,2}\s*min\b\.?\)?/i, '').trim(), nag = n0 || ileSlow(bez) <= 14 && (czas || bez === bez.toUpperCase() && bez.length > 3); const o = P.at(-1);
       if (!nag && o && !o.nag && ileSlow(t.replace(WERSET, ' ')) < 2) { o.t += ' ' + t; continue; } P.push({t, nag}); }
+    // Wskazówki dla mówcy: od „Uwaga” do najbliższego śródtytułu oraz całe wiersze w nawiasie kwadratowym. To nie są punkty przemówienia.
+    for (let i = 0; i < P.length; i++) { if (/^\[[^\]]*\]\.?$/.test(P[i].t) && !wersetyW(P[i].t).length) P[i].info = true; if (!/^(uwag[ai]|wskazówk[ai])( dla mówcy)?\s*(:|$)/i.test(P[i].t)) continue; let k = i + 1; while (k < P.length && !P[k].nag) k++; if (k === P.length) k = i + (ileSlow(P[i].t) < 4 ? 2 : 1); for (; i < k && i < P.length; i++) { P[i].info = true; P[i].nag = false; } i--; }
     return P;
   },
   /* Hasła w punkcie szkicu: słowa z nazw tematów, podtytułów, etykiet i pomysłów na studium, o których są myśli, oraz wersety. */

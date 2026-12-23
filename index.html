@@ -8,11 +8,12 @@
 <body>
 <nav id="bok" aria-label="Tematy, etykiety i źródła">
   <div class="marka"><b>Notatnik</b><button id="nowa">Nowa notatka</button><button id="zamk-bok" class="iks" aria-label="Zamknij">×</button></div>
+  <div class="glw"><button data-ek="lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg><span>Notatki</span></button><button data-ek="wyklady"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg><span>Przemówienia</span></button><button data-ek="biblia"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-1.5-4.5-2-8-2v14c3.5 0 6 .5 8 2 2-1.5 4.5-2 8-2V4c-3.5 0-6 .5-8 2zM12 6v14"/></svg><span>Biblia</span></button><button data-ek="drzewo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-8M12 17l-5-4M12 15l5-4"/><circle cx="12" cy="8" r="5"/></svg><span>Drzewo myśli</span></button><button data-ek="studium"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M8.5 15a6 6 0 1 1 7 0c-.6.5-.9 1.200-1 2h-5c-.1-.8-.4-1.5-1-2z"/></svg><span>Studium</span></button><button id="jw"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 13v7h14v-7"/></svg><span>Kopie<small id="jw-stan"></small></span></button></div>
   <div id="widoki"></div>
   <div class="zakl"><button id="z-tematy">Tematy</button><button id="z-etykiety">Etykiety</button><button id="z-zrodla">Źródła</button></div>
   <input id="filtr" type="search" placeholder="Znajdź etykietę" aria-label="Znajdź etykietę">
   <div id="drzewo"></div>
-  <div class="dol"><button data-ek="biblia">Biblia</button><button data-ek="drzewo">Drzewo myśli</button><button data-ek="wyklady">Wykłady</button><button data-ek="studium">Pomysły na studium</button><button id="porzadki">Porządki w etykietach</button><button id="stare">Stare notatki<small id="stare-stan"></small></button><button id="jw">Kopie<small id="jw-stan"></small></button></div>
+  <details class="dol"><summary>Więcej</summary><button id="porzadki">Porządki w etykietach</button><button id="stare">Stare notatki<small id="stare-stan"></small></button></details>
 </nav>
 <section id="lista" aria-label="Lista notatek">
   <header><div class="rz"><button id="menu">Tematy</button><input id="szukaj" type="search" placeholder="Szukaj myśli, wersetu" aria-label="Szukaj w notatkach" enterkeyhint="search" autocapitalize="off" autocorrect="off"><button id="nowa2" aria-label="Nowa notatka">+</button></div><div id="podp" hidden></div>
