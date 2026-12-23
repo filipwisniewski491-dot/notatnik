@@ -308,12 +308,14 @@ class Silnik {
 
   /* ---- wczytywanie ---- */
   async importuj(u8, o = {}) {
-    const z = czytajZip(u8), swoja = z.has('dodatki.json'); if (!swoja && !(z.has('manifest.json') && z.has('userData.db'))) throw Error('To nie jest kopia z JW Library ani z Notatnika.');
+    const z = czytajZip(u8); if ([...z.keys()].some(k => k.endsWith('biblebooknav.xhtml'))) { await Biblia.wczytaj(new Blob([u8])); return {ok: 1, biblia: 1, notatek: this.n.size, nowe: [], sklej: []}; }
+    const swoja = z.has('dodatki.json'); if (!swoja && !(z.has('manifest.json') && z.has('userData.db'))) throw Error('To nie jest kopia z JW Library ani z Notatnika.');
     const c = {D: Object.fromEntries(MAGAZYNY.map(m => [m, new Map(this.D[m])])), baza: this.baza, raw: this.raw}, st = this.cofka; let w; this._sklej = []; this._nowe = null;
     try { if (this.raw) this.migawka('wczytanie kopii', true); w = swoja ? await this.zNotatnika(z, o) : await this.zJW(u8, z, o); this.zbuduj(); }
     catch (e) { this.odtworz(c); this.op.clear(); this.pliki = {}; this.cofka = st; this._sklej = null; throw e; }
     const nowe = swoja ? [] : (this._nowe || []).filter(x => this.n.has(x.guid)), sklej = this.sklejki(); this._sklej = this._nowe = null;
-    await this.utrwal(); return {ok: 1, notatek: this.n.size, ...w, nowe, sklej};
+    await this.utrwal(); if (z.has('biblia.gz')) await Biblia.zKopii(await zPliku(z.get('biblia.gz')));
+    return {ok: 1, notatek: this.n.size, ...w, nowe, sklej};
   }
   async zJW(u8, z, o) {
     const man = JSON.parse(new TextDecoder().decode(await zPliku(z.get('manifest.json')))), B = this.czytajBaze(await zPliku(z.get('userData.db'))); let nal = 0, konf = 0, nowych = 0;
@@ -369,7 +371,7 @@ class Silnik {
   async kopiaNotatnika() {
     if (!this.raw) throw Error('Najpierw wczytaj kopię z JW Library.');
     const J = {wersja: 1, dane: Object.fromEntries(MAGAZYNY.map(m => [m, [...this.D[m]]]))};
-    const u8 = piszZip([await doPliku('dodatki.json', new TextEncoder().encode(JSON.stringify(J))), await doPliku('baza.jwlibrary', this.baza, false)]);
+    const u8 = piszZip([await doPliku('dodatki.json', new TextEncoder().encode(JSON.stringify(J))), await doPliku('baza.jwlibrary', this.baza, false), ...(typeof Biblia === 'undefined' ? [] : await Biblia.doKopii())]);
     return {nazwa: `Notatnik_kopia_${this.dzis()}.notatnik.zip`, dane: u8};
   }
   dzis() { const d = new Date(), z = x => String(x).padStart(2, 0); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}`; }

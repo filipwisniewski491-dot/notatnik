@@ -526,13 +526,14 @@ async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz(); dymek('Wczytuję…'); await new Promise(r => setTimeout(r, 60));
   try {
     const w = await silnik.importuj(new Uint8Array(await plik.arrayBuffer()), o); if ($('#okno').open) $('#okno').close(); akt = null; filtr = {widok: 'wszystkie'}; await odswiez(); pusto(); navigator.storage?.persist?.().catch(() => {});
+    if (w.biblia) return dymek('Biblia jest wczytana');
     if (w.sklej?.length) { await sklej(w.sklej); await odswiez(); }
     if (w.nowe?.length > 300) { okno(`<h2>${notatek(w.nowe.length)} nowych lub zmienionych</h2><p>To dużo jak na jeden raz. Mogę rozłożyć je po tematach albo zostawić do przeglądu.${ust.klucz ? ' Szacowany koszt: około ' + dol(szacunek(silnik.aiZnaki(w.nowe.map(x => x.guid)), w.nowe.length)) + '.' : ''}</p>`, 'Rozłóż po tematach', () => rozloz(w.nowe)); $('#o-nie').textContent = 'Zostaw'; return; }
     if (w.nowe?.length) return await rozloz(w.nowe);
     dymek((w.zNotatnika ? 'Połączono z drugą kopią. ' : 'Wczytano. ') + 'Masz ' + notatek(w.notatek) + (w.konflikty ? `. Zmienione w obu miejscach: ${w.konflikty}, starsze wersje są w historii notatek` : ''), stan.cofnij);
   } catch (e) {
     if (e.kod === 'STARSZA') return okno('<h2>Ta kopia jest starsza</h2><p>Masz już wczytaną nowszą kopię z JW Library. Wczytanie starszej może cofnąć notatki do dawnego stanu.</p>', 'Wczytaj mimo to', () => importuj(plik, {...o, wymus: 1}), null, 1);
-    if (e.kod === 'BRAK') return okno(`<h2>Brakuje ${e.ile} ${e.ile === 1 ? 'notatki' : 'notatek'}</h2><p>Masz je w Notatniku, a w tej kopii ich nie ma. Zachowaj je, jeśli kopia jest z innego urządzenia. Usuń, jeśli skasowałeś je w JW Library.</p><button class="link" id="b-usun">Usuń je też z Notatnika</button>`, 'Zachowaj je', () => importuj(plik, {...o, brak: 'zachowaj'}), x => { if (x.target.id === 'b-usun') importuj(plik, {...o, brak: 'usun'}); }, 1);
+    if (e.kod === 'BRAK') return okno(`<h2>Brakuje ${e.ile} ${e.ile === 1 ? 'notatki' : 'notatek'}</h2><p>Masz je w Notatniku, a w tej kopii ich nie ma. Zachowaj je, jeśli kopia jest z innego urządzenia. Usuń, jeśli w JW Library też już ich nie ma.</p><button class="link" id="b-usun">Usuń je też z Notatnika</button>`, 'Zachowaj je', () => importuj(plik, {...o, brak: 'zachowaj'}), x => { if (x.target.id === 'b-usun') importuj(plik, {...o, brak: 'usun'}); }, 1);
     dymek(e.message);
   }
 }
@@ -721,10 +722,10 @@ async function sklej(L) {
 let bib = {};  // k: księga, r: rozdział, moje: tylko wersety z własnymi myślami, y: przewinięcie
 async function bibliaEkran() {
   const A = silnik.przyWersetach(), B = await Biblia.wez().catch(() => null), {k, r} = bib, ile = (...p) => A.get(p.join()) || 0, naz = k && (k === 19 ? 'Psalm' : KSIEGI[k - 1]), y = bib.y; bib.y = 0;
-  const plik = t => `<label class="zw szer plikS">${t}<input type="file" id="bi-p" accept=".epub,application/epub+zip"></label>`, sumy = f => { const S = new Map(); for (const [x, n] of A) { const g = f(x.split(',').map(Number)); if (g && n) S.set(g, (S.get(g) || 0) + 1); } return S; };
+  const sumy = f => { const S = new Map(); for (const [x, n] of A) { const g = f(x.split(',').map(Number)); if (g && n) S.set(g, (S.get(g) || 0) + 1); } return S; };
   if (!k) {
     const S = sumy(x => x[0]), kaf = (od, d) => `<div class="kaf ks">${KSIEGI.slice(od, d).map((n, i) => `<button data-k="${od + i + 1}" data-s="${esc(norm(n))}"><b>${esc(n)}</b>${S.get(od + i + 1) ? `<small>${S.get(od + i + 1).toLocaleString('pl-PL')}</small>` : ''}</button>`).join('')}</div>`;
-    await ekran('biblia', `<div class="por bib"><h1>Biblia</h1><input id="bi-q" type="search" placeholder="Księga albo werset, np. Mat. 5:3" aria-label="Znajdź księgę albo werset" autocorrect="off" enterkeyhint="go">${B ? '' : `<div class="bi-brak"><p><b>Żeby czytać wersety tutaj</b>, wczytaj raz plik EPUB z Przekładem Nowego Świata. Zostanie tylko na tym urządzeniu.</p>${plik('Wczytaj plik z Biblią')}<p class="male" id="bi-s">Plik nwt_P.epub jest na jw.org: Biblioteka, Biblia, Pobierz.</p></div>`}<p class="male">Liczba mówi, przy ilu wersetach masz już swoje myśli.</p><h2>Pisma Hebrajskie</h2>${kaf(0, 39)}<h2>Pisma Greckie</h2>${kaf(39, 66)}</div>`);
+    await ekran('biblia', `<div class="por bib"><h1>Biblia</h1><input id="bi-q" type="search" placeholder="Księga albo werset, np. Mat. 5:3" aria-label="Znajdź księgę albo werset" autocorrect="off" enterkeyhint="go">${B ? '' : '<p class="male">Tekst wersetów pojawi się, gdy w zakładce Kopie wczytasz kopię Notatnika z Biblią.</p>'}<p class="male">Liczba mówi, przy ilu wersetach masz już swoje myśli.</p><h2>Pisma Hebrajskie</h2>${kaf(0, 39)}<h2>Pisma Greckie</h2>${kaf(39, 66)}</div>`);
     const skok = () => { const t = $('#bi-q').value.trim(), w = wersetyW(t.replace(/\p{L}/u, l => l.toUpperCase()))[0], m = /^(\d?\s?\p{L}[\p{L}. ]*?)\.?\s*(\d{1,3})$/u.exec(t); if (w && w.W[0] <= (LICZBA_W[w.b - 1][w.c - 1] || 0)) return [w.b, w.c, w]; const g = m && ksiega(m[1][0].toUpperCase() + m[1].slice(1)); return g && LICZBA_W[g - 1][m[2] - 1] ? [g, +m[2]] : null; };
     $('#bi-q').oninput = e => { const q = norm(e.target.value.trim()).replace(/[\d:.,\s]+$/, ''); for (const b of document.querySelectorAll('.ks button')) b.hidden = !!q && !b.dataset.s.includes(q) && ksiega(q[0].toUpperCase() + q.slice(1)) !== +b.dataset.k; };
     $('#bi-q').onkeydown = bezp(async e => { if (e.key !== 'Enter') return; const s = skok(), W = [...document.querySelectorAll('.ks button:not([hidden])')]; if (!s && W.length !== 1) throw Error('Nie ma takiego miejsca w Biblii.'); e.target.blur(); bib = s ? {k: s[0], r: s[1]} : {k: +W[0].dataset.k}; await bibliaEkran(); if (s?.[2]) { doWersu(s[2].W[0]); await pokazWerset(s[2]); } });
@@ -745,7 +746,6 @@ async function bibliaEkran() {
     if (x.m !== undefined) bib.moje = !!x.m; else if (x.k) bib = {k: +x.k}; else if (x.r) bib = {k, r: +x.r}; else if (x.c === 'ksiegi') bib = {}; else if (x.c === 'rozdzialy') bib = {k}; else return; await bibliaEkran();
   });
   $('.bib').onclick = klik; $('.bib').onkeydown = e => { if (e.target.dataset.v && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); klik(e); } };
-  const p = $('#bi-p'); if (p) p.onchange = bezp(async e => { const f = e.target.files[0]; if (!f) return; p.disabled = true; const s = $('#bi-s'); try { await Biblia.wczytaj(f, n => { if (s.isConnected) s.textContent = `Wczytuję księgę ${n} z 66…`; }); dymek('Biblia jest wczytana'); if (filtr.widok === 'biblia' && !akt) await bibliaEkran(); } catch (x) { p.disabled = false; p.value = ''; s.textContent = x.message; throw x; } });
 }
 const doWersu = w => { const e = document.querySelector(`.bv[data-v="${w}"]`); if (e) { e.scrollIntoView({block: 'center'}); e.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2200); } };
 /* ---- wykłady: szkic i notatki razem ---- */
