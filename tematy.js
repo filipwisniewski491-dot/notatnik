@@ -139,10 +139,12 @@ Object.assign(Silnik.prototype, {
   /* Plan rozdzielenia jednej notatki: każda myśl osobno, z tematami albo z powtórką, która już gdzieś jest. */
   planRozdziel(g) {
     const n = this.n.get(g); if (!n) throw Error('Nie ma takiej notatki.'); this.drzewo(); this.indeksMysli(); const I = this.indeksStron(), wy = [], tu = [], etyk = [...n.tagi].map(t => t.trim());
+    // Myśl zapisana przy wersecie zabiera ze sobą jego adres.
+    const aW = wersetyW(n.tytul)[0], zW = aW && aW.i === 0 && aW.k === n.tytul.trim().length ? n.tytul.trim() : '';
     // Odkrycia ze studium idą najpierw do tematu, którego ono dotyczy.
     const stT = n.tytul.startsWith(ST_TYT) ? normS(n.tytul.slice(ST_TYT.length)) : '', stG = stT && [...this._gal.values()].find(x => normS(x.nazwa) === stT && this.stronaT(x.id))?.id;
     const wyk = this.D.wyklady.get(g); for (const t of this.mysliOsobne(wyk && wyk.tekst === n.tresc ? wyk.uwagi.map(u => u.t).join('\n') : n.tytul.startsWith(ST_TYT) ? odkrycia(n.tresc) : n.tresc)) {
-      const r = rdzenie(t), w = {guid: g, tekst: t, zrodlo: n.zrodlo, etyk, sekcja: this.sekcjaDla(t, null), gale: []}; wy.push(w); if (ileSlow(t) < 3) { w.stan = 'krotkie'; continue; }
+      const r = rdzenie(t), w = {guid: g, tekst: t, zrodlo: n.zrodlo || zW, etyk, sekcja: this.sekcjaDla(t, null), gale: []}; wy.push(w); if (ileSlow(t) < 3) { w.stan = 'krotkie'; continue; }
       const P = new Map(); for (const x of r) for (const m of I.p.get(x) || []) P.set(m, (P.get(m) || 0) + 1); let naj = .75, z = null; for (const [m, k] of P) if (k >= Math.min(3, r.size)) { const s = normS(m.t) === normS(t) ? 2 : this.podob(r, m.r); if (s >= naj) { naj = s; z = m; } }
       const u = wyk?.uwagi.find(u => u.t.includes(t)), sz = u && this.D.szkice.get(String(wyk.nr)), T = this.tematyMysli(sz ? [t, u.i >= 0 ? sz.W[u.i][1] : '', sz.tytul].join('. ') : t); w.prop = T.slice(0, 4).map(x => x.g); if (z) { w.stan = 'jest'; w.naj = z.t; w.byla = z.g; continue; }
       const pow = this.jestW(t, tu); if (pow) { w.stan = 'jest'; w.naj = pow.t; w.byla = pow.g; continue; } w.gale = this.wyrazne(T); if (stG) { w.gale = [...new Set([stG, ...w.gale])].slice(0, 2); w.prop = [...new Set([stG, ...w.prop])].slice(0, 4); } w.stan = w.gale.length ? 'dopisz' : 'bez'; tu.push({t, r, g: w.gale[0]});
@@ -203,15 +205,15 @@ Object.assign(Silnik.prototype, {
   wykladyMoje() { return [...this.D.wyklady].filter(([g]) => this.n.has(g)).map(([guid, w]) => ({guid, nr: w.nr, dni: [...new Set(w.uwagi.map(u => u.d))].sort(), kiedy: w.kiedy, ile: w.uwagi.length, tytul: this.D.szkice.get(String(w.nr))?.tytul || this.n.get(guid).tytul})).sort((a, b) => a.kiedy < b.kiedy ? 1 : -1); },
   /* ---- przemówienie ze szkicu ---- */
   /* Szkic dzieli na punkty. Krótki wiersz z czasem albo samymi wielkimi literami to nagłówek części. */
-  szkicMowy(tekst) {
-    const L = (tekst || '').split(/\r\n|\r|\n|\u2028/).map(l => l.replace(/^[\s•▪◦●■*\-–—☐☑]+|^\s*\d{1,2}[.)]\s+/g, '').replace(/\s+/g, ' ').trim()).filter(l => /\p{L}{2}/u.test(l)), P = [];
-    for (const t of L) { const czas = /\(?\b\d{1,2}\s*min\b\.?\)?/i.test(t), bez = t.replace(/\(?\b\d{1,2}\s*min\b\.?\)?/i, '').trim(), nag = ileSlow(bez) <= 14 && (czas || bez === bez.toUpperCase() && bez.length > 3); const o = P.at(-1);
+  szkicMowy(tekst, tytul = '') {
+    const L = podzielSzkic(tekst), P = [], nt = normS(tytul); if (nt && L.length > 1 && [normS(L[0].t), normS(L[0].t.replace(/^[^:]{3,25}:\s*/, ''))].includes(nt)) L.shift();
+    for (const {t, nag: n0} of L) { const czas = /\(?\b\d{1,2}\s*min\b\.?\)?/i.test(t), bez = t.replace(/\(?\b\d{1,2}\s*min\b\.?\)?/i, '').trim(), nag = n0 || ileSlow(bez) <= 14 && (czas || bez === bez.toUpperCase() && bez.length > 3); const o = P.at(-1);
       if (!nag && o && !o.nag && ileSlow(t.replace(WERSET, ' ')) < 2) { o.t += ' ' + t; continue; } P.push({t, nag}); }
     return P;
   },
   /* Do każdego punktu dobiera myśli z tematów: po słowach, odmianach, wyrazach bliskich i wspólnych wersetach. Ta sama myśl trafia tylko do najlepszego punktu. */
   dobierz({tekst, tytul}) {
-    const P = this.szkicMowy(tekst), {V, W} = this.spisSlow(), ile = W.length, wer = t => wersetyW(t).flatMap(x => x.W.map(w => [x.b, x.c, w].join())), wW = this._wW?.W === W ? this._wW : this._wW = {W, m: new Map()};
+    const P = this.szkicMowy(tekst, tytul), {V, W} = this.spisSlow(), ile = W.length, wer = t => wersetyW(t).flatMap(x => x.W.map(w => [x.b, x.c, w].join())), wW = this._wW?.W === W ? this._wW : this._wW = {W, m: new Map()};
     if (!wW.m.size) for (const l of W) for (const k of l.x.includes(':') ? wer(l.x) : []) { const a = wW.m.get(k); if (a) a.push(l); else wW.m.set(k, [l]); }
     const pam = new Map(), waz = t => [...new Set(slowa(t))].filter(w => w.length > 3 && !ZBEDNE.has(w) && !POSPOLITE.has(w) && !SZKICOWE.has(w)), slowo = w => { if (!pam.has(w)) { const {S, popr} = this.odmiany(w); let k = 0; if (popr) S.clear(); for (const v of S.keys()) k += V.get(v).length; pam.set(w, {S, idf: S.size ? Math.log(1 + ile / (k + 1)) : 0}); } return pam.get(w); };
     let czesc = ''; const wT = waz(tytul || ''), naj = new Map(), wy = P.map((p, i) => { if (p.nag) czesc = p.t; return {...p, i, czesc: p.nag ? '' : czesc, prop: []}; });

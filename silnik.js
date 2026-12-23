@@ -415,6 +415,7 @@ class Silnik {
         if (n.tytul !== d.tytul || n.tresc !== d.tresc) { const ost = Math.max(0, ...[...this.D.historia.values()].filter(h => h.guid === g).map(h => czas(h.kiedy))); if ((n.nt || n.nc) && Date.now() - ost > 6e5) this.doHistorii(g, n.tytul, n.tresc, 'przed edycją'); this.dziennik(g, {tytul: d.tytul, tresc: d.tresc, usunieta: 0}); this.wstaw(g, d.tytul, d.tresc, this.D.edycja.get(g).zmieniono, n.utworzono, n.ref, n.tagi); }
         this.ust('bogata', g, {html: d.html, tekst: d.tresc}); return {wersety: wersety(d.tytul + '\n' + d.tresc), zmieniono: this.n.get(g).zmieniono}; }
       case 'studium_stan': return this.studium_stan(d);
+      case 'do_wersetu': return this.doWersetu(d);
       case 'nowa': { const x = guid(), t = teraz(); this.wstaw(x, d.tytul || '', d.tresc || '', t, t, null, new Set()); this.dziennik(x, {}); if (d.html) this.ust('bogata', x, {html: d.html, tekst: d.tresc}); for (const e of d.tagi || []) this.tag(x, e, true); return {guid: x}; }
       case 'tag': return void this.tag(g, d.dodaj ? d.nazwa.trim() : d.nazwa, d.dodaj);
       case 'tag_wielu': for (const x of d.guidy) this.tag(x, d.nazwa.trim(), true); return;
