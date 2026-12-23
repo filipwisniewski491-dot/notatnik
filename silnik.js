@@ -308,7 +308,7 @@ class Silnik {
 
   /* ---- cofanie operacji zbiorczych i wczytania ---- */
   migawka(powod, zBaza) { this.cofka = {powod, D: Object.fromEntries(MAGAZYNY.map(m => [m, new Map(this.D[m])])), baza: zBaza ? this.baza : null, raw: this.raw}; }
-  odtworz(c) { for (const m of MAGAZYNY) { for (const k of [...this.D[m].keys()]) if (!c.D[m].has(k)) this.ust(m, k); for (const [k, v] of c.D[m]) if (this.D[m].get(k) !== v) this.ust(m, k, v); } this.raw = c.raw; if (c.baza) { this.baza = c.baza; this.pliki.baza = c.baza; } if (this.raw) this.zbuduj(); }
+  odtworz(c) { for (const m of MAGAZYNY) { const moje = k => m === 'meta' && k === 'mowy'; /* zaczęte przemówienia nie cofają się razem z notatkami */ for (const k of [...this.D[m].keys()]) if (!c.D[m].has(k) && !moje(k)) this.ust(m, k); for (const [k, v] of c.D[m]) if (this.D[m].get(k) !== v && !moje(k)) this.ust(m, k, v); } this.raw = c.raw; if (c.baza) { this.baza = c.baza; this.pliki.baza = c.baza; } if (this.raw) this.zbuduj(); }
   async cofnij() { const c = this.cofka; if (!c) throw Error('Nie ma czego cofać.'); this.odtworz(c); await this.utrwal(); this.cofka = null; return {opis: c.powod}; }
 
   /* ---- wczytywanie ---- */
@@ -350,6 +350,7 @@ class Silnik {
   async zNotatnika(z, o) {
     const J = JSON.parse(new TextDecoder().decode(await zPliku(z.get('dodatki.json')))), T = m => J.dane?.[m] || [], ichMeta = Object.fromEntries(T('meta')), ichBaza = await zPliku(z.get('baza.jwlibrary')); if (J.wersja !== 1) throw Error('Ta kopia pochodzi z innej wersji Notatnika.');
     if (!this.raw) { const zb = czytajZip(ichBaza); this.raw = this.czytajBaze(await zPliku(zb.get('userData.db'))); this.baza = ichBaza; this.pliki.baza = ichBaza; for (const m of MAGAZYNY) for (const [k, v] of T(m)) this.ust(m, k, v); return {}; }
+    if (ichMeta.mowy) { const M = new Map((this.meta('mowy') || []).map(m => [m.id, m])); for (const m of ichMeta.mowy) if (!(czas(M.get(m.id)?.kiedy) >= czas(m.kiedy))) M.set(m.id, m); this.ust('meta', 'mowy', [...M.values()]); }
     if (ichMeta.studium) this.ust('meta', 'studium', {...ichMeta.studium, ...this.meta('studium')});
     let w = {}, konf = 0; const zb = czytajZip(ichBaza), inne = ichMeta.urzadzenie !== this.meta('urzadzenie');
     if (czas(ichMeta.baza_zm) > czas(this.meta('baza_zm'))) w = await this.zJW(ichBaza, zb, {brak: o.brak || 'zachowaj'});
@@ -410,10 +411,16 @@ class Silnik {
   }
 
   /* ---- wejście z ekranów ---- */
+  /* Zaczęte przemówienia. Ułożone znika z listy, ale wraca, gdy jego notatka trafi do kosza. */
+  mowy() { return (this.meta('mowy') || []).filter(m => m.tekst && !(m.guid && this.n.has(m.guid))).sort((a, b) => czas(b.kiedy) - czas(a.kiedy)); }
+  mowaZapisz(d) {
+    const L = this.meta('mowy') || [], s = L.find(m => m.id === d.id); if (d.guid && !s) return;
+    this.ust('meta', 'mowy', [...L.filter(m => m !== s), d.usun ? {id: d.id, usun: 1, kiedy: teraz()} : d.guid ? {...s, guid: d.guid} : {id: d.id, tytul: d.tytul, tekst: d.tekst, wyb: d.wyb || [], poz: d.poz || 0, ile: d.ile, kiedy: d.kiedy || teraz()}]);
+  }
   async polecenie(co, d) {
     if (co === 'cofnij') return this.cofnij(); if (!this.raw) throw Error('Najpierw wczytaj kopię z JW Library.');
     const zb = {polacz: 'łączenie etykiet', polacz_wiele: 'łączenie etykiet', usun_tag: 'usunięcie etykiety', usun_puste_tagi: 'usunięcie pustych etykiet', tag_wielu: 'etykieta dla wielu notatek', zatwierdz: 'zatwierdzenie gałęzi', usun_pewne: 'usunięcie zbędnych notatek', usun_galaz: 'usunięcie gałęzi', temat_dopisz: 'dopisanie do tematu', auto_dopisz: 'rozłożenie po tematach', usun_wiele: 'przeniesienie do kosza', stare: 'zmiana w starych notatkach'};
-    if (zb[co] && !d.cicho) this.migawka(zb[co]); else if (!zb[co] && co !== 'szkic' && co !== 'wlasna' && co !== 'wyklad') this.cofka = null; const w = this.rob(co, d) || {}; await this.utrwal(); return {ok: 1, ...w};
+    if (zb[co] && !d.cicho) this.migawka(zb[co]); else if (!zb[co] && co !== 'szkic' && co !== 'wlasna' && co !== 'wyklad' && co !== 'mowa_zapisz') this.cofka = null; const w = this.rob(co, d) || {}; await this.utrwal(); return {ok: 1, ...w};
   }
   rob(co, d) {
     const g = d.guid, n = this.n.get(g);
@@ -422,6 +429,7 @@ class Silnik {
         if (n.tytul !== d.tytul || n.tresc !== d.tresc) { const ost = Math.max(0, ...[...this.D.historia.values()].filter(h => h.guid === g).map(h => czas(h.kiedy))); if ((n.nt || n.nc) && Date.now() - ost > 6e5) this.doHistorii(g, n.tytul, n.tresc, 'przed edycją'); this.dziennik(g, {tytul: d.tytul, tresc: d.tresc, usunieta: 0}); this.wstaw(g, d.tytul, d.tresc, this.D.edycja.get(g).zmieniono, n.utworzono, n.ref, n.tagi); }
         this.ust('bogata', g, {html: d.html, tekst: d.tresc}); return {wersety: wersety(d.tytul + '\n' + d.tresc), zmieniono: this.n.get(g).zmieniono}; }
       case 'studium_stan': return this.studium_stan(d);
+      case 'mowa_zapisz': return this.mowaZapisz(d);
       case 'do_wersetu': return this.doWersetu(d);
       case 'nowa': { const x = guid(), t = teraz(); this.wstaw(x, d.tytul || '', d.tresc || '', t, t, null, new Set()); this.dziennik(x, {}); if (d.html) this.ust('bogata', x, {html: d.html, tekst: d.tresc}); for (const e of d.tagi || []) this.tag(x, e, true); return {guid: x}; }
       case 'tag': return void this.tag(g, d.dodaj ? d.nazwa.trim() : d.nazwa, d.dodaj);

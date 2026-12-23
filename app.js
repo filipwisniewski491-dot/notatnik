@@ -774,13 +774,21 @@ async function bibliaEkran() {
 const doWersu = w => { const e = document.querySelector(`.bv[data-v="${w}"]`); if (e) { e.scrollIntoView({block: 'center'}); e.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2200); } };
 /* ---- wykłady: szkic i notatki razem ---- */
 let szukW = '';
+let ileMow = 5;
 async function wykladyEkran() {
+  // Przemówienie zaczęte w starszej wersji Notatnika było tylko jedno i bez listy.
+  try { const s = JSON.parse(localStorage.mowa || 'null'); if (s?.tekst && !s.id) { s.id = crypto.randomUUID(); s.kiedy = new Date().toISOString(); await zrob('mowa_zapisz', s); localStorage.mowa = JSON.stringify(s); } } catch {}
+  await mowaKol; const Z = silnik.mowy();
   const {szkice: S, moje: M} = await api('/api/szkice'), wiersze = () => { const q = norm(szukW), L = S.filter(s => !q || String(s.nr).startsWith(q) || q.split(' ').every(w => norm(s.tytul).includes(w))); return L.map(s => { const m = M.filter(x => x.nr === s.nr); return `<button class="wiersz" data-nr="${s.nr}"><span><b>${s.nr}. ${esc(s.tytul)}</b>${m.length ? `<small>Masz notatki: ${esc(m.flatMap(x => x.dni.map(data)).join(', '))}</small>` : ''}</span><i>›</i></button>`; }).join('') || '<p class="male">Nie ma takiego wykładu.</p>'; };
   await ekran('wyklady', `<div class="por wyk"><h1>Wykłady</h1><button class="gl szer" data-c="mowa">Ułóż przemówienie ze szkicu</button>
+  ${Z.length ? `<h2>Ostatnio zaczęte</h2>${Z.slice(0, ileMow).map(m => `<div class="zacz"><button class="wiersz" data-mow="${esc(m.id)}"><span><b>${esc(m.tytul || 'Przemówienie')}</b><small>${esc([data(m.kiedy), m.wyb.length ? 'zaznaczone: ' + m.wyb.length : 'nic jeszcze nie zaznaczone'].join(' · '))}</small></span></button><button class="iks" data-mu="${esc(m.id)}" aria-label="Usuń z zaczętych: ${esc(m.tytul)}">×</button></div>`).join('')}${Z.length > ileMow ? `<button class="link" data-mw="1">Pokaż wszystkie (${Z.length})</button>` : ''}` : ''}
   ${M.length ? `<h2>Ostatnie notatki</h2>${M.slice(0, 3).map(m => `<button class="wiersz" data-moj="${esc(m.guid)}" data-n="${m.nr}"><span><b>${m.nr}. ${esc(m.tytul)}</b><small>${esc([m.dni.map(data).join(', '), odm(m.ile, 'myśl', 'myśli', 'myśli')].filter(Boolean).join(' · '))}</small></span><i>›</i></button>`).join('')}` : ''}
   <h2>Słucham wykładu</h2>${S.length ? `<input id="wy-q" type="search" placeholder="Numer albo tytuł" aria-label="Znajdź szkic" value="${esc(szukW)}" autocorrect="off"><div id="wy-l">${wiersze()}</div>` : '<p>Lista szkiców pojawi się, gdy wczytasz kopię Notatnika ze szkicami.</p>'}</div>`);
   if (S.length) $('#wy-q').oninput = e => { szukW = e.target.value; $('#wy-l').innerHTML = wiersze(); };
-  $('.wyk').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.c) return mowaEkran(); if (b.dataset.moj) return sluchaj(+b.dataset.n, b.dataset.moj); if (b.dataset.nr) { szukW = ''; return sluchaj(+b.dataset.nr); } });
+  $('.wyk').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.c) { if (mowa) mowaRob = null; mowa = null; mowaZap(); return mowaEkran(); }
+    if (b.dataset.mow) return wrocDoMowy(b.dataset.mow); if (b.dataset.mw) { ileMow = 1e4; return wykladyEkran(); }
+    if (b.dataset.mu) { const m = Z.find(x => x.id === b.dataset.mu); return okno(`<h2>Usunąć z zaczętych?</h2><p>„${esc(m.tytul)}” i zaznaczenia znikną z tej listy. Twoje myśli w tematach zostaną.</p>`, 'Usuń', async () => { await zrob('mowa_zapisz', {id: m.id, usun: 1}); if (mowa?.id === m.id) mowa = null; try { if (JSON.parse(localStorage.mowa || 'null')?.id === m.id) localStorage.removeItem('mowa'); } catch {} await wykladyEkran(); }, null, 1); }
+    if (b.dataset.moj) return sluchaj(+b.dataset.n, b.dataset.moj); if (b.dataset.nr) { szukW = ''; return sluchaj(+b.dataset.nr); } });
 }
 async function sluchaj(nr, guid) {
   guid ||= (await api('/api/szkice')).moje.find(x => x.nr === nr)?.guid;
@@ -803,26 +811,41 @@ async function sluchaj(nr, guid) {
   $('.szk').oninput = e => { if (e.target.matches('.un')) wys1(e.target); }; $('.szk').onchange = e => { if (!e.target.matches('.un')) return; const k = +e.target.dataset.k, i = U[k].i, x = e.target.value.replace(/\s+/g, ' ').trim(); if (x) U[k].t = x; else U.splice(k, 1); if (!x) for (const j of new Set([i, ...U.map(u => u.i)])) odrys(j); bezp(zap)(); };
   $('.slu').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; if (b.dataset.dawna) { await kolej; await otworz(b.dataset.dawna); powrot = 'wyklady'; return; } if (b.dataset.i !== undefined) { wybierz(+b.dataset.i); return t.focus({preventScroll: true}); } const c = b.dataset.c; if (!c) return; if (t.value.trim() && await dodaj() === false) return; await kolej;
-    if (c === 'wroc') { await odswiez(true); return wykladyEkran(); } if (c === 'mowa') return nowyMowa(sz.tytul, sz.W.map(x => x[1]).join('\n')); if (!guid) throw Error('Najpierw zapisz jakąś myśl.'); await odswiez(true); await otworz(guid); powrot = 'wyklady'; if (c === 'roz') await rozdziel();
+    if (c === 'wroc') { await odswiez(true); return wykladyEkran(); } if (c === 'mowa') { mowaRob = null; return mowaZeSzkicu(sz.tytul, sz.W.map(x => x[1]).join('\n')); } if (!guid) throw Error('Najpierw zapisz jakąś myśl.'); await odswiez(true); await otworz(guid); powrot = 'wyklady'; if (c === 'roz') await rozdziel();
   });
 }
 /* ---- przemówienie ze szkicu ----
-   Szkic i wybór zostają na urządzeniu, dopóki nie powstanie notatka albo nie zaczniesz od nowa. */
+   Każde zaczęte przemówienie zapisuje się samo razem z wyborem i miejscem, więc można mieć ich kilka i wracać do nich. */
 let mowa = null; const RODZ = ['Przykład', 'Doświadczenie', 'Perełka', 'Werset', 'Myśl'];
-const mowaZap = () => { try { if (mowa) localStorage.mowa = JSON.stringify({tytul: mowa.tytul, tekst: mowa.tekst, wyb: [...mowa.wyb]}); else localStorage.removeItem('mowa'); } catch {} };
-async function nowyMowa(tytul, tekst, wyb = []) {
+let mowaKol = Promise.resolve();
+const mowaZap = () => {
+  if (!mowa) { try { localStorage.removeItem('mowa'); } catch {} return; }
+  const d = {id: mowa.id, tytul: mowa.tytul, tekst: mowa.tekst, wyb: [...mowa.wyb], poz: mowa.poz || 0, ile: mowa.P.filter(p => !p.nag).length, kiedy: new Date().toISOString()};
+  try { localStorage.mowa = JSON.stringify(d); } catch {} mowaKol = mowaKol.then(() => zrob('mowa_zapisz', d)).catch(e => dymek(e.message)); return mowaKol;
+};
+/* Miejsce, w którym przerwano: pierwszy punkt widoczny na ekranie. */
+let tMowa = 0; $('#edytor').addEventListener('scroll', () => {
+  if (!mowa || !$('.mow[data-g]')) return; clearTimeout(tMowa); tMowa = setTimeout(() => { if (!mowa || !$('.mow[data-g]')) return; const g = $('#edytor').getBoundingClientRect().top + 60, i = [...document.querySelectorAll('.mow [data-pk]')].find(e => e.getBoundingClientRect().bottom > g), n = $('#edytor').scrollTop < 40 ? 0 : +i?.dataset.pk || 0; if (n !== (mowa.poz || 0)) { mowa.poz = n; mowaZap(); } }, 500);
+}, {passive: true});
+async function wrocDoMowy(id) {
+  await mowaKol; const z = silnik.mowy().find(x => x.id === id); if (!z) throw Error('Nie ma już tego przemówienia.'); mowaRob = null; await nowyMowa(z.tytul, z.tekst, z.wyb, z); doMiejscaMowy();
+}
+const doMiejscaMowy = () => { if (mowa?.poz) $(`.mow [data-pk="${mowa.poz}"]`)?.scrollIntoView({block: 'start'}); };
+/* Ten sam szkic otwarty drugi raz prowadzi do tego, co już jest zaczęte. */
+const mowaZeSzkicu = async (tytul, tekst) => { await mowaKol; const z = silnik.mowy().find(x => x.tekst === tekst); return z ? wrocDoMowy(z.id) : nowyMowa(tytul, tekst); };
+async function nowyMowa(tytul, tekst, wyb = [], z = {}) {
   tytul ||= tytulSzkicu(tekst); const ile = podzielSzkic(tekst).length; if (!ile) throw Error('W tym szkicu nie ma tekstu.'); if (ile > 150) throw Error('To za dużo jak na jeden szkic. Zostaw tylko tę część, którą chcesz omówić.');
   const P = await api('/api/dobierz', {tytul, tekst}), W = new Map();
   // Po poprawieniu szkicu zaznaczone myśli idą za swoim punktem. Żadna nie znika, nawet gdy nie pasuje już do niczego.
   for (const [, w] of wyb) { let p = P.find(p => p.prop.some(m => m.tekst === w.tekst)); if (!p) { p = P.find(p => p.t === w.pkt) || P[Math.min(w.i, P.length - 1)]; p.prop.push({tekst: w.tekst, rodzaj: w.rodzaj, temat: w.temat || ''}); } W.set(p.i + '|' + w.tekst, {...w, i: p.i, pkt: p.t}); }
-  mowaRob = null; mowa = {tytul, tekst, wyb: W, P, wiecej: {}, rodz: ''}; mowaZap(); await mowaEkran();
+  mowaRob = null; mowa = {id: z.id || crypto.randomUUID(), poz: z.poz || 0, tytul, tekst, wyb: W, P, wiecej: {}, rodz: ''}; if (!z.kiedy) mowaZap(); else try { localStorage.mowa = JSON.stringify({...z, wyb: [...W]}); } catch {} await mowaEkran();
 }
 let mowaRob = null;  // szkic wpisywany albo poprawiany, jeszcze nieprzeszukany
 async function mowaEkran() {
-  if (!mowa) { let z = null; try { z = JSON.parse(localStorage.mowa || 'null'); } catch {} if (z) return nowyMowa(z.tytul, z.tekst, z.wyb); }
+  if (!mowa) { let z = null; try { z = JSON.parse(localStorage.mowa || 'null'); } catch {} if (z) { await nowyMowa(z.tytul, z.tekst, z.wyb, z.id ? z : {}); return doMiejscaMowy(); } }
   if (!mowa || mowaRob) {
     const r = mowaRob || {tytul: '', tekst: ''}, szukaj = async (tyt, t) => { if (!t.trim()) throw Error('Najpierw wklej szkic albo wybierz plik.'); await nowyMowaZ(tyt.trim(), t); };
-    const nowyMowaZ = async (tyt, t) => { const W = mowa ? [...mowa.wyb] : []; mowaRob = null; try { await nowyMowa(tyt, t, W); $('#edytor').scrollTop = 0; } catch (e) { mowaRob = {tytul: tyt, tekst: t}; throw e; } };
+    const nowyMowaZ = async (tyt, t) => { const W = mowa ? [...mowa.wyb] : []; mowaRob = null; try { mowa ? await nowyMowa(tyt, t, W, {id: mowa.id}) : await mowaZeSzkicu(tyt, t); if (!mowa.poz) $('#edytor').scrollTop = 0; } catch (e) { mowaRob = {tytul: tyt, tekst: t}; throw e; } };
     await ekran('mowa', `<div class="por mow"><button class="link" id="mo-w">‹ ${mowa ? 'Wróć bez zmian' : 'Wykłady'}</button><h1>Ułóż przemówienie</h1><p>Wklej szkic albo wybierz plik. Sam podzielę go na myśli i do każdej poszukam przykładów, doświadczeń, perełek i wersetów z Twoich tematów.</p><label class="zw szer plikS">Wybierz plik ze szkicem<input type="file" id="mo-p" accept=".pdf,.docx,.rtf,.odt,.txt,.md,.html,.htm,application/pdf,text/plain"></label><p class="male">Word, PDF albo zwykły tekst. Plik zostaje na tym urządzeniu.</p><textarea id="mo-s" rows="10" placeholder="Albo wklej szkic tutaj" aria-label="Szkic">${esc(r.tekst)}</textarea><input id="mo-t" placeholder="Temat (jeśli nie ma go w szkicu)" aria-label="Temat przemówienia" value="${esc(r.tytul)}"><button class="gl szer" id="mo-go">Podziel i znajdź materiał</button></div>`);
     $('#mo-w').onclick = bezp(async () => { const byl = !!mowa; mowaRob = null; return byl ? mowaEkran() : wykladyEkran(); }); $('#mo-go').onclick = bezp(() => szukaj($('#mo-t').value, $('#mo-s').value));
     $('#mo-s').oninput = $('#mo-t').oninput = () => { mowaRob = {tytul: $('#mo-t').value, tekst: $('#mo-s').value}; };
@@ -830,9 +853,9 @@ async function mowaEkran() {
   }
   const {P, wyb} = mowa, bylo = !!$('.mow[data-g]'), sc = $('#edytor').scrollTop, klucz = (i, m) => i + '|' + m.tekst;
   const poz = (p, m, j) => { const on = wyb.has(klucz(p.i, m)); return `<div class="mysl ${on ? 'on' : ''}"><button class="mz" data-w="${p.i}|${j}" role="checkbox" aria-checked="${on}"><span class="kw2"></span><span><em class="ro">${m.rodzaj}</em>${esc(m.tekst)}<small>${esc(m.temat)}</small></span></button></div>`; };
-  const pkt = p => { if (p.nag && !p.prop.length) return `<h2>${esc(p.t)}</h2>`; const L = p.prop.map((m, j) => [m, j]).filter(([m]) => !mowa.rodz || m.rodzaj === mowa.rodz), ile = 4 + (mowa.wiecej[p.i] || 0) * 6, S = new Set(), W = [];
+  const pkt = p => { if (p.nag && !p.prop.length) return `<h2 data-pk="${p.i}">${esc(p.t)}</h2>`; const L = p.prop.map((m, j) => [m, j]).filter(([m]) => !mowa.rodz || m.rodzaj === mowa.rodz), ile = 4 + (mowa.wiecej[p.i] || 0) * 6, S = new Set(), W = [];
     if (!mowa.rodz) for (const x of L) if (!S.has(x[0].rodzaj)) { S.add(x[0].rodzaj); W.push(x); } for (const x of L) if (!W.includes(x)) W.push(x); const zaz = W.filter(([m]) => wyb.has(klucz(p.i, m))), V = [...zaz, ...W.filter(x => !zaz.includes(x)).slice(0, Math.max(0, ile - zaz.length))].sort((a, b) => W.indexOf(a) - W.indexOf(b));
-    return `<section class="pk">${p.nag ? `<h2>${esc(p.t)}</h2>` : `<h3>${esc(p.t)}</h3>`}${V.map(x => poz(p, ...x)).join('') || `<p class="male">Nic pasującego${mowa.rodz ? ' tego rodzaju' : ''}.</p>`}<div class="mo2">${W.length > V.length ? `<button class="link" data-wi="${p.i}">Pokaż więcej (${W.length - V.length})</button>` : ''}</div></section>`; };
+    return `<section class="pk" data-pk="${p.i}">${p.nag ? `<h2>${esc(p.t)}</h2>` : `<h3>${esc(p.t)}</h3>`}${V.map(x => poz(p, ...x)).join('') || `<p class="male">Nic pasującego${mowa.rodz ? ' tego rodzaju' : ''}.</p>`}<div class="mo2">${W.length > V.length ? `<button class="link" data-wi="${p.i}">Pokaż więcej (${W.length - V.length})</button>` : ''}</div></section>`; };
   await ekran('mowa', `<div class="por zb mow" data-g="1"><button class="link" data-c="wyk">‹ Wykłady</button><h1>${esc(mowa.tytul || 'Przemówienie')}</h1><p>Podzielone na ${odm(P.filter(p => !p.nag).length, 'myśl', 'myśli', 'myśli')}. Zaznacz, co chcesz wykorzystać. <button class="link" data-c="popraw">Popraw szkic</button></p><div class="mo2 tem">${['', ...RODZ].map(x => `<button class="prop ${mowa.rodz === x ? 'on' : ''}" aria-pressed="${mowa.rodz === x}" data-ro="${x}">${{'': 'Wszystko', 'Przykład': 'Przykłady', 'Doświadczenie': 'Doświadczenia', 'Perełka': 'Perełki', Werset: 'Wersety', 'Myśl': 'Myśli'}[x]}</button>`).join('')}</div>
   ${P.map(pkt).join('')}<button class="link" data-c="nowy">Nowy szkic</button><div class="zbd"><button class="gl" data-c="uloz" ${wyb.size ? '' : 'disabled'}>Ułóż przemówienie (${wyb.size})</button></div></div>`);
   if (bylo) $('#edytor').scrollTop = sc;
@@ -840,8 +863,8 @@ async function mowaEkran() {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
     if (x.w) { const [i, j] = x.w.split('|').map(Number), m = P[i].prop[j], k = klucz(i, m); wyb.has(k) ? wyb.delete(k) : wyb.set(k, {i, tekst: m.tekst, rodzaj: m.rodzaj, temat: m.temat, pkt: P[i].t}); mowaZap(); return mowaEkran(); }
     if (x.wi) { mowa.wiecej[x.wi] = (mowa.wiecej[x.wi] || 0) + 1; return mowaEkran(); } if (x.ro !== undefined) { mowa.rodz = x.ro; $('#edytor').scrollTop = 0; return mowaEkran(); }
-    if (x.c === 'popraw') { mowaRob = {tytul: mowa.tytul, tekst: mowa.tekst}; $('#edytor').scrollTop = 0; return mowaEkran(); } if (x.c === 'wyk') return wykladyEkran(); if (x.c === 'nowy') { const f = async () => { mowa = null; mowaZap(); await mowaEkran(); }; return wyb.size ? okno('<h2>Zacząć od nowa?</h2><p>Zaznaczone myśli przestaną być zaznaczone. W tematach nic się nie zmieni.</p>', 'Zacznij nowy', f) : f(); }
-    if (x.c === 'uloz') { const W = [...wyb.values()], html = P.map(p => { const L = W.filter(w => w.i === p.i); return `<${p.nag ? 'h2' : 'h3'}>${esc(p.t)}</${p.nag ? 'h2' : 'h3'}>` + (L.length ? `<ul>${L.map(w => `<li>${esc(w.tekst)}</li>`).join('')}</ul>` : p.nag ? '' : '<p><br></p>'); }).join(''), w = await zrob('nowa', {tytul: mowa.tytul || 'Przemówienie', html, tresc: jakoTekst(html), tagi: ['Przemówienia']}); mowa = null; mowaZap(); await odswiez(true); await otworz(w.guid); powrot = 'mowa'; dymek('Przemówienie jest gotowe do dopracowania'); }
+    if (x.c === 'popraw') { mowaRob = {tytul: mowa.tytul, tekst: mowa.tekst}; $('#edytor').scrollTop = 0; return mowaEkran(); } if (x.c === 'wyk') return wykladyEkran(); if (x.c === 'nowy') { mowa = null; mowaZap(); return mowaEkran(); }
+    if (x.c === 'uloz') { const W = [...wyb.values()], html = P.map(p => { const L = W.filter(w => w.i === p.i); return `<${p.nag ? 'h2' : 'h3'}>${esc(p.t)}</${p.nag ? 'h2' : 'h3'}>` + (L.length ? `<ul>${L.map(w => `<li>${esc(w.tekst)}</li>`).join('')}</ul>` : p.nag ? '' : '<p><br></p>'); }).join(''), w = await zrob('nowa', {tytul: mowa.tytul || 'Przemówienie', html, tresc: jakoTekst(html), tagi: ['Przemówienia']}); await mowaKol; await zrob('mowa_zapisz', {id: mowa.id, guid: w.guid}); mowa = null; mowaZap(); await odswiez(true); await otworz(w.guid); powrot = 'mowa'; dymek('Przemówienie jest gotowe do dopracowania'); }
   });
 }
 /* ---- jedna notatka, wiele tematów ---- */
