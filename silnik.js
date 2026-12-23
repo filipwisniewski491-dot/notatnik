@@ -314,13 +314,15 @@ class Silnik {
   /* ---- wczytywanie ---- */
   async importuj(u8, o = {}) {
     const z = czytajZip(u8); if ([...z.keys()].some(k => k.endsWith('biblebooknav.xhtml'))) { await Biblia.wczytaj(new Blob([u8])); return {ok: 1, biblia: 1, notatek: this.n.size, nowe: [], sklej: []}; }
+    // Biblia wchodzi najpierw i osobno, żeby pytanie o notatki albo błąd w notatkach jej nie zatrzymały.
+    const zBib = z.has('biblia.gz') && typeof Biblia !== 'undefined' ? await Biblia.zKopii(await zPliku(z.get('biblia.gz'))) : undefined;
     const swoja = z.has('dodatki.json'); if (!swoja && !(z.has('manifest.json') && z.has('userData.db'))) throw Error('To nie jest kopia z JW Library ani z Notatnika.');
     const c = {D: Object.fromEntries(MAGAZYNY.map(m => [m, new Map(this.D[m])])), baza: this.baza, raw: this.raw}, st = this.cofka; let w; this._sklej = []; this._nowe = null;
     try { if (this.raw) this.migawka('wczytanie kopii', true); w = swoja ? await this.zNotatnika(z, o) : await this.zJW(u8, z, o); this.zbuduj(); }
     catch (e) { this.odtworz(c); this.op.clear(); this.pliki = {}; this.cofka = st; this._sklej = null; throw e; }
     const nowe = swoja ? [] : (this._nowe || []).filter(x => this.n.has(x.guid)), sklej = this.sklejki(); this._sklej = this._nowe = null;
-    await this.utrwal(); if (z.has('biblia.gz')) await Biblia.zKopii(await zPliku(z.get('biblia.gz')));
-    return {ok: 1, notatek: this.n.size, ...w, nowe, sklej};
+    await this.utrwal();
+    return {ok: 1, notatek: this.n.size, ...w, nowe, sklej, zBib};
   }
   async zJW(u8, z, o) {
     const man = JSON.parse(new TextDecoder().decode(await zPliku(z.get('manifest.json')))), B = this.czytajBaze(await zPliku(z.get('userData.db'))); let nal = 0, konf = 0, nowych = 0;
@@ -460,7 +462,7 @@ class Silnik {
   }
   async api(url, d) {
     const [p, q] = url.split('?'), Q = new URLSearchParams(q);
-    if (p === '/api/stan') return this.stan(); if (p === '/api/lista') return this.lista(Q); if (p === '/api/studia') return {studia: this.studia(), luki: this.luki()}; if (p === '/api/moje') return this.mojeDo(Q.get('id')); if (p === '/api/szukaj') return this.szukajMysli(Q.get('q'), Q.get('gal') || ''); if (p === '/api/notatka') return this.notatka(Q.get('guid')); if (p === '/api/werset') return this.werset(+Q.get('b'), +Q.get('c'), Q.get('w').split(',').map(Number), Q.get('poza')); if (p === '/api/porzadki') return this.porzadki(); if (p === '/api/przeglad') return this.przegladStan(); if (p === '/api/kolejka') return this.przeglad(Q.get('grupa')); if (p === '/api/zbierz') return this.zbierz(d); if (p === '/api/plan') return this.planAuto(d.lista); if (p === '/api/dobierz') return this.dobierz(d); if (p === '/api/szkice') return {szkice: this.szkice(), moje: this.wykladyMoje()}; if (p === '/api/szkic') { const z = this.D.szkice.get(Q.get('nr')); return z ? {...z, dawne: this.notatkiOWykladzie(Q.get('nr'))} : null; } if (p === '/api/jestw') return this.jestW(d.tekst, d.lista.map((t, k) => ({t, k, r: rdzenie(t)})), .7); if (p === '/api/wyklad') return this.D.wyklady.get(Q.get('guid')) || null; if (p === '/api/rozdziel') return this.planRozdziel(d.guid); if (p === '/api/ostatnie') return this.meta(Q.get('kl') === 'rozdz' ? 'rozdz' : 'nowe') || null; if (p === '/api/etucz') return this.etykietaUczaca(d.guid); if (p === '/api/brak') return this.brakMysli(d.gal, d.mysli); if (p === '/api/juz') return this.znajdzMysl(d.tekst, d.guid); if (p === '/api/karta') return this.karta(Q.get('guid'));
+    if (p === '/api/stan') return this.stan(); if (p === '/api/lista') return this.lista(Q); if (p === '/api/studia') return {studia: this.studia(), luki: this.luki()}; if (p === '/api/moje') return this.mojeDo(Q.get('id')); if (p === '/api/szukaj') return this.szukajMysli(Q.get('q'), Q.get('gal') || ''); if (p === '/api/notatka') return this.notatka(Q.get('guid')); if (p === '/api/werset') return this.werset(+Q.get('b'), +Q.get('c'), Q.get('w').split(',').map(Number), Q.get('poza')); if (p === '/api/porzadki') return this.porzadki(); if (p === '/api/przeglad') return this.przegladStan(); if (p === '/api/kolejka') return this.przeglad(Q.get('grupa')); if (p === '/api/zbierz') return this.zbierz(d); if (p === '/api/plan') return this.planAuto(d.lista); if (p === '/api/dobierz') return this.dobierz(d); if (p === '/api/haslo') return this.mysliHasla(d); if (p === '/api/szkice') return {szkice: this.szkice(), moje: this.wykladyMoje()}; if (p === '/api/szkic') { const z = this.D.szkice.get(Q.get('nr')); return z ? {...z, dawne: this.notatkiOWykladzie(Q.get('nr'))} : null; } if (p === '/api/jestw') return this.jestW(d.tekst, d.lista.map((t, k) => ({t, k, r: rdzenie(t)})), .7); if (p === '/api/wyklad') return this.D.wyklady.get(Q.get('guid')) || null; if (p === '/api/rozdziel') return this.planRozdziel(d.guid); if (p === '/api/ostatnie') return this.meta(Q.get('kl') === 'rozdz' ? 'rozdz' : 'nowe') || null; if (p === '/api/etucz') return this.etykietaUczaca(d.guid); if (p === '/api/brak') return this.brakMysli(d.gal, d.mysli); if (p === '/api/juz') return this.znajdzMysl(d.tekst, d.guid); if (p === '/api/karta') return this.karta(Q.get('guid'));
     if (p.startsWith('/api/do/')) return this.polecenie(p.slice(8), d || {}); throw Error('Nieznane polecenie.');
   }
 }

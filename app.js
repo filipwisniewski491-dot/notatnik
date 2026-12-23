@@ -61,7 +61,7 @@ function bok() {
     h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
   }
   if (!f) h += `<div class="inne">${widoki([['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']])}</div>`;
-  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['nowe', 'praca', 'ai'].includes(filtr.widok) ? 'przeglad' : filtr.widok === 'mowa' ? 'wyklady' : EKRANY[filtr.widok] && filtr.widok !== 'porzadki' ? filtr.widok : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['nowe', 'praca', 'ai'].includes(filtr.widok) ? 'przeglad' : ['mowa', 'haslo'].includes(filtr.widok) ? 'wyklady' : EKRANY[filtr.widok] && filtr.widok !== 'porzadki' ? filtr.widok : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   $('#stare-stan').textContent = !stan.stare.ile ? 'nie ma' : (stan.stare.schowane ? 'schowane: ' : 'widoczne: ') + stan.stare.ile.toLocaleString('pl-PL');
   $('#jw-stan').textContent = stan.zmiany ? stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) : 'Nie masz jeszcze kopii' : 'Kopia z ' + data(stan.kopia);
   if (stan.gotowe && trzebaKopii()) $('#jw-stan').textContent += '. Pora na kopię Notatnika';
@@ -213,7 +213,7 @@ function skupienie(tak) { document.body.classList.toggle('skup', tak); const b =
 addEventListener('keydown', e => { if (e.key !== 'Escape' || $('#okno').open) return; if ($('#panel') && !$('#panel').hidden) panel(''); else if (document.body.classList.contains('menu')) document.body.classList.remove('menu'); else if (document.body.classList.contains('skup')) skupienie(false); });
 const samodzielna = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, waski = matchMedia('(max-width:700px),(max-height:480px) and (orientation:landscape)');
 function wejdz() { document.body.classList.remove('ekran'); if (waski.matches && !history.state?.nota) history.pushState({nota: 1}, ''); document.body.classList.add('nota'); }
-async function naListe() { await zapisz(); if (slad.length) { const s = slad.pop(); await otworz(s.guid, true); $('#edytor').scrollTop = s.y; return; } document.body.classList.remove('nota', 'skup'); if (powrot) { const p = powrot; powrot = ''; akt = null; await EKRANY[p](); if (p === 'drzewo') $('#edytor').scrollTop = drzewoY; return; } if (EKRANY[filtr.widok]) { filtr = {widok: 'wszystkie'}; pusto(); } await odswiez(); }
+async function naListe() { await zapisz(); if (slad.length) { const s = slad.pop(); await otworz(s.guid, true); $('#edytor').scrollTop = s.y; return; } document.body.classList.remove('nota', 'skup'); if (powrot) { const p = powrot; powrot = ''; akt = null; if (p === 'haslo') haslo = hasloW; await EKRANY[p](); if (p === 'drzewo') $('#edytor').scrollTop = drzewoY; return; } if (EKRANY[filtr.widok]) { filtr = {widok: 'wszystkie'}; pusto(); } await odswiez(); }
 const wroc = () => history.state?.nota ? history.back() : bezp(naListe)();
 addEventListener('popstate', () => { if (document.body.classList.contains('nota')) bezp(naListe)(); });
 /* Skąd przyszedłeś, gdy z okienka wersetu przechodzisz do innej notatki. */
@@ -344,12 +344,15 @@ const wersetTu = (x, y) => miejscaW.find(([r]) => [...r.getClientRects()].some(q
   ed.addEventListener('click', e => { const w = mysz; mysz = null; if (w && getSelection().isCollapsed && wersetTu(e.clientX, e.clientY) === w) bezp(pokazWerset)(w); });
   ed.addEventListener('mousemove', e => { const t = e.target.closest('#tresc'); if (t) t.style.cursor = wersetTu(e.clientX, e.clientY) ? 'pointer' : ''; });
 }
+/* Bez tekstu Biblii mówi wprost, czego brakuje, i od razu pozwala wybrać kopię. */
+const BRAK_B = () => '<div class="masz">Na tym urządzeniu nie ma jeszcze treści wersetów. Wczytaj „Ostatnia kopia.notatnik.zip” z Biblią w środku.<label class="zw szer plikS">Wybierz kopię<input type="file" data-kopb="1" aria-label="Kopia z Biblią"></label></div>';
+document.addEventListener('change', bezp(async e => { if (!e.target.dataset?.kopb) return; const f = e.target.files[0]; if (!f) return; const zB = filtr.widok === 'biblia' && !akt; $('#okno').close(); await importuj(f); if (!await Biblia.wez()) throw Error('W tym pliku nie ma Biblii. Wybierz nową „Ostatnia kopia.notatnik.zip”.'); if (zB && !$('#okno').open) await EKRANY.biblia(); }));
 async function pokazWerset(w) {
   const pyt = () => api('/api/werset?' + new URLSearchParams({b: w.b, c: w.c, w: w.W.join(), poza: akt?.guid || ''})), bylBib = filtr.widok === 'biblia' && !akt; let r = await pyt(), ileM = 6, ileN = 6, dop = '', nowaG = '';
   const TW = (await Promise.all(w.W.slice(0, 12).map(async x => [x, await Biblia.werset(w.b, w.c, x)]))).filter(x => x[1]), stud = 'finder?wtlocale=P&pub=nwtsty&bible=' + bibl(w.b, w.c, w.W[0]);
   const tekstW = TW.length ? `<div class="bwt">${TW.map(([x, t]) => `<p>${TW.length > 1 ? `<sup>${x}</sup> ` : ''}${esc(t.t).replace(/\n/g, '<br>')}</p>`).join('')}</div>${TW.some(([, t]) => t.f.length) ? `<div class="bwp">${TW.flatMap(([, t]) => t.f.filter(f => !/^Zob\. Słowniczek pojęć\.$/.test(f)).map(f => `<p>* ${esc(f)}</p>`)).join('')}${TW.flatMap(([, t]) => t.s).filter(s => s[0]).map(s => `<details><summary>${esc(s[0])} (słowniczek)</summary><p>${esc(s[1])}</p></details>`).join('')}</div>` : ''}` : '';
   const wiecej = (n, k) => n > 0 ? `<button class="link" data-w="${k}">Pokaż jeszcze ${n}</button>` : '';
-  const rys = () => `<h2>${esc(w.nazwa)}</h2>${tekstW}<div class="wer-a">${TW.length ? '' : `<a class="gl" href="${esc(w.app)}">Czytaj w JW Library</a>`}<a class="zw" href="jwlibrary:///${esc(stud)}">Komentarze w JW Library</a><a class="zw" href="https://www.jw.org/${esc(stud)}" target="_blank" rel="noopener noreferrer">jw.org</a></div>
+  const rys = () => `<h2>${esc(w.nazwa)}</h2>${tekstW || (Biblia.d ? '' : BRAK_B())}<div class="wer-a">${TW.length ? '' : `<a class="gl" href="${esc(w.app)}">Czytaj w JW Library</a>`}<a class="zw" href="jwlibrary:///${esc(stud)}">Komentarze w JW Library</a><a class="zw" href="https://www.jw.org/${esc(stud)}" target="_blank" rel="noopener noreferrer">jw.org</a></div>
     ${nowaG ? `<p class="bzap">✓ Zapisane. <button class="link" data-roz="1">Rozdziel do tematów</button></p>` : ''}<textarea id="bw-t" rows="3" placeholder="Twoja myśl do tego wersetu" aria-label="Twoja myśl do tego wersetu">${esc(dop)}</textarea><button class="gl szer" data-dod="1">Dodaj notatkę</button>`
     + (r.mysli.length ? `<h3>Myśli z ${akt ? 'innych' : 'Twoich'} tematów (${r.mysli.length})</h3><div class="wyb">${r.mysli.slice(0, ileM).map((m, i) => `<button data-m="${i}">${zWersetem(m.tekst, w)}<small>${esc(m.temat)}</small></button>`).join('')}</div>${wiecej(r.mysli.length - ileM, 'm')}` : '')
     + (r.noty.length ? `<h3>Twoje notatki (${r.noty.length})</h3><div class="wyb">${r.noty.slice(0, ileN).map((n, i) => `<button data-o="${i}">${n.tytul ? `<b>${esc(n.tytul)}</b> ` : ''}${zWersetem(n.skrot, w)}<small>${n.przy ? 'zapisana przy tym wersecie' : 'wymienia ten werset'}</small></button>`).join('')}</div>${wiecej(r.noty.length - ileN, 'n')}` : '')
@@ -554,7 +557,7 @@ async function importuj(plik, o = {}) {
     if (w.sklej?.length) { await sklej(w.sklej); await odswiez(); }
     if (w.nowe?.length > 300) { okno(`<h2>${notatek(w.nowe.length)} nowych lub zmienionych</h2><p>To dużo jak na jeden raz. Mogę rozłożyć je po tematach albo zostawić do przeglądu.${ust.klucz ? ' Szacowany koszt: około ' + dol(szacunek(silnik.aiZnaki(w.nowe.map(x => x.guid)), w.nowe.length)) + '.' : ''}</p>`, 'Rozłóż po tematach', () => rozloz(w.nowe)); $('#o-nie').textContent = 'Zostaw'; return; }
     if (w.nowe?.length) return await rozloz(w.nowe);
-    dymek((w.zNotatnika ? 'Połączono z drugą kopią. ' : 'Wczytano. ') + 'Masz ' + notatek(w.notatek) + (w.konflikty ? `. Zmienione w obu miejscach: ${w.konflikty}, starsze wersje są w historii notatek` : ''), stan.cofnij);
+    dymek((w.zNotatnika ? 'Połączono z drugą kopią. ' : 'Wczytano. ') + (w.zBib ? 'Biblia jest wczytana. ' : '') + 'Masz ' + notatek(w.notatek) + (w.konflikty ? `. Zmienione w obu miejscach: ${w.konflikty}, starsze wersje są w historii notatek` : ''), stan.cofnij);
   } catch (e) {
     if (e.kod === 'STARSZA') return okno('<h2>Ta kopia jest starsza</h2><p>Masz już wczytaną nowszą kopię z JW Library. Wczytanie starszej może cofnąć notatki do dawnego stanu.</p>', 'Wczytaj mimo to', () => importuj(plik, {...o, wymus: 1}), null, 1);
     if (e.kod === 'BRAK') return okno(`<h2>Brakuje ${e.ile} ${e.ile === 1 ? 'notatki' : 'notatek'}</h2><p>Masz je w Notatniku, a w tej kopii ich nie ma. Zachowaj je, jeśli kopia jest z innego urządzenia. Usuń, jeśli w JW Library też już ich nie ma.</p><button class="link" id="b-usun">Usuń je też z Notatnika</button>`, 'Zachowaj je', () => importuj(plik, {...o, brak: 'zachowaj'}), x => { if (x.target.id === 'b-usun') importuj(plik, {...o, brak: 'usun'}); }, 1);
@@ -634,7 +637,7 @@ $('#porzadki').onclick = bezp(() => stan.gotowe ? porzadki() : pusto());
 
 /* ---- drzewo myśli ---- */
 let powrot = '', otwarte = new Set(), sesja = null;
-const EKRANY = {porzadki: () => porzadki(), drzewo: () => drzewoEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), biblia: () => bibliaEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran()};
+const EKRANY = {porzadki: () => porzadki(), drzewo: () => drzewoEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), biblia: () => bibliaEkran(), haslo: () => hasloEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran()};
 async function ekran(nazwa, html) {
   await zapisz(); akt = null; powrot = ''; filtr = {widok: nazwa}; bok(); document.body.classList.remove('menu', 'skup'); document.body.classList.add('nota', 'ekran');
   $('#edytor').innerHTML = html; $('#edytor').scrollTop = 0;
@@ -744,12 +747,14 @@ async function sklej(L) {
 }
 /* ---- Biblia: księgi, rozdziały, wersety ---- */
 let bib = {};  // k: księga, r: rozdział, moje: tylko wersety z własnymi myślami, y: przewinięcie
+/* W rozdziale: same numery wersetów albo tekst. Wybór zostaje zapamiętany. */
+const widB = () => { try { return localStorage.widokB || 'nr'; } catch { return 'nr'; } };
 async function bibliaEkran() {
   const A = silnik.przyWersetach(), B = await Biblia.wez().catch(() => null), {k, r} = bib, ile = (...p) => A.get(p.join()) || 0, naz = k && (k === 19 ? 'Psalm' : KSIEGI[k - 1]), y = bib.y; bib.y = 0;
   const sumy = f => { const S = new Map(); for (const [x, n] of A) { const g = f(x.split(',').map(Number)); if (g && n) S.set(g, (S.get(g) || 0) + 1); } return S; };
   if (!k) {
     const S = sumy(x => x[0]), kaf = (od, d) => `<div class="kaf ks">${KSIEGI.slice(od, d).map((n, i) => `<button data-k="${od + i + 1}" data-s="${esc(norm(n))}"><b>${esc(n)}</b>${S.get(od + i + 1) ? `<small>${S.get(od + i + 1).toLocaleString('pl-PL')}</small>` : ''}</button>`).join('')}</div>`;
-    await ekran('biblia', `<div class="por bib"><h1>Biblia</h1><input id="bi-q" type="search" placeholder="Księga albo werset, np. Mat. 5:3" aria-label="Znajdź księgę albo werset" autocorrect="off" enterkeyhint="go">${B ? '' : '<p class="male">Tekst wersetów pojawi się, gdy w zakładce Kopie wczytasz kopię Notatnika z Biblią.</p>'}<p class="male">Liczba mówi, przy ilu wersetach masz już swoje myśli.</p><h2>Pisma Hebrajskie</h2>${kaf(0, 39)}<h2>Pisma Greckie</h2>${kaf(39, 66)}</div>`);
+    await ekran('biblia', `<div class="por bib"><h1>Biblia</h1><input id="bi-q" type="search" placeholder="Księga albo werset, np. Mat. 5:3" aria-label="Znajdź księgę albo werset" autocorrect="off" enterkeyhint="go">${B ? '' : BRAK_B()}<p class="male">Liczba mówi, przy ilu wersetach masz już swoje myśli.</p><h2>Pisma Hebrajskie</h2>${kaf(0, 39)}<h2>Pisma Greckie</h2>${kaf(39, 66)}</div>`);
     const skok = () => { const t = $('#bi-q').value.trim(), w = wersetyW(t.replace(/\p{L}/u, l => l.toUpperCase()))[0], m = /^(\d?\s?\p{L}[\p{L}. ]*?)\.?\s*(\d{1,3})$/u.exec(t); if (w && w.W[0] <= (LICZBA_W[w.b - 1][w.c - 1] || 0)) return [w.b, w.c, w]; const g = m && ksiega(m[1][0].toUpperCase() + m[1].slice(1)); return g && LICZBA_W[g - 1][m[2] - 1] ? [g, +m[2]] : null; };
     $('#bi-q').oninput = e => { const q = norm(e.target.value.trim()).replace(/[\d:.,\s]+$/, ''); for (const b of document.querySelectorAll('.ks button')) b.hidden = !!q && !b.dataset.s.includes(q) && ksiega(q[0].toUpperCase() + q.slice(1)) !== +b.dataset.k; };
     $('#bi-q').onkeydown = bezp(async e => { if (e.key !== 'Enter') return; const s = skok(), W = [...document.querySelectorAll('.ks button:not([hidden])')]; if (!s && W.length !== 1) throw Error('Nie ma takiego miejsca w Biblii.'); e.target.blur(); bib = s ? {k: s[0], r: s[1]} : {k: +W[0].dataset.k}; await bibliaEkran(); if (s?.[2]) { doWersu(s[2].W[0]); await pokazWerset(s[2]); } });
@@ -757,21 +762,21 @@ async function bibliaEkran() {
     if (LICZBA_W[k - 1].length === 1) { bib.r = 1; return bibliaEkran(); } const S = sumy(x => x[0] === k && x[1]);
     await ekran('biblia', `<div class="por bib"><button class="link" data-c="ksiegi">‹ Księgi</button><h1>${esc(KSIEGI[k - 1])}</h1><p>Wybierz rozdział.</p><div class="kaf rz1">${LICZBA_W[k - 1].map((_, i) => `<button data-r="${i + 1}"><b>${i + 1}</b>${S.get(i + 1) ? `<small>${S.get(i + 1)}</small>` : ''}</button>`).join('')}</div></div>`);
   } else {
-    const n = LICZBA_W[k - 1][r - 1], T = B?.R[k - 1][r - 1].w, jeden = LICZBA_W[k - 1].length === 1, W = Array.from({length: n}, (_, i) => i + 1), moje = W.filter(w => ile(k, r, w)), lista = bib.moje ? moje : W;
+    const n = LICZBA_W[k - 1][r - 1], T = B?.R[k - 1][r - 1].w, jeden = LICZBA_W[k - 1].length === 1, W = Array.from({length: n}, (_, i) => i + 1), moje = W.filter(w => ile(k, r, w)), lista = bib.moje && moje.length ? moje : W, tekstem = widB() === 'tekst';
     const wers = w => { const t = T[w], i = ile(k, r, w); if (t === undefined) return ''; return `${/^\n/.test(t) && !bib.moje || bib.moje ? '<br class="ak">' : ''}<span class="bv${i ? ' ma' : ''}" role="button" tabindex="0" data-v="${w}"><sup>${w}</sup>${esc(t.trim() || '—').replace(/\n/g, '<br>')}${i ? `<b class="ilm" aria-label="Twoje myśli: ${i}">${i}</b>` : ''}</span> `; };
-    await ekran('biblia', `<div class="por bib"><button class="link" data-c="${jeden ? 'ksiegi' : 'rozdzialy'}">‹ ${jeden ? 'Księgi' : esc(KSIEGI[k - 1])}</button><h1>${esc(naz)}${jeden ? '' : ' ' + r}</h1>${moje.length ? `<div class="tw"><button data-m="" class="${bib.moje ? '' : 'on'}" aria-pressed="${!bib.moje}">Cały rozdział</button><button data-m="1" class="${bib.moje ? 'on' : ''}" aria-pressed="${!!bib.moje}">Z moimi myślami (${moje.length})</button></div>` : ''}<p class="male">Stuknij werset, żeby dodać notatkę${moje.length ? ' albo zobaczyć swoje myśli' : ''}.</p>
-    ${T ? `<div class="btx">${T[0] && !bib.moje ? `<p class="nadp">${esc(T[0].trim())}</p>` : ''}${lista.map(wers).join('')}</div>` : `<div class="kaf rz1">${lista.map(w => `<button data-v="${w}"><b>${w}</b>${ile(k, r, w) ? `<small>${ile(k, r, w)}</small>` : ''}</button>`).join('')}</div>`}
+    await ekran('biblia', `<div class="por bib"><button class="link" data-c="${jeden ? 'ksiegi' : 'rozdzialy'}">‹ ${jeden ? 'Księgi' : esc(KSIEGI[k - 1])}</button><h1>${esc(naz)}${jeden ? '' : ' ' + r}</h1><div class="tw"><button data-wid="nr" class="${tekstem ? '' : 'on'}" aria-pressed="${!tekstem}">Numery</button><button data-wid="tekst" class="${tekstem ? 'on' : ''}" aria-pressed="${tekstem}">Tekst</button>${moje.length ? `<button data-m="${bib.moje ? '' : 1}" class="${bib.moje ? 'on' : ''}" aria-pressed="${!!bib.moje}">Z moimi myślami (${moje.length})</button>` : ''}</div><p class="male">Stuknij werset, żeby dodać notatkę${moje.length ? ' albo zobaczyć swoje myśli' : ''}.</p>
+    ${tekstem && !T ? BRAK_B() : ''}${tekstem && T ? `<div class="btx">${T[0] && !bib.moje ? `<p class="nadp">${esc(T[0].trim())}</p>` : ''}${lista.map(wers).join('')}</div>` : `<div class="kaf rz1">${lista.map(w => `<button data-v="${w}"><b>${w}</b>${ile(k, r, w) ? `<small>${ile(k, r, w)}</small>` : ''}</button>`).join('')}</div>`}
     <div class="stp">${r > 1 ? `<button class="zw" data-r="${r - 1}">‹ Rozdział ${r - 1}</button>` : ''}${r < LICZBA_W[k - 1].length ? `<button class="zw" data-r="${r + 1}">Rozdział ${r + 1} ›</button>` : ''}</div></div>`);
   }
   if (y) $('#edytor').scrollTop = y;
   const klik = bezp(async e => {
     const b = e.target.closest('button,[data-v]'), x = b?.dataset; if (!b) return;
     if (x.v) { const w = +x.v; return pokazWerset({b: k, c: r, W: [w], nazwa: `${KSIEGI[k - 1]} ${r}:${w}`, ...adres('bible=' + bibl(k, r, w))}); }
-    if (x.m !== undefined) bib.moje = !!x.m; else if (x.k) bib = {k: +x.k}; else if (x.r) bib = {k, r: +x.r}; else if (x.c === 'ksiegi') bib = {}; else if (x.c === 'rozdzialy') bib = {k}; else return; await bibliaEkran();
+    if (x.wid) { try { localStorage.widokB = x.wid; } catch {} } else if (x.m !== undefined) bib.moje = !!x.m; else if (x.k) bib = {k: +x.k}; else if (x.r) bib = {k, r: +x.r}; else if (x.c === 'ksiegi') bib = {}; else if (x.c === 'rozdzialy') bib = {k}; else return; await bibliaEkran();
   });
   $('.bib').onclick = klik; $('.bib').onkeydown = e => { if (e.target.dataset.v && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); klik(e); } };
 }
-const doWersu = w => { const e = document.querySelector(`.bv[data-v="${w}"]`); if (e) { e.scrollIntoView({block: 'center'}); e.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2200); } };
+const doWersu = w => { const e = document.querySelector(`.bib [data-v="${w}"]`); if (e) { e.scrollIntoView({block: 'center'}); e.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2200); } };
 /* ---- wykłady: szkic i notatki razem ---- */
 let szukW = '';
 let ileMow = 5;
@@ -837,8 +842,33 @@ async function nowyMowa(tytul, tekst, wyb = [], z = {}) {
   tytul ||= tytulSzkicu(tekst); const ile = podzielSzkic(tekst).length; if (!ile) throw Error('W tym szkicu nie ma tekstu.'); if (ile > 150) throw Error('To za dużo jak na jeden szkic. Zostaw tylko tę część, którą chcesz omówić.');
   const P = await api('/api/dobierz', {tytul, tekst}), W = new Map();
   // Po poprawieniu szkicu zaznaczone myśli idą za swoim punktem. Żadna nie znika, nawet gdy nie pasuje już do niczego.
-  for (const [, w] of wyb) { let p = P.find(p => p.prop.some(m => m.tekst === w.tekst)); if (!p) { p = P.find(p => p.t === w.pkt) || P[Math.min(w.i, P.length - 1)]; p.prop.push({tekst: w.tekst, rodzaj: w.rodzaj, temat: w.temat || ''}); } W.set(p.i + '|' + w.tekst, {...w, i: p.i, pkt: p.t}); }
+  for (const [, w] of wyb) { let p = P[w.i]?.t === w.pkt ? P[w.i] : P.find(p => p.t === w.pkt); if (p && !p.prop.some(m => m.tekst === w.tekst)) p.prop.push({tekst: w.tekst, rodzaj: w.rodzaj, temat: w.temat || ''}); p ||= P.find(p => p.prop.some(m => m.tekst === w.tekst)); if (!p) { p = P.find(p => p.t === w.pkt) || P[Math.min(w.i, P.length - 1)]; p.prop.push({tekst: w.tekst, rodzaj: w.rodzaj, temat: w.temat || ''}); } W.set(p.i + '|' + w.tekst, {...w, i: p.i, pkt: p.t}); }
   mowaRob = null; mowa = {id: z.id || crypto.randomUUID(), poz: z.poz || 0, tytul, tekst, wyb: W, P, wiecej: {}, rodz: ''}; if (!z.kiedy) mowaZap(); else try { localStorage.mowa = JSON.stringify({...z, wyb: [...W]}); } catch {} await mowaEkran();
+}
+/* ---- hasła w szkicu ----
+   Kafelek pod punktem otwiera stronę ze wszystkim na ten temat. Zaznaczona myśl trafia do punktu, z którego przyszło hasło. */
+const kafleH = p => { p.has ||= silnik.haslaW(p.t); return p.has.length ? `<div class="khs">${p.has.map((h, j) => `<button data-h="${p.i}|${j}">${esc(h.nazwa)} ›</button>`).join('')}</div>` : ''; };
+const DZIALY_H = [['Perełka', 'Główne myśli'], ['Przykład', 'Przykłady'], ['Doświadczenie', 'Doświadczenia'], ['Werset', 'Co mówi Biblia'], ['Myśl', 'Inne myśli']];
+let haslo = null, hasloW = null;  // otwarta strona hasła i strona, do której wraca się po przeczytaniu tematu
+async function hasloEkran() { if (!haslo || !mowa) return mowaEkran(); return pokazHaslo(haslo); }
+async function pokazHaslo(h) {
+  h = {wiec: {}, y: 0, ...h}; haslo = h; const {P, wyb} = mowa, bib = h.w && await Biblia.werset(h.w.b, h.w.c, h.w.W[0]).catch(() => null), r = await api('/api/haslo', {q: h.q, w: h.w}), M = r.mysli;
+  const gdzie = m => [...wyb].find(([, x]) => x.tekst === m.tekst), zazn = t => h.w ? zWersetem(t, h.w) : t.split(/([\p{L}\p{N}]+)/u).map(c => r.pods.some(s => norm(c).startsWith(s) && (s.length > 3 || norm(c).length <= s.length + 3)) ? `<mark>${esc(c)}</mark>` : esc(c)).join('');
+  const poz = j => { const m = M[j], g = gdzie(m); return `<div class="mysl ${g ? 'on' : ''}"><button class="mz" data-d="${j}" role="checkbox" aria-checked="${!!g}"><span class="kw2"></span><span>${zazn(m.tekst)}${g && g[1].i !== h.i ? `<small>Dodana przy: ${esc(g[1].pkt.slice(0, 60))}</small>` : ''}</span></button><button class="link hcz" data-cz="${j}">${esc(m.temat)} ›</button></div>`; };
+  const D = DZIALY_H.map(([k, n]) => [k, n, M.map((m, j) => j).filter(j => M[j].rodzaj === k)]).filter(x => x[2].length);
+  const tresc = () => D.map(([k, n, L]) => { const ile = 5 + (h.wiec[k] || 0) * 15; return `<section id="ha-${k}"><h2>${n} <small>${L.length}</small></h2>${L.slice(0, ile).map(poz).join('')}${L.length > ile ? `<button class="link" data-hw="${k}">Pokaż więcej (${L.length - ile})</button>` : ''}</section>`; }).join('') || '<p>Nie masz jeszcze myśli na ten temat.</p>';
+  const stopka = () => `<button class="gl" data-c="wroc">Wróć do przemówienia (${wyb.size})</button>`;
+  await ekran('haslo', `<div class="por zb hsl"><button class="link" data-c="wroc">‹ Przemówienie</button><h1>${esc(h.nazwa)}</h1>${bib ? `<div class="bwt"><p>${esc(bib.t).replace(/\n/g, '<br>')}</p></div>` : ''}<p>Zaznaczona myśl trafi do punktu: „${esc(P[h.i].t.length > 90 ? P[h.i].t.slice(0, 90) + '…' : P[h.i].t)}”</p>${D.length > 1 ? `<div class="tw">${D.map(([k, n, L]) => `<button data-do="${k}">${n} (${L.length})</button>`).join('')}</div>` : ''}<div id="ha-l">${tresc()}</div>${r.tematy.length ? `<h2>Cały temat</h2>${r.tematy.map(t => `<button class="wiersz" data-tem="${esc(t.strona)}"><span><b>${esc(t.nazwa)}</b></span><i>›</i></button>`).join('')}` : ''}<h2>Szukaj innego hasła</h2><input id="ha-q" type="search" placeholder="Słowo, temat albo werset" aria-label="Szukaj innego hasła" autocorrect="off" enterkeyhint="search"><div class="zbd">${stopka()}</div></div>`);
+  $('#edytor').scrollTop = h.y;
+  const czytaj = async (guid, m) => { h.y = $('#edytor').scrollTop; await otworz(guid); hasloW = h; powrot = 'haslo'; $('#wroc').textContent = '‹ ' + h.nazwa; $('#wroc').classList.add('zawsze'); const c = m && znajdzWiersz(m.tekst); if (h.w && m) pokazWTekscie(h.w, c); else if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); } };
+  $('#ha-q').onkeydown = bezp(async e => { if (e.key !== 'Enter') return; const q = e.target.value.trim(), w = wersetZ(q); if (q.length < 3) return; e.target.blur(); await pokazHaslo({i: h.i, ey: h.ey, q, w, nazwa: w ? w.nazwa : q.replace(/\p{L}/u, l => l.toUpperCase())}); });
+  $('.hsl').onclick = bezp(async e => {
+    const b = e.target.closest('button'), x = b?.dataset; if (!b) return; if (x.c === 'wroc') { haslo = null; await mowaEkran(); $('#edytor').scrollTop = h.ey || 0; return; }
+    if (x.do) return document.getElementById('ha-' + x.do).scrollIntoView({block: 'start', behavior: 'smooth'}); if (x.hw) { h.wiec[x.hw] = (h.wiec[x.hw] || 0) + 1; $('#ha-l').innerHTML = tresc(); return; }
+    if (x.tem) return czytaj(x.tem); if (x.cz) return czytaj(M[x.cz].guid, M[x.cz]); if (!x.d) return; const m = M[x.d], g = gdzie(m);
+    if (g) wyb.delete(g[0]); else { const p = P[h.i]; if (!p.prop.some(y => y.tekst === m.tekst)) p.prop.unshift({guid: m.guid, temat: m.temat, tekst: m.tekst, rodzaj: m.rodzaj}); wyb.set(h.i + '|' + m.tekst, {i: h.i, tekst: m.tekst, rodzaj: m.rodzaj, temat: m.temat, pkt: p.t}); }
+    mowaZap(); b.closest('.mysl').outerHTML = poz(+x.d); $('.zbd').innerHTML = stopka();
+  });
 }
 let mowaRob = null;  // szkic wpisywany albo poprawiany, jeszcze nieprzeszukany
 async function mowaEkran() {
@@ -853,14 +883,15 @@ async function mowaEkran() {
   }
   const {P, wyb} = mowa, bylo = !!$('.mow[data-g]'), sc = $('#edytor').scrollTop, klucz = (i, m) => i + '|' + m.tekst;
   const poz = (p, m, j) => { const on = wyb.has(klucz(p.i, m)); return `<div class="mysl ${on ? 'on' : ''}"><button class="mz" data-w="${p.i}|${j}" role="checkbox" aria-checked="${on}"><span class="kw2"></span><span><em class="ro">${m.rodzaj}</em>${esc(m.tekst)}<small>${esc(m.temat)}</small></span></button></div>`; };
-  const pkt = p => { if (p.nag && !p.prop.length) return `<h2 data-pk="${p.i}">${esc(p.t)}</h2>`; const L = p.prop.map((m, j) => [m, j]).filter(([m]) => !mowa.rodz || m.rodzaj === mowa.rodz), ile = 4 + (mowa.wiecej[p.i] || 0) * 6, S = new Set(), W = [];
+  const pkt = p => { if (p.nag && !p.prop.length) return `<section data-pk="${p.i}"><h2>${esc(p.t)}</h2>${kafleH(p)}</section>`; const L = p.prop.map((m, j) => [m, j]).filter(([m]) => !mowa.rodz || m.rodzaj === mowa.rodz), ile = 4 + (mowa.wiecej[p.i] || 0) * 6, S = new Set(), W = [];
     if (!mowa.rodz) for (const x of L) if (!S.has(x[0].rodzaj)) { S.add(x[0].rodzaj); W.push(x); } for (const x of L) if (!W.includes(x)) W.push(x); const zaz = W.filter(([m]) => wyb.has(klucz(p.i, m))), V = [...zaz, ...W.filter(x => !zaz.includes(x)).slice(0, Math.max(0, ile - zaz.length))].sort((a, b) => W.indexOf(a) - W.indexOf(b));
-    return `<section class="pk" data-pk="${p.i}">${p.nag ? `<h2>${esc(p.t)}</h2>` : `<h3>${esc(p.t)}</h3>`}${V.map(x => poz(p, ...x)).join('') || `<p class="male">Nic pasującego${mowa.rodz ? ' tego rodzaju' : ''}.</p>`}<div class="mo2">${W.length > V.length ? `<button class="link" data-wi="${p.i}">Pokaż więcej (${W.length - V.length})</button>` : ''}</div></section>`; };
-  await ekran('mowa', `<div class="por zb mow" data-g="1"><button class="link" data-c="wyk">‹ Wykłady</button><h1>${esc(mowa.tytul || 'Przemówienie')}</h1><p>Podzielone na ${odm(P.filter(p => !p.nag).length, 'myśl', 'myśli', 'myśli')}. Zaznacz, co chcesz wykorzystać. <button class="link" data-c="popraw">Popraw szkic</button></p><div class="mo2 tem">${['', ...RODZ].map(x => `<button class="prop ${mowa.rodz === x ? 'on' : ''}" aria-pressed="${mowa.rodz === x}" data-ro="${x}">${{'': 'Wszystko', 'Przykład': 'Przykłady', 'Doświadczenie': 'Doświadczenia', 'Perełka': 'Perełki', Werset: 'Wersety', 'Myśl': 'Myśli'}[x]}</button>`).join('')}</div>
+    return `<section class="pk" data-pk="${p.i}">${p.nag ? `<h2>${esc(p.t)}</h2>` : `<h3>${esc(p.t)}</h3>`}${kafleH(p)}${V.map(x => poz(p, ...x)).join('') || `<p class="male">Nic pasującego${mowa.rodz ? ' tego rodzaju' : ''}.</p>`}<div class="mo2">${W.length > V.length ? `<button class="link" data-wi="${p.i}">Pokaż więcej (${W.length - V.length})</button>` : ''}</div></section>`; };
+  await ekran('mowa', `<div class="por zb mow" data-g="1"><button class="link" data-c="wyk">‹ Wykłady</button><h1>${esc(mowa.tytul || 'Przemówienie')}</h1><p>Podzielone na ${odm(P.filter(p => !p.nag).length, 'myśl', 'myśli', 'myśli')}. Zaznacz, co chcesz wykorzystać. Kafelek pod punktem otwiera wszystko, co masz na dany temat. <button class="link" data-c="popraw">Popraw szkic</button></p><div class="mo2 tem">${['', ...RODZ].map(x => `<button class="prop ${mowa.rodz === x ? 'on' : ''}" aria-pressed="${mowa.rodz === x}" data-ro="${x}">${{'': 'Wszystko', 'Przykład': 'Przykłady', 'Doświadczenie': 'Doświadczenia', 'Perełka': 'Perełki', Werset: 'Wersety', 'Myśl': 'Myśli'}[x]}</button>`).join('')}</div>
   ${P.map(pkt).join('')}<button class="link" data-c="nowy">Nowy szkic</button><div class="zbd"><button class="gl" data-c="uloz" ${wyb.size ? '' : 'disabled'}>Ułóż przemówienie (${wyb.size})</button></div></div>`);
   if (bylo) $('#edytor').scrollTop = sc;
   $('.mow').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
+    if (x.h) { const [i, j] = x.h.split('|').map(Number), h = P[i].has[j]; return pokazHaslo({i, q: h.q, nazwa: h.nazwa, w: h.w, ey: $('#edytor').scrollTop}); }
     if (x.w) { const [i, j] = x.w.split('|').map(Number), m = P[i].prop[j], k = klucz(i, m); wyb.has(k) ? wyb.delete(k) : wyb.set(k, {i, tekst: m.tekst, rodzaj: m.rodzaj, temat: m.temat, pkt: P[i].t}); mowaZap(); return mowaEkran(); }
     if (x.wi) { mowa.wiecej[x.wi] = (mowa.wiecej[x.wi] || 0) + 1; return mowaEkran(); } if (x.ro !== undefined) { mowa.rodz = x.ro; $('#edytor').scrollTop = 0; return mowaEkran(); }
     if (x.c === 'popraw') { mowaRob = {tytul: mowa.tytul, tekst: mowa.tekst}; $('#edytor').scrollTop = 0; return mowaEkran(); } if (x.c === 'wyk') return wykladyEkran(); if (x.c === 'nowy') { mowa = null; mowaZap(); return mowaEkran(); }
