@@ -139,11 +139,13 @@ Object.assign(Silnik.prototype, {
   /* Plan rozdzielenia jednej notatki: każda myśl osobno, z tematami albo z powtórką, która już gdzieś jest. */
   planRozdziel(g) {
     const n = this.n.get(g); if (!n) throw Error('Nie ma takiej notatki.'); this.drzewo(); this.indeksMysli(); const I = this.indeksStron(), wy = [], tu = [], etyk = [...n.tagi].map(t => t.trim());
-    const wyk = this.D.wyklady.get(g); for (const t of this.mysliOsobne(wyk && wyk.tekst === n.tresc ? wyk.uwagi.map(u => u.t).join('\n') : n.tresc)) {
+    // Odkrycia ze studium idą najpierw do tematu, którego ono dotyczy.
+    const stT = n.tytul.startsWith(ST_TYT) ? normS(n.tytul.slice(ST_TYT.length)) : '', stG = stT && [...this._gal.values()].find(x => normS(x.nazwa) === stT && this.stronaT(x.id))?.id;
+    const wyk = this.D.wyklady.get(g); for (const t of this.mysliOsobne(wyk && wyk.tekst === n.tresc ? wyk.uwagi.map(u => u.t).join('\n') : n.tytul.startsWith(ST_TYT) ? odkrycia(n.tresc) : n.tresc)) {
       const r = rdzenie(t), w = {guid: g, tekst: t, zrodlo: n.zrodlo, etyk, sekcja: this.sekcjaDla(t, null), gale: []}; wy.push(w); if (ileSlow(t) < 3) { w.stan = 'krotkie'; continue; }
       const P = new Map(); for (const x of r) for (const m of I.p.get(x) || []) P.set(m, (P.get(m) || 0) + 1); let naj = .75, z = null; for (const [m, k] of P) if (k >= Math.min(3, r.size)) { const s = normS(m.t) === normS(t) ? 2 : this.podob(r, m.r); if (s >= naj) { naj = s; z = m; } }
       const u = wyk?.uwagi.find(u => u.t.includes(t)), sz = u && this.D.szkice.get(String(wyk.nr)), T = this.tematyMysli(sz ? [t, u.i >= 0 ? sz.W[u.i][1] : '', sz.tytul].join('. ') : t); w.prop = T.slice(0, 4).map(x => x.g); if (z) { w.stan = 'jest'; w.naj = z.t; w.byla = z.g; continue; }
-      const pow = this.jestW(t, tu); if (pow) { w.stan = 'jest'; w.naj = pow.t; w.byla = pow.g; continue; } w.gale = this.wyrazne(T); w.stan = w.gale.length ? 'dopisz' : 'bez'; tu.push({t, r, g: w.gale[0]});
+      const pow = this.jestW(t, tu); if (pow) { w.stan = 'jest'; w.naj = pow.t; w.byla = pow.g; continue; } w.gale = this.wyrazne(T); if (stG) { w.gale = [...new Set([stG, ...w.gale])].slice(0, 2); w.prop = [...new Set([stG, ...w.prop])].slice(0, 4); } w.stan = w.gale.length ? 'dopisz' : 'bez'; tu.push({t, r, g: w.gale[0]});
     }
     return wy;
   },

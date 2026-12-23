@@ -140,3 +140,12 @@ dialog{padding-top:0}dialog>.uchw{position:sticky;top:0;z-index:2;background:var
 /* skupienie: sam tekst */
 body.skup #rozdziel,body.skup #spis,body.skup #juz{display:none!important}body.skup .pasek{background:none;pointer-events:none}body.skup #skup{pointer-events:auto;background:var(--et);color:var(--ink)}
 body.skup .kartka{width:100%;max-width:680px;margin-inline:auto;padding-bottom:35vh}body.skup #edytor:not(:has(#tresc:focus)) .narz{display:none}
+
+/* pomysły na studium */
+.stu .tw{padding:4px 0 10px}.stu .tw .on{background:var(--akc);color:var(--tlo);font-weight:600}.st span{flex:1;min-width:0}.st b,.st em,.st small{display:block}.st em{font-style:normal;font-size:16px;line-height:1.4;margin:2px 0}.st small{color:var(--sz);font-size:13px;margin-top:3px}
+.stp{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}.stp .gl{flex:1 1 100%}.stp .zw{flex:1}.ow .stp button{min-height:46px}#okno .wer a{padding:9px 12px}#okno ul{padding-left:22px;margin:6px 0}
+@media(max-width:400px){#zakladki{padding-inline:4px!important}#zakladki button{min-width:0}}
+#okno .wer{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}#okno .wer a{color:var(--ink);background:var(--et);border-radius:18px;padding:9px 14px;font-size:16px;text-decoration:none}
+
+@media(pointer:coarse){input,select{font-size:16px}}#okno,#edytor{overflow-anchor:none}
+#st-q{width:100%;font-size:16px;margin:0 0 6px}

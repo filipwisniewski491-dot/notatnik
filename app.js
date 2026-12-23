@@ -268,13 +268,34 @@ function cofnij(w) {
 }
 $('#edytor').addEventListener('beforeinput', e => { if (!tKrok && !przedZm && e.target.closest('#tresc,#tytul')) przedZm = kursor(); });
 addEventListener('keydown', e => { if (!(e.metaKey || e.ctrlKey) || e.altKey || !document.activeElement?.closest('#tresc,#tytul')) return; const z = e.key.toLowerCase(); if (z === 'z' || z === 'y' && e.ctrlKey) { e.preventDefault(); cofnij(z === 'y' || e.shiftKey ? 1 : -1); } });
-/* Linijka z kursorem nie może się schować pod paskiem nad klawiaturą. */
-function widac() {
-  if (!document.body.classList.contains('klaw') || document.activeElement !== $('#tresc')) return; const s = getSelection(); if (!s.rangeCount) return;
-  let q = s.getRangeAt(0).getClientRects()[0]; if (!q) { const w = s.focusNode; q = (w.nodeType === 1 ? w.childNodes[s.focusOffset]?.getBoundingClientRect ? w.childNodes[s.focusOffset] : w : w.parentElement).getBoundingClientRect(); }
-  const e = $('#edytor'), dol = $('.guz').getBoundingClientRect().top - 14, gora = $('.pasek').getBoundingClientRect().bottom + 8;
-  if (q.bottom > dol) e.scrollTop += q.bottom - dol; else if (q.top < gora) e.scrollTop -= gora - q.top;
+/* Miejsce, w którym się pisze, ma być widoczne nad klawiaturą, w każdym polu. */
+let dotyk = null, palec = false;  // ostatnie dotknięcie: wysokość w treści, a nie na ekranie
+addEventListener('touchstart', () => { palec = true; }, {passive: true, capture: true}); for (const z of ['touchend', 'touchcancel']) addEventListener(z, () => { palec = false; }, {passive: true, capture: true});
+addEventListener('pointerdown', e => { const p = przewija(e.target); dotyk = p && {p, y: e.clientY - p.getBoundingClientRect().top + p.scrollTop, kiedy: Date.now()}; }, {passive: true, capture: true});
+const przewija = e => e?.closest?.('#okno') || e?.closest?.('#edytor');
+function gdzieKursor(a, p, miejsca) {
+  // Tuż po dotknięciu Safari potrafi jeszcze pokazywać kursor na początku notatki; wtedy ważniejsze jest miejsce dotknięcia.
+  const tkn = dotyk?.p === p && Date.now() - dotyk.kiedy < 1500 ? dotyk.y - p.scrollTop + p.getBoundingClientRect().top : null, blisko = q => tkn === null || Math.abs(q.top - tkn) < 220;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName)) { const q = a.getBoundingClientRect(); if (q.height <= miejsca) return q; }
+  else if (a.isContentEditable) {
+    const s = getSelection(); if (s.rangeCount && a.contains(s.focusNode) && (s.focusNode !== a || !a.firstElementChild || a.scrollHeight < miejsca)) {
+      const w = s.focusNode, o = s.focusOffset, r = document.createRange(), dobry = q => q && q.height ? q : null; r.setStart(w, o); let q = dobry([...r.getClientRects()].at(-1));
+      // Safari nie zawsze podaje miejsce samego kursora, dlatego mierzę sąsiednią literę, a nie cały akapit.
+      if (!q && w.nodeType === 3 && w.data.length) { const x = Math.min(o, w.data.length - 1); r.setStart(w, x); r.setEnd(w, x + 1); q = dobry([...r.getClientRects()].at(-1)); }
+      if (!q && w.nodeType === 1 && w !== a) { const x = w.getBoundingClientRect(); if (x.height < 90) q = dobry(x); } if (q && blisko(q)) return q;
+    }
+  }
+  return tkn === null ? null : {top: tkn - 14, bottom: tkn + 14};
 }
+function widac() {
+  const a = document.activeElement, p = przewija(a); if (!p || palec || !document.body.classList.contains('klaw')) return; const r = p.getBoundingClientRect(), e = x => { const y = p.querySelector(x); return y && y.offsetHeight ? y.getBoundingClientRect() : null; };
+  if (p.id === 'edytor' && a.closest('.pisz')) return;
+  const okno = p.id === 'okno', dol = Math.min(r.bottom, ...(okno ? [] : [a.id === 'tresc' ? e('.guz') : null, e('.pisz')]).filter(Boolean).map(x => x.top)) - 14, gora = Math.max(r.top, ...(okno ? [e('.uchw')] : [e('.pasek'), e('#spis')]).filter(Boolean).map(x => x.bottom)) + 8;
+  const q = gdzieKursor(a, p, dol - gora); if (!q) return; if (q.bottom > dol) p.scrollTop += q.bottom - dol; else if (q.top < gora) p.scrollTop -= gora - q.top;
+}
+/* Klawiatura wysuwa się przez chwilę, więc sprawdzam kilka razy, a potem już nie ruszam ekranu. */
+let tWid = []; function widacZaraz() { tWid.forEach(clearTimeout); tWid = [0, 90, 260, 480].map(m => setTimeout(widac, m)); }
+addEventListener('focusin', widacZaraz); addEventListener('touchmove', () => { tWid.forEach(clearTimeout); }, {passive: true, capture: true});
 /* ---- wersety w tekście ----
    Podkreślenie to nakładka przeglądarki, a nie zmiana treści, więc nic z tego nie trafia do notatki ani do kopii. */
 let miejscaW = [], tWer = 0;
@@ -582,7 +603,7 @@ $('#porzadki').onclick = bezp(() => stan.gotowe ? porzadki() : pusto());
 
 /* ---- drzewo myśli ---- */
 let powrot = '', otwarte = new Set(), sesja = null;
-const EKRANY = {porzadki: () => porzadki(), drzewo: () => drzewoEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran()};
+const EKRANY = {porzadki: () => porzadki(), drzewo: () => drzewoEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran()};
 async function ekran(nazwa, html) {
   await zapisz(); akt = null; powrot = ''; filtr = {widok: nazwa}; bok(); document.body.classList.remove('menu', 'skup'); document.body.classList.add('nota', 'ekran');
   $('#edytor').innerHTML = html; $('#edytor').scrollTop = 0;
@@ -651,7 +672,7 @@ async function karta() {
   k.onpointerup = bezp(async () => { const d = dx; x0 = null; dx = 0; if (Math.abs(d) >= 100) return dec(d < 0 ? 'kosz' : 'zostaw'); k.style.transform = ''; k.dataset.ruch = ''; }); k.onpointercancel = () => { x0 = null; dx = 0; k.style.transform = ''; k.dataset.ruch = ''; };
 }
 for (const b of document.querySelectorAll('[data-ek]')) b.onclick = bezp(async () => {
-  if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') return drzewoEkran(); if (c === 'wyklady') return wykladyEkran(); if (c === 'kopie') return $('#jw').onclick();
+  if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') return drzewoEkran(); if (c === 'wyklady') return wykladyEkran(); if (c === 'studium') return studiumEkran(); if (c === 'kopie') return $('#jw').onclick();
   filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; pusto(); await odswiez();
 });
 
@@ -753,11 +774,54 @@ async function mowaEkran() {
 }
 /* ---- jedna notatka, wiele tematów ---- */
 let klNowe = 'nowe', rozdziela = false;
+/* ---- pomysły na studium ---- */
+let stGr = '', stIle = 10;
+const ileMysli = n => n ? 'Masz: ' + odm(n, 'myśl', 'myśli', 'myśli') : 'Jeszcze nic nie masz';
+async function studiumEkran() {
+  const {studia: S, luki: L} = await api('/api/studia'), wol = S.filter(s => !s.stan && !s.guid), zacz = S.filter(s => s.guid || s.stan === 'ok');
+  if (stGr === 'z' && !zacz.length) stGr = ''; const rosn = X => [...X].sort((a, b) => a.ile - b.ile);
+  // Polecane: na zmianę z każdej grupy, zawsze najpierw to, czego jest najmniej.
+  const G = Object.keys(GRUPY_ST).map(g => rosn(wol.filter(s => s.gr === g))), pol = []; for (let i = 0; i < S.length; i++) for (const g of G) if (g[i]) pol.push(g[i]);
+  const X = stGr === 'z' ? zacz : stGr ? rosn(wol.filter(s => s.gr === stGr)) : pol;
+  const w = s => `<button class="wiersz st" data-s="${s.id}"><span><b>${s.stan === 'ok' ? '✓ ' : ''}${esc(s.tytul)}</b><em>${esc(s.cel)}</em><small>${s.stan === 'ok' ? 'Zrobione · ' : s.guid ? 'Zaczęte · ' : ''}${ileMysli(s.ile)}</small></span><i>›</i></button>`;
+  await ekran('studium', `<div class="por stu"><h1>Pomysły na studium</h1><p>Na górze jest to, o czym masz najmniej myśli.</p><div class="tw">${[['', 'Polecane'], ...Object.entries(GRUPY_ST), ...(zacz.length ? [['z', 'Zaczęte']] : [])].map(([k, n]) => `<button data-gr="${k}" class="${stGr === k ? 'on' : ''}" aria-pressed="${stGr === k}">${n}</button>`).join('')}</div>
+  <input id="st-q" type="search" placeholder="Znajdź hasło" aria-label="Znajdź hasło" autocorrect="off"><div id="st-w"></div><div id="st-l">${X.slice(0, stIle).map(w).join('') || '<p>Wszystko z tej grupy masz już zaczęte albo odłożone.</p>'}${X.length > stIle ? `<button class="zw szer" data-wiec="1">Pokaż więcej</button>` : ''}
+  ${!stGr && L.length ? `<h2>Czego brakuje w Twoich tematach</h2>${L.map((l, i) => `<button class="wiersz st" data-l="${i}"><span><b>${esc(l.nazwa)}</b><small>${esc([l.brak.length ? 'Brakuje: ' + l.brak.map(b => b === 'Co mówi Biblia' ? 'wersety' : b.toLowerCase()).join(', ') : 'Mało treści', ileMysli(l.ile)].join(' · '))}</small></span><i>›</i></button>`).join('')}` : ''}
+  ${S.some(s => s.stan === 'nie') ? '<button class="link" data-przyw="1">Przywróć odłożone pomysły</button>' : ''}</div></div>`);
+  $('#st-q').oninput = e => { const q = norm(e.target.value.trim()), W = q ? S.filter(s => q.split(' ').every(x => norm(s.tytul + ' ' + s.cel + ' ' + s.rx.source).includes(x))) : []; $('#st-l').hidden = !!q; $('#st-w').innerHTML = W.map(w).join('') || (q ? '<p class="male">Nie mam takiego hasła.</p>' : ''); };
+  $('.stu').onclick = bezp(async e => {
+    const b = e.target.closest('button'), x = b?.dataset; if (!b) return; if (x.gr !== undefined) { stGr = x.gr; stIle = 10; return studiumEkran(); }
+    if (x.wiec) { const y = $('#edytor').scrollTop; stIle += 15; await studiumEkran(); $('#edytor').scrollTop = y; return; }
+    if (x.przyw) { for (const s of S) if (s.stan === 'nie') await zrob('studium_stan', {id: s.id}); return studiumEkran(); }
+    if (x.s) return pokazPomysl(S.find(s => s.id === x.s)); if (x.l) return pokazLuke(L[x.l]);
+  });
+}
+const doStudium = async (g, tekst) => { $('#okno').close(); await otworz(g); powrot = 'studium'; const c = tekst && znajdzWiersz(tekst); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2200); } };
+async function zacznijStudium(s) {
+  const li = a => a.map(t => `<li>${esc(t)}</li>`).join(''), h = `<h2>Co zgłębić</h2><p>${esc(s.cel)}</p><ul>${li(s.pyt)}</ul>${s.wer.length ? `<h2>Wersety</h2><ul>${li(s.wer)}</ul>` : ''}<h2>${ST_MOJE}</h2><p><br></p><h2>${ST_ZROBIE}</h2><ul class="zad">${li([s.prakt])}</ul>`;
+  const d = document.createElement('div'); d.innerHTML = h; const r = await zrob('nowa', {tytul: ST_TYT + s.tytul, tresc: naTekst(d), html: h}); if (s.id && s.stan) await zrob('studium_stan', {id: s.id}); await odswiez(true); await doStudium(r.guid);
+  const p = [...$('#tresc').querySelectorAll('h2')].find(x => x.textContent === ST_MOJE)?.nextElementSibling; if (p) { $('#tresc').focus({preventScroll: true}); getSelection().collapse(p, 0); p.scrollIntoView({block: 'center'}); }
+}
+async function pokazPomysl(s) {
+  const M = await api('/api/moje?id=' + s.id);
+  okno(`<h2>${esc(s.tytul)}</h2><p>${esc(s.cel)}</p><h3>Pytania</h3><ul>${s.pyt.map(p => `<li>${esc(p)}</li>`).join('')}</ul><h3>Przeczytaj w JW Library</h3><div class="wer">${s.wer.map(v => { const w = wersetyW(v)[0]; return w ? `<a href="${esc(w.app)}">${esc(v)}</a>` : esc(v); }).join('')}</div><h3>W praktyce</h3><p>${esc(s.prakt)}</p>
+  ${M.length ? `<h3>Co już masz (${s.ile})</h3><div class="wyb">${M.map((m, i) => `<button data-m="${i}">${esc(zdanie(m.tekst))}<small>${esc(m.temat)}</small></button>`).join('')}</div>` : ''}
+  <div class="stp"><button class="gl" data-c="start">${s.guid ? 'Otwórz moje studium' : 'Zacznij studium'}</button><button class="zw" data-c="ok">${s.stan === 'ok' ? 'Jeszcze nie skończone' : 'Zrobione'}</button>${s.guid || s.stan ? '' : '<button class="zw" data-c="nie">Nie teraz</button>'}</div>`, null, null, bezp(async e => {
+    const b = e.target.closest('button'), x = b?.dataset; if (!b) return; if (x.m) return doStudium(M[x.m].guid, M[x.m].tekst); if (x.c === 'start') return s.guid ? doStudium(s.guid) : zacznijStudium(s);
+    if (x.c) { const y = $('#edytor').scrollTop; await zrob('studium_stan', {id: s.id, stan: s.stan === x.c ? '' : x.c}); $('#okno').close(); await studiumEkran(); $('#edytor').scrollTop = y; if (x.c === 'nie') dymek('Odłożone'); }
+  })); $('#okno').classList.add('ow'); $('#okno').onclose = () => $('#okno').classList.remove('ow'); $('#okno').scrollTop = 0;
+}
+function pokazLuke(l) {
+  const P = {'Co mówi Biblia': 'Które trzy wersety mówią o tym wprost?', 'Przykłady': 'Kto w Biblii to pokazał, a komu tego zabrakło?', 'Doświadczenia': 'Kto przeżył coś takiego? Poszukaj doświadczenia w publikacjach albo zapytaj kogoś ze zboru.', 'Próby': 'Kiedy jest mi z tym najtrudniej i co wtedy pomaga?'}, pyt = l.brak.map(b => P[b]);
+  for (const x of ['Jak opiszę to jednym zdaniem?', P['Przykłady'], P['Próby']]) if (pyt.length < 3 && !pyt.includes(x)) pyt.push(x);
+  const s = {tytul: l.nazwa, cel: l.brak.length ? 'Uzupełnij to, czego jeszcze nie ma na stronie tego tematu.' : 'O tym temacie masz na razie niewiele.', pyt, wer: [], prakt: 'Zapisz jedną rzecz, którą zrobisz w tym tygodniu.'}, juz = [...silnik.n.values()].find(n => n.tytul.trim() === ST_TYT + l.nazwa)?.guid;
+  okno(`<h2>${esc(l.nazwa)}</h2><p>${esc(s.cel)}</p><ul>${pyt.map(p => `<li>${esc(p)}</li>`).join('')}</ul><div class="stp"><button class="gl" data-c="start">${juz ? 'Otwórz moje studium' : 'Zacznij studium'}</button><button class="zw" data-c="temat">Otwórz temat</button></div>`, null, null, bezp(async e => { const c = e.target.closest('button')?.dataset.c; if (c === 'start') return juz ? doStudium(juz) : zacznijStudium(s); if (c === 'temat') { $('#okno').close(); await doTematu(l.gal); powrot = 'studium'; } }));
+}
 async function rozdziel() {
   const n = akt; if (!n || rozdziela) return; await zapisz(); if (!silnik.n.get(n.guid)?.tresc.trim()) throw Error('Najpierw coś napisz.'); rozdziela = true; document.activeElement?.blur(); const b = $('#rozdziel'); if (b) b.disabled = true;
   try {
     let W = null, ai = 0, uwaga = '';
-    if (ust.klucz && wydano() < ust.limit && !silnik.aiPrywatna(silnik.n.get(n.guid), frazy())) {
+    if (ust.klucz && !silnik.n.get(n.guid).tytul.startsWith(ST_TYT) && wydano() < ust.limit && !silnik.aiPrywatna(silnik.n.get(n.guid), frazy())) {
       dymek('Claude rozdziela myśli…');
       try { const przed = wydano(); W = await aiRozloz(silnik, {tryb: 'mysl', czeka: [{guid: n.guid}], ile: 1, wpisy: [], koszt: 0}, {u: {klucz: ust.klucz, model: ust.model}, prywatne: frazy(), licz, stop: () => false, zapisz: async () => {}, postep: () => {}}); ai = wydano() - przed; } catch (e) { W = null; uwaga = ' Bez pomocy Claude: ' + e.message; }
     }
@@ -891,7 +955,7 @@ let tJuz; async function sprawdzJuz() {
 
 /* ---- start ---- */
 const vv = window.visualViewport;  // klawiatura iOS nie może zasłaniać paska edytora; przybliżenie palcami to nie klawiatura
-if (vv) { const dop = () => { if (vv.scale > 1.02) return; const k = innerHeight - vv.height > 120, s = document.body.style; document.body.classList.toggle('klaw', k); s.setProperty('--kl', k ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : '0px'); s.height = k ? vv.height + 'px' : ''; s.top = k ? vv.offsetTop + 'px' : ''; if (k) { scrollTo(0, 0); requestAnimationFrame(widac); } }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); addEventListener('orientationchange', () => setTimeout(dop, 350)); }
+if (vv) { let bylaW = 0; const dop = () => { if (vv.scale > 1.02) return; const k = innerHeight - vv.height > 120, s = document.body.style; document.body.classList.toggle('klaw', k); s.setProperty('--kl', k ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : '0px'); s.height = k ? vv.height + 'px' : ''; s.top = k ? vv.offsetTop + 'px' : ''; if (k) { if (scrollY) scrollTo(0, 0); if (Math.abs(vv.height - bylaW) > 1) widacZaraz(); } bylaW = k ? vv.height : 0; }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); addEventListener('orientationchange', () => setTimeout(dop, 350)); }
 { let byl = !!navigator.serviceWorker?.controller; navigator.serviceWorker?.addEventListener('controllerchange', () => { if (byl && !akt && !$('#okno').open && filtr.widok !== 'przeglad' && !idzie && filtr.widok !== 'ai') location.reload(); byl = true; }); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 function start() {
