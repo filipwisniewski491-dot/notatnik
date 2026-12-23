@@ -13,7 +13,7 @@ const DODATKOWE = {mat: 40, mar: 41, luk: 42, ap: 66, dan: 27, przyp: 20, psalmu
 const NAZWY = {nwtsty: 'Biblia do studium', nwt: 'Biblia (Nowy Świat)', bi12: 'Biblia (starsze wydanie)', mwb: 'Program zebrań', w: 'Strażnica', wp: 'Strażnica (do rozpowszechniania)', g: 'Przebudźcie się!',
   pt14: 'Kurs pionierski (pt14)', lff: 'Ciesz się życiem na zawsze!', bt: 'Dokładne świadectwo (Dzieje)', lmd: 'Miłość do ludzi', od: 'Zorganizowani do spełniania woli Jehowy', scels: 'Kurs dla starszych (scels)',
   sfl: 'Podręcznik starszych (sfl)', it: 'Wnikliwe poznawanie Pism', jy: 'Jezus – droga, prawda i życie', th: 'Czytanie i nauczanie', be: 'Szkoła teokratyczna', km: 'Służba Królestwa', rr: 'Czyste wielbienie', lfb: 'Historie z Biblii', lvs: 'Miłość Boża'};
-const MAGAZYNY = ['meta', 'edycja', 'etyk', 'etyk_usun', 'bogata', 'przypiete', 'dzial', 'historia', 'kosz', 'galaz', 'przejrzane', 'galezie', 'temat', 'etgal'];
+const MAGAZYNY = ['meta', 'edycja', 'etyk', 'etyk_usun', 'bogata', 'przypiete', 'dzial', 'historia', 'kosz', 'galaz', 'przejrzane', 'galezie', 'temat', 'etgal', 'szkice', 'wyklady'];
 
 const normS = s => (s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
 const teraz = () => new Date().toISOString().slice(0, 19) + 'Z';
@@ -228,6 +228,7 @@ class Silnik {
     else {
       W = [...this.n.values()].filter(n => { const pusta = !n.nt && !n.nc; return widok === 'puste' ? pusta : !pusta || g('gal') || g('tag') && n.tagi.has(g('tag')); });
       if (g('stare') !== '1' && (g('gal') || ['wszystkie', 'bez', 'puste'].includes(widok))) { const ukr = this.ukryta(); W = W.filter(n => !ukr(n)); }
+      if (g('bezstron')) { const S = new Set(this.D.temat.values()); W = W.filter(n => !S.has(n.guid)); }
       if (widok === 'przypiete') W = W.filter(n => P.has(n.guid)); if (widok === 'bez') W = W.filter(n => !n.tagi.size); if (g('tag')) W = W.filter(n => n.tagi.has(g('tag')));
       if (g('dzial')) { const z = new Set([...this.tagi].filter(t => this.dzial(t) === g('dzial'))); W = W.filter(n => [...n.tagi].some(t => z.has(t))); }
       if (g('gal')) { const x = g('gal'); this.drzewo(); W = W.filter(n => { const y = this.galazN(n); n.pw = y.pewna; return x === '?' ? !y.id : y.id === x || y.id && this._gal.get(y.id).pien === x; }); }
@@ -356,7 +357,8 @@ class Silnik {
     this.zbuduj(); for (const [k, e] of T('etyk')) if (!this.D.etyk.has(k)) this.tag(e.guid, e.nazwa, !!e.dodana);
     for (const [t] of T('etyk_usun')) if (this.raw.tagi.has(t)) this.ust('etyk_usun', t, 1);
     for (const [g, b] of T('bogata')) { const n = this.n.get(g), my = this.D.bogata.get(g); if (n && b.tekst === n.tresc && my?.tekst !== n.tresc) this.ust('bogata', g, b); }
-    for (const m of ['przypiete', 'dzial', 'historia', 'galezie', 'galaz', 'przejrzane', 'temat', 'etgal']) for (const [k, v] of T(m)) if (!this.D[m].has(k)) this.ust(m, k, v);
+    for (const m of ['przypiete', 'dzial', 'historia', 'galezie', 'galaz', 'przejrzane', 'temat', 'etgal', 'wyklady']) for (const [k, v] of T(m)) if (!this.D[m].has(k)) this.ust(m, k, v);
+    for (const [k, v] of T('szkice')) if ((this.D.szkice.get(k)?.wersja || '') <= (v.wersja || '')) this.ust('szkice', k, v);
     // Dwie strony tego samego tematu z dwóch urządzeń: zostaje jedna, brakujące myśli dopisze ekran.
     for (const [gal, g] of T('temat')) { const my = this.D.temat.get(gal); if (my === g || !this.n.has(g)) continue; if (!this.n.has(my)) this.ust('temat', gal, g); else { this._sklej?.push({guid: my, tresc: this.n.get(g).tresc}); this.usun(g); } }
     return {...w, konflikty: (w.konflikty || 0) + konf, zNotatnika: 1};
@@ -403,7 +405,7 @@ class Silnik {
   async polecenie(co, d) {
     if (co === 'cofnij') return this.cofnij(); if (!this.raw) throw Error('Najpierw wczytaj kopię z JW Library.');
     const zb = {polacz: 'łączenie etykiet', polacz_wiele: 'łączenie etykiet', usun_tag: 'usunięcie etykiety', usun_puste_tagi: 'usunięcie pustych etykiet', tag_wielu: 'etykieta dla wielu notatek', zatwierdz: 'zatwierdzenie gałęzi', usun_pewne: 'usunięcie zbędnych notatek', usun_galaz: 'usunięcie gałęzi', temat_dopisz: 'dopisanie do tematu', auto_dopisz: 'rozłożenie po tematach', usun_wiele: 'przeniesienie do kosza', stare: 'zmiana w starych notatkach'};
-    if (zb[co] && !d.cicho) this.migawka(zb[co]); else if (!zb[co] && co !== 'szkic' && co !== 'wlasna') this.cofka = null; const w = this.rob(co, d) || {}; await this.utrwal(); return {ok: 1, ...w};
+    if (zb[co] && !d.cicho) this.migawka(zb[co]); else if (!zb[co] && co !== 'szkic' && co !== 'wlasna' && co !== 'wyklad') this.cofka = null; const w = this.rob(co, d) || {}; await this.utrwal(); return {ok: 1, ...w};
   }
   rob(co, d) {
     const g = d.guid, n = this.n.get(g);
@@ -433,13 +435,14 @@ class Silnik {
       case 'auto_dopisz': return this.auto_dopisz(d);
       case 'temat_dopisz': return this.temat_dopisz(d);
       case 'szkic': return {notatki: d.guidy.map(x => this.n.get(x)).filter(Boolean).map(n => ({guid: n.guid, tytul: n.tytul.trim(), tresc: n.tresc, zrodlo: n.zrodlo}))};
+      case 'wyklad': return this.wykladZapisz(d);
       case 'wlasna': return void this.ust('meta', 'wlasna', teraz());
     }
     throw Error('Nieznane polecenie.');
   }
   async api(url, d) {
     const [p, q] = url.split('?'), Q = new URLSearchParams(q);
-    if (p === '/api/stan') return this.stan(); if (p === '/api/lista') return this.lista(Q); if (p === '/api/notatka') return this.notatka(Q.get('guid')); if (p === '/api/werset') return this.werset(+Q.get('b'), +Q.get('c'), Q.get('w').split(',').map(Number), Q.get('poza')); if (p === '/api/porzadki') return this.porzadki(); if (p === '/api/przeglad') return this.przegladStan(); if (p === '/api/kolejka') return this.przeglad(Q.get('grupa')); if (p === '/api/zbierz') return this.zbierz(d); if (p === '/api/plan') return this.planAuto(d.lista); if (p === '/api/ostatnie') return this.meta('nowe') || null; if (p === '/api/etucz') return this.etykietaUczaca(d.guid); if (p === '/api/brak') return this.brakMysli(d.gal, d.mysli); if (p === '/api/juz') return this.znajdzMysl(d.tekst, d.guid); if (p === '/api/karta') return this.karta(Q.get('guid'));
+    if (p === '/api/stan') return this.stan(); if (p === '/api/lista') return this.lista(Q); if (p === '/api/szukaj') return this.szukajMysli(Q.get('q'), Q.get('gal') || ''); if (p === '/api/notatka') return this.notatka(Q.get('guid')); if (p === '/api/werset') return this.werset(+Q.get('b'), +Q.get('c'), Q.get('w').split(',').map(Number), Q.get('poza')); if (p === '/api/porzadki') return this.porzadki(); if (p === '/api/przeglad') return this.przegladStan(); if (p === '/api/kolejka') return this.przeglad(Q.get('grupa')); if (p === '/api/zbierz') return this.zbierz(d); if (p === '/api/plan') return this.planAuto(d.lista); if (p === '/api/dobierz') return this.dobierz(d); if (p === '/api/szkice') return {szkice: this.szkice(), moje: this.wykladyMoje()}; if (p === '/api/szkic') { const z = this.D.szkice.get(Q.get('nr')); return z ? {...z, dawne: this.notatkiOWykladzie(Q.get('nr'))} : null; } if (p === '/api/jestw') return this.jestW(d.tekst, d.lista.map((t, k) => ({t, k, r: rdzenie(t)})), .7); if (p === '/api/wyklad') return this.D.wyklady.get(Q.get('guid')) || null; if (p === '/api/rozdziel') return this.planRozdziel(d.guid); if (p === '/api/ostatnie') return this.meta(Q.get('kl') === 'rozdz' ? 'rozdz' : 'nowe') || null; if (p === '/api/etucz') return this.etykietaUczaca(d.guid); if (p === '/api/brak') return this.brakMysli(d.gal, d.mysli); if (p === '/api/juz') return this.znajdzMysl(d.tekst, d.guid); if (p === '/api/karta') return this.karta(Q.get('guid'));
     if (p.startsWith('/api/do/')) return this.polecenie(p.slice(8), d || {}); throw Error('Nieznane polecenie.');
   }
 }

@@ -7,21 +7,21 @@
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="ikona-180.png"><link rel="icon" href="ikona-180.png"><link rel="stylesheet" href="czcionki.css"><link rel="stylesheet" href="style.css"></head>
 <body>
 <nav id="bok" aria-label="Tematy, etykiety i źródła">
-  <div class="marka"><b>Notatnik</b><button id="nowa">Nowa notatka</button></div>
+  <div class="marka"><b>Notatnik</b><button id="nowa">Nowa notatka</button><button id="zamk-bok" class="iks" aria-label="Zamknij">×</button></div>
   <div id="widoki"></div>
   <div class="zakl"><button id="z-tematy">Tematy</button><button id="z-etykiety">Etykiety</button><button id="z-zrodla">Źródła</button></div>
   <input id="filtr" type="search" placeholder="Znajdź etykietę" aria-label="Znajdź etykietę">
   <div id="drzewo"></div>
-  <div class="dol"><button data-ek="drzewo">Drzewo myśli</button><button data-ek="przeglad">Przegląd notatek</button><button id="porzadki">Porządki w etykietach</button><button id="stare">Stare notatki<small id="stare-stan"></small></button><button id="jw">JW Library i kopie<small id="jw-stan"></small></button></div>
+  <div class="dol"><button data-ek="drzewo">Drzewo myśli</button><button data-ek="wyklady">Wykłady</button><button id="porzadki">Porządki w etykietach</button><button id="stare">Stare notatki<small id="stare-stan"></small></button><button id="jw">Kopie<small id="jw-stan"></small></button></div>
 </nav>
 <section id="lista" aria-label="Lista notatek">
-  <header><div class="rz"><button id="menu">Tematy</button><input id="szukaj" type="search" placeholder="Szukaj" aria-label="Szukaj w notatkach" autocapitalize="off" autocorrect="off"><button id="nowa2" aria-label="Nowa notatka">+</button></div>
+  <header><div class="rz"><button id="menu">Tematy</button><input id="szukaj" type="search" placeholder="Szukaj myśli, wersetu" aria-label="Szukaj w notatkach" enterkeyhint="search" autocapitalize="off" autocorrect="off"><button id="nowa2" aria-label="Nowa notatka">+</button></div><div id="podp" hidden></div>
   <div class="rz"><div><small id="skad" hidden></small><h1 id="gdzie">Notatnik</h1></div><select id="sort" aria-label="Kolejność"><option value="">Domyślnie</option><option value="zmienione">Ostatnio zmieniane</option><option value="utworzone">Najnowsze</option><option value="najstarsze">Najstarsze</option><option value="tytul">Tytuł A–Z</option><option value="biblia">Kolejność biblijna</option></select></div>
   <div class="rz male"><span id="ile"></span><button id="zaznacz" class="link">Zaznacz kilka</button></div>
   <div id="gal-akcje" hidden></div><div id="zbiorcze" hidden></div></header>
   <div id="wyniki"></div>
 </section>
 <main id="edytor"><div class="pusto"><h1>Otwieram notatki…</h1></div></main>
-<nav id="zakladki" aria-label="Główne"><button data-ek="lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Notatki</button><button data-ek="drzewo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-8M12 17l-5-4M12 15l5-4"/><circle cx="12" cy="8" r="5"/></svg>Drzewo</button><button data-ek="przeglad"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="13" height="14" rx="2"/><path d="M8 3h11a2 2 0 0 1 2 2v11M8 14l2 2 4-4"/></svg>Przegląd</button><button data-ek="kopie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 13v7h14v-7"/></svg>Kopie</button></nav>
+<nav id="zakladki" aria-label="Główne"><button data-ek="lista"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM9 11h7M9 15h7"/></svg>Notatki</button><button data-ek="drzewo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21v-8M12 17l-5-4M12 15l5-4"/><circle cx="12" cy="8" r="5"/></svg>Drzewo</button><button data-ek="wyklady"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg>Wykłady</button><button data-ek="kopie"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 13v7h14v-7"/></svg>Kopie</button></nav>
 <dialog id="okno"></dialog><div id="dymek" role="status"></div>
 <script src="sql-wasm.js"></script><script src="dzialy.js"></script><script src="drzewo.js"></script><script src="silnik.js"></script><script src="tematy.js"></script><script src="ai.js"></script><script src="app.js"></script></body></html>

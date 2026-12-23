@@ -10,6 +10,15 @@ const WZORY = {
   pro: /\b(prob[ayei]\b|proby|wyproba|wyprob|trudnosc|trudne|przeszkod|pokus|walk[ai]|walcz|pych[aiyoe]|pyszn|zmaga|przesladow|cierpi)/
 };
 const LUDZIE = new RegExp('\\b(' + DRZEWO.find(p => p[0] === 'postacie')[2].flatMap(g => g[2].split(' ')).filter(s => s[0] === '!').map(s => s.replace(/^!=?/, '')).filter(s => s.length > 3).join('|') + ')');
+const LACZNIK = /^(ale|a|i|to|wiec|dlatego|bo|on|ona|oni|jego|jej|ich|tak|taki|taka|takie|ten|ta|te|tam|wtedy|dzieki|czyli|jednak|poniewaz|gdy|tez|podobnie|mimo)\b/;
+const ZBEDNE = new Set('jest oraz albo przez dla nie czy jak ale tak ten tego tym aby zeby sie moj moja moje mnie jego jej ich pod nad przy ktory ktora ktore ktorzy jaki jaka jakie gdzie kiedy bardzo tylko juz jeszcze byc bylo byl cos ktos'.split(' '));
+/* Początek słowa wspólny dla jego odmian. */
+const pien = w => { const x = w.replace(/n(osc|osci|oscia)$/, 'n').replace(/(ami|ach|ego|emu|owi|ych|ymi|iem|iej|anie|enie|ania|enia)$/, m => w.length - m.length > 3 ? '' : m); return x !== w ? x : w.length >= 7 ? w.slice(0, -2) : w.length >= 5 ? w.slice(0, -1) : w; };
+const BLISKIE = ['smut przygneb depres zalam', 'zalob zmarl smierc utrat', 'zmartwien martwi zamart niepokoj lek obaw', 'strach bac boi lek obaw', 'gniew zlosc zlosci zdenerw', 'klotni konflikt spor nieporozum', 'radosc rados szczesc', 'pokor skromn', 'pych dum wynios', 'wybacz przebacz', 'cierpliw wielkodus', 'pieniadz pienied material bogact finans', 'sluzb glosze kazan', 'lusterk lustr zwierciad', 'dzieck dzieci corka corki syn', 'maz mezow mezem zona zony zone malzen', 'mlodz nastolat', 'znieche zalam poddac', 'zmecz wyczerp', 'samotn opuszcz', 'plotk obmaw oczern', 'chorob chory chora bol zdrow', 'modlitw modli blaga', 'studiow studium', 'przyjaz przyjaci', 'wdziecz dzieku', 'watpli niepewn', 'kuszen pokus', 'nadziej raj', 'uczciw prawdomow', 'klamst klam oszust', 'zazdros zawis', 'szatan diab demon', 'zmartwych wskrzes'].map(x => x.split(' '));
+function odleglosc(a, b, max) { let p = [...Array(b.length + 1).keys()], pp = null; for (let i = 1; i <= a.length; i++) { const c = [i]; for (let j = 1; j <= b.length; j++) { c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] !== b[j - 1])); if (pp && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], pp[j - 2] + 1); } if (Math.min(...c) > max) return 9; pp = p; p = c; } return p[b.length]; }
+const SZKICOWE = new Set('szkic przemowienie wyklad minut minuty wstep zakonczenie omow omowic odczytaj odczytac przeczytaj uwydatnij podkresl wykaz pokaz zobacz punkt akapit studium ilustracja'.split(' '));
+/* Rodzaj myśli do podpisu w propozycjach. */
+const rodzajM = l => l.sek === 'Doświadczenia' ? 'Doświadczenie' : l.sek === 'Przykłady' || /\b(jest jak|to jak|podobnie jak|niczym|wyobraz sobie|jak gdyby)\b/.test(l.n) ? 'Przykład' : l.sek === 'Perły' ? 'Perełka' : l.sek === 'Co mówi Biblia' ? 'Werset' : 'Myśl';
 const DAWNE = 2020;  // notatki sprzed tego roku trafiają niżej, do przejrzenia
 const ileSlow = t => (t.match(/[\p{L}\p{N}]+/gu) || []).length;
 const rdzenie = t => new Set(slowa(t).filter(w => w.length >= 4 && !POSPOLITE.has(w)).map(w => rdzen(w).slice(0, 6)));
@@ -92,10 +101,133 @@ Object.assign(Silnik.prototype, {
     for (const w of wy) if (w.stan === 'bez') for (const [g, L] of S) { const m = this.jestW(w.link ? w.nazwa : w.tekst, L, w.link ? .95 : .75); if (m) { w.stan = 'jest'; w.naj = m.t; w.byla = g; break; } }  // powtórka notatki z tej samej kopii
     return wy;
   },
+  /* ---- rozdzielanie jednej notatki na różne tematy ---- */
+  /* Każdy akapit albo punkt listy to osobna myśl. Nagłówek i urwane zdanie zostają z tym, co po nich, żeby myśl była zrozumiała. */
+  mysliOsobne(tresc) {
+    const L = (tresc || '').split(/\r\n|\r|\n|\u2028/).map(l => l.replace(/^[•☐☑\-–\s]+/, '').replace(/\s+/g, ' ').trim()).filter(Boolean), W = []; let b = '';
+    for (const l of L) { const t = b ? b + (/[.!?:;,…–-]$/.test(b) ? ' ' : ': ') + l : l; if (l !== L.at(-1) && (/[:,–-]$/.test(l) || ileSlow(t) < 4)) { b = t; continue; } b = ''; if (W.length && ileSlow(t) < 4) W[W.length - 1] += ' ' + t; else W.push(t); }
+    return W.flatMap(t => this.dzielAkapit(t));
+  },
+  /* Akapit o kilku sprawach dzieli tylko tam, gdzie temat wyraźnie się zmienia. */
+  dzielAkapit(t) {
+    const Z = (t.match(/[^.!?…]+(?:[.!?…]+(?=\s+[\p{Lu}„"0-9]|$)|[.!?…]+|$)["”)]*\s*/gu) || [t]).reduce((a, z) => { const p = a.at(-1); if (p !== undefined && (ileSlow(p) < 5 || !/[.!?…]["”)]*\s*$/.test(p) || /\b(np|tj|tzn|itd|por|zob|ks|w|r|\p{L}{2,5}|\d+)\.\s*$/iu.test(p) && !/^\p{Lu}/u.test(z) || /^\d/.test(z))) a[a.length - 1] = p + z; else a.push(z); return a; }, []);
+    if (Z.length < 2) return [t]; const W = []; let tem = null;
+    for (const z of Z) { const T = this.tematyMysli(z), moc = this.wyrazne(T).length ? new Set(T.map(x => x.g)) : null; if (W.length && (!moc || !tem || [...moc].some(x => tem.has(x)) || LACZNIK.test(normS(z)))) { W[W.length - 1] += z; if (moc) tem = tem ? new Set([...tem, ...moc]) : moc; } else { W.push(z); tem = moc; } }
+    return W.map(x => x.trim());
+  },
+  /* Wszystkie myśli ze stron tematów z tematem, w którym leżą. */
+  indeksStron() {
+    const C = this._str ||= new Map(); let zm = false; for (const [g] of this.D.temat) { const st = this.stronaT(g), t = st ? this.n.get(st).tresc : '', c = C.get(g); if (c?.t === t) continue; zm = true; C.set(g, {t, L: this.myslStrony(g).filter(m => m.r.size >= 3).map(m => ({...m, g}))}); }
+    if (!zm && this._strI) return this._strI; const p = new Map(); let ile = 0; for (const [g, c] of C) if (this.stronaT(g)) for (const m of c.L) { ile++; for (const r of m.r) { const x = p.get(r); if (x) x.push(m); else p.set(r, [m]); } }
+    const w = new Map([...p].map(([r, x]) => [r, Math.log(1 + ile / x.length)])); for (const c of C.values()) for (const m of c.L) { m.d = 0; for (const r of m.r) m.d += (w.get(r) || 0) ** 2; m.d = Math.sqrt(m.d); } const f = new Map(); for (const [g, c] of C) if (this.stronaT(g) && c.L.length > 2) { const x = new Map(); for (const m of c.L) for (const r of m.r) x.set(r, (x.get(r) || 0) + 1); f.set(g, {f: x, n: c.L.length, naz: rdzenie(this._gal.get(g)?.nazwa || '')}); }
+    return this._strI = {p, w, ile, f};
+  },
+  /* Do których tematów pasuje myśl: porównuje jej słowa ze wszystkimi myślami na stronach, z najbliższymi z nich i z nazwą tematu. */
+  tematyMysli(t) {
+    this.drzewo(); const I = this.indeksStron(), a = rdzenie(t), P = new Map(), T = new Map(), max = Math.log(1 + I.ile), W = []; let d = 0; for (const r of a) d += (I.w.get(r) || max) ** 2; d = Math.sqrt(d) || 1;
+    for (const r of a) { const w = I.w.get(r); if (w) for (const m of I.p.get(r)) P.set(m, (P.get(m) || 0) + w * w); }
+    for (const [m, x] of P) { const s = x / (d * m.d); if (s < .08) continue; if (!T.has(m.g)) T.set(m.g, []); T.get(m.g).push(s); }
+    const slw = new Map(this.punkty({ne: '', nt: '', nc: normS(t), k: null}).map(k => [k.g, Math.min(8, k.p % 1000) * .08]));
+    for (const g of new Set([...I.f.keys(), ...slw.keys()])) {
+      if (g === 'w-ulubione' || !this._gal.has(g)) continue; const x = I.f.get(g); let s = 0; if (x) { for (const r of a) { const c = I.p.get(r)?.length; if (!c) continue; const q = c / I.ile; s += Math.max(-.7, Math.log(((x.f.get(r) || 0) + 30 * q) / (x.n + 30) / q)); if (x.naz.has(r) || r.length > 4 && [...x.naz].some(z => z.length > 4 && z.slice(0, 5) === r.slice(0, 5))) s += 4; } s = s / Math.sqrt(a.size || 1) + .3 * Math.log(x.n); }
+      W.push({g, s: s + (slw.get(g) || 0) + 2 * (T.get(g) || []).sort((x, y) => y - x).slice(0, 4).reduce((q, x, i) => q + x / (i + 1), 0)});
+    }
+    return W.sort((x, y) => y.s - x.s).slice(0, 8);
+  },
+  /* Tematy na tyle wyraźne, by dopisać bez pytania: jeden albo dwa, gdy odstają od reszty. */
+  wyrazne(T) { const s = i => T[i]?.s || 0; return s(0) < 2.5 ? [] : s(0) - s(1) >= .6 ? [T[0].g] : s(1) - s(2) >= .5 ? [T[0].g, T[1].g] : []; },
+  /* Plan rozdzielenia jednej notatki: każda myśl osobno, z tematami albo z powtórką, która już gdzieś jest. */
+  planRozdziel(g) {
+    const n = this.n.get(g); if (!n) throw Error('Nie ma takiej notatki.'); this.drzewo(); this.indeksMysli(); const I = this.indeksStron(), wy = [], tu = [], etyk = [...n.tagi].map(t => t.trim());
+    const wyk = this.D.wyklady.get(g); for (const t of this.mysliOsobne(wyk && wyk.tekst === n.tresc ? wyk.uwagi.map(u => u.t).join('\n') : n.tresc)) {
+      const r = rdzenie(t), w = {guid: g, tekst: t, zrodlo: n.zrodlo, etyk, sekcja: this.sekcjaDla(t, null), gale: []}; wy.push(w); if (ileSlow(t) < 3) { w.stan = 'krotkie'; continue; }
+      const P = new Map(); for (const x of r) for (const m of I.p.get(x) || []) P.set(m, (P.get(m) || 0) + 1); let naj = .75, z = null; for (const [m, k] of P) if (k >= Math.min(3, r.size)) { const s = normS(m.t) === normS(t) ? 2 : this.podob(r, m.r); if (s >= naj) { naj = s; z = m; } }
+      const u = wyk?.uwagi.find(u => u.t.includes(t)), sz = u && this.D.szkice.get(String(wyk.nr)), T = this.tematyMysli(sz ? [t, u.i >= 0 ? sz.W[u.i][1] : '', sz.tytul].join('. ') : t); w.prop = T.slice(0, 4).map(x => x.g); if (z) { w.stan = 'jest'; w.naj = z.t; w.byla = z.g; continue; }
+      const pow = this.jestW(t, tu); if (pow) { w.stan = 'jest'; w.naj = pow.t; w.byla = pow.g; continue; } w.gale = this.wyrazne(T); w.stan = w.gale.length ? 'dopisz' : 'bez'; tu.push({t, r, g: w.gale[0]});
+    }
+    return wy;
+  },
+  /* ---- szukanie pojedynczych myśli ---- */
+  /* Każda linia strony tematu osobno, razem z tematem, działem i podtytułem, żeby wynik prowadził prosto do myśli. */
+  spisSlow() {
+    const C = this._ssz ||= new Map(); let zm = !this._sszI; this.drzewo();
+    for (const [g] of this.D.temat) {
+      const st = this.stronaT(g), t = st ? this.n.get(st).tresc : '', c = C.get(g); if (c?.t === t && c.st === st) continue; zm = true; const L = []; let sek = '', pod = '';
+      for (const l of t.split('\n')) { const x = l.replace(/^[•☐☑\s]+/, '').trim(); if (!x) continue; if (SEKCJE.includes(x)) { sek = x; pod = ''; continue; } if (!/^\s*[•☐☑]/.test(l) && x.length < 90 && !/[.!?…]$/.test(x)) { pod = x; continue; } L.push({x, sek, pod, g, st, n: normS(x), w: new Set(slowa(x)), wp: new Set(slowa(pod))}); }
+      C.set(g, {t, st, L});
+    }
+    if (!zm) return this._sszI; const V = new Map(), W = []; for (const [g, c] of C) if (this.stronaT(g)) { const naz = new Set(slowa(this._gal.get(g)?.nazwa || '')); for (const l of c.L) { l.wt = naz; W.push(l); for (const w of l.w) { const y = V.get(w); if (y) y.push(l); else V.set(w, [l]); } } } return this._sszI = {V, W};
+  },
+  /* Słowo wpisane → jego odmiany, wyrazy bliskie, a gdy nic nie pasuje, najbliższe słowo mimo literówki. */
+  odmiany(w) {
+    const {V} = this.spisSlow(), r = pien(w), S = new Map(), dod = (p, waga) => { for (const v of V.keys()) if (v.startsWith(p) && (p.length > 3 || v.length <= p.length + 3)) S.set(v, Math.max(S.get(v) || 0, v === w ? 1 : waga)); }; dod(r, w.length < 4 ? .8 : .9); let popr = '';
+    if (!S.size && w.length > 3 && ![...this._gal.values()].some(g => normS(g.nazwa).includes(r))) { let naj = w.length > 7 ? 2.5 : 1.5, ile = 0; for (const [v, L] of V) if (v[0] === w[0] && Math.abs(v.length - w.length) < naj) { const o = odleglosc(v, w, 3); if (o < naj || o === naj && L.length > ile) { naj = o; ile = L.length; popr = v; } } if (popr) dod(pien(popr), .8); }
+    const bl = BLISKIE.find(b => b.some(x => r.startsWith(x) || x.startsWith(r) && r.length > 4)), b = new Set(); if (bl) for (const x of bl) if (!r.startsWith(x)) for (const v of V.keys()) if (v.startsWith(x) && !S.has(v)) { S.set(v, .35); b.add(x); }
+    return {w, r: popr ? pien(popr) : r, S, popr, b: [...b]};
+  },
+  szukajMysli(q, gal) {
+    const {V, W} = this.spisSlow(), cudz = /["„”]([^"„”]+)["„”]/g, frazy = [...q.matchAll(cudz)].map(x => normS(x[1])), wer = /^((?:[123] ?)?[^\d:]+?)\s*(\d{1,3})(?::(\d{1,3}))?$/.exec(q.trim()), b = wer && ksiega(wer[1]);
+    const dolacz = L => { const M = new Map(); for (const [l, p] of L) { const x = M.get(l.n); if (x) { if (!x.tez.includes(l.g) && x.gal !== l.g) x.tez.push(l.g); } else M.set(l.n, {guid: l.st, gal: l.g, tekst: l.x, sekcja: l.sek, pod: l.pod, p, tez: []}); } const naz = g => ({id: g, nazwa: this._gal.get(g)?.nazwa || '', strona: this.stronaT(g)}); return [...M.values()].map(x => ({...x, temat: naz(x.gal), tez: x.tez.map(naz)})); };
+    if (b) { const c = +wer[2], w = +wer[3] || 0; return {tematy: [], pods: [], mysli: dolacz(W.filter(l => (!gal || l.g === gal) && l.x.includes(c + ':') && wersetyW(l.x).some(y => y.b === b && y.c === c && (!w || y.W.includes(w)))).map(l => [l, 1])), popr: ''}; }
+    let T = slowa(q.replace(cudz, ' ')); const wazne = T.filter(w => w.length > 2 && !ZBEDNE.has(w)); if (wazne.length) T = wazne; T = [...new Set(T)].slice(0, 8).map(w => this.odmiany(w)); const P = new Map(), ile = W.length;
+    const idf = T.map(t => { let k = 0; for (const v of t.S.keys()) k += V.get(v)?.length || 0; return Math.log(1 + ile / (k + 1)); }), suma = idf.reduce((a, x) => a + x, 0) || 1;
+    T.forEach((t, i) => { const naj = new Map(); for (const [v, waga] of t.S) for (const l of V.get(v) || []) if (waga > (naj.get(l) || 0)) naj.set(l, waga); for (const [l, x] of naj) { let a = P.get(l); if (!a) P.set(l, a = []); a[i] = x; } });
+    if (!T.length && frazy.length) for (const l of W) P.set(l, []); const wy = [];
+    for (const [l, a] of P) {
+      if (gal && l.g !== gal || frazy.some(f => !l.n.includes(f))) continue; let s = 0, traf = 0;
+      T.forEach((t, i) => { let x = a[i] || 0; if (x < .7 && [...l.wp].some(v => v.startsWith(t.r))) x = .7; if (x < .55 && [...l.wt].some(v => v.startsWith(t.r))) x = .55; if (x) { s += x * idf[i]; traf += idf[i]; } }); const pokr = T.length ? traf / suma : 1; if (pokr < .5) continue;
+      if (T.length > 1) { const G = T.map((t, i) => a[i] ? l.n.search(new RegExp('\\b' + t.r)) : -1).filter(x => x >= 0); if (G.length > 1) { const r = Math.max(...G) - Math.min(...G); s += suma * .35 * Math.max(0, 1 - r / 140); } if (l.n.includes(normS(q))) s += suma * .8; }
+      s *= pokr * pokr * (1 / (1 + Math.max(0, l.x.length - 260) / 900)) * (l.sek === 'Perły' ? 1.12 : l.sek === 'Wykłady i dłuższe notatki' ? .85 : 1); wy.push([l, s, pokr]);
+    }
+    wy.sort((x, y) => y[1] - x[1]); const pelne = wy.some(x => x[2] > .99), M = pelne ? wy.filter(x => x[2] > .99) : wy;
+    const nq = T.map(t => t.r), tematy = gal || !nq.length || frazy.length ? [] : [...this._gal.values()].map(g => { const S = slowa(g.nazwa), k = nq.filter(r => S.some(v => v.startsWith(r) || pien(v).length > 4 && r.startsWith(pien(v)))).length; return {id: g.id, nazwa: g.nazwa, pien: g.pienNazwa, strona: this.stronaT(g.id), k: k === nq.length ? k + 1 / S.length : 0}; }).filter(g => g.k && g.strona).sort((x, y) => y.k - x.k).slice(0, 6);
+    return {tematy, mysli: dolacz(M.slice(0, 600)), popr: T.filter(t => t.popr).map(t => t.popr).join(' '), luzne: !!M.length && !pelne && T.length > 1, pods: [...new Set(T.flatMap(t => [t.r, ...t.b]))].filter(x => x.length > 1), bliskie: T.some(t => t.b.length)};
+  },
+  /* ---- wykłady ---- */
+  /* Myśli z wykładu są przypięte do punktów szkicu (numer wiersza, a -1 to myśl ogólna). Z nich powstaje zwykła notatka: zapisany punkt i pod nim myśli.
+     Gdy notatkę poprawiono ręcznie, nowe myśli dopisują się na końcu, a reszta zostaje nietknięta. */
+  wykladZapisz({guid: g, nr, mowcy = {}, uwagi}) {
+    const e = x => x.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';'), sz = this.D.szkice.get(String(nr)); if (!sz) throw Error('Nie ma takiego szkicu.'); if (g && !this.n.has(g)) g = null;
+    const st = g && this.D.wyklady.get(g), L = [...uwagi].sort((a, b) => (a.i < 0 ? 1e4 : a.i) - (b.i < 0 ? 1e4 : b.i)), W = [], H = []; let i = -2; const dni = [...new Set([...Object.keys(mowcy), ...uwagi.map(u => u.d)])].filter(Boolean).sort(), dzien = d => new Date(d + 'T12:00').toLocaleDateString('pl-PL', {day: 'numeric', month: 'long', year: 'numeric'}); for (const d of dni) { const t = [dzien(d), mowcy[d]].filter(Boolean).join(', '); W.push(t); H.push(`<p>${e(t)}</p>`); }
+    for (const u of L) { if (u.i !== i) { if (i > -2) H.push('</ul>'); i = u.i; const t = i < 0 ? 'Myśli ogólne' : sz.W[i][1]; W.push(t); H.push(`<h3>${e(t)}</h3><ul>`); } const t = u.t.replace(/\s+/g, ' ').trim() + (u.d && u.d !== dni[0] ? ` (${dzien(u.d)})` : ''); W.push('• ' + t); H.push(`<li>${e(t)}</li>`); } if (i > -2) H.push('</ul>');
+    let tresc = W.join('\n'), html = H.join(''); const tytul = `Wykład ${nr}. ${sz.tytul}`, n = g && this.n.get(g); let reczna = false;
+    if (n && st && n.tresc !== st.tekst) { reczna = true; const byly = new Set(st.uwagi.map(u => u.t)), N = L.filter(u => !byly.has(u.t)); tresc = n.tresc + N.map(u => '\n• ' + u.t).join(''); html = (this.D.bogata.get(g)?.html || n.tresc.split('\n').map(l => `<p>${e(l)}</p>`).join('')) + (N.length ? `<ul>${N.map(u => `<li>${e(u.t)}</li>`).join('')}</ul>` : ''); }
+    if (!g) g = this.rob('nowa', {tytul, tresc, html, tagi: ['Wykłady']}).guid; else this.rob('zapisz', {guid: g, tytul: n.tytul, tresc, html});
+    this.ust('wyklady', g, {nr, mowcy, uwagi, kiedy: new Date().toISOString(), tekst: reczna ? st.tekst : this.n.get(g).tresc}); return {guid: g, reczna};
+  },
+  szkice() { return [...this.D.szkice.values()].sort((a, b) => a.nr - b.nr).map(s => ({nr: s.nr, tytul: s.tytul})); },
+  /* Zwykłe notatki o tym samym wykładzie, zrobione wcześniej poza szkicem. */
+  notatkiOWykladzie(nr) { const sz = this.D.szkice.get(String(nr)), t = sz && rdzenie(sz.tytul), nt = normS(sz?.tytul); return !sz ? [] : [...this.n.values()].filter(n => !this.D.wyklady.has(n.guid) && ![...this.D.temat.values()].includes(n.guid) && n.nt && (nt.length > 14 && n.nt.includes(nt) || t.size > 2 && this.podob(rdzenie(n.tytul), t) >= .85)).slice(0, 4).map(n => ({guid: n.guid, tytul: n.tytul.trim(), kiedy: n.zmieniono})); },
+  wykladyMoje() { return [...this.D.wyklady].filter(([g]) => this.n.has(g)).map(([guid, w]) => ({guid, nr: w.nr, dni: [...new Set(w.uwagi.map(u => u.d))].sort(), kiedy: w.kiedy, ile: w.uwagi.length, tytul: this.D.szkice.get(String(w.nr))?.tytul || this.n.get(guid).tytul})).sort((a, b) => a.kiedy < b.kiedy ? 1 : -1); },
+  /* ---- przemówienie ze szkicu ---- */
+  /* Szkic dzieli na punkty. Krótki wiersz z czasem albo samymi wielkimi literami to nagłówek części. */
+  szkicMowy(tekst) {
+    const L = (tekst || '').split(/\r\n|\r|\n|\u2028/).map(l => l.replace(/^[\s•▪◦●■*\-–—☐☑]+|^\s*\d{1,2}[.)]\s+/g, '').replace(/\s+/g, ' ').trim()).filter(l => /\p{L}{2}/u.test(l)), P = [];
+    for (const t of L) { const czas = /\(?\b\d{1,2}\s*min\b\.?\)?/i.test(t), bez = t.replace(/\(?\b\d{1,2}\s*min\b\.?\)?/i, '').trim(), nag = ileSlow(bez) <= 14 && (czas || bez === bez.toUpperCase() && bez.length > 3); const o = P.at(-1);
+      if (!nag && o && !o.nag && ileSlow(t.replace(WERSET, ' ')) < 2) { o.t += ' ' + t; continue; } P.push({t, nag}); }
+    return P;
+  },
+  /* Do każdego punktu dobiera myśli z tematów: po słowach, odmianach, wyrazach bliskich i wspólnych wersetach. Ta sama myśl trafia tylko do najlepszego punktu. */
+  dobierz({tekst, tytul}) {
+    const P = this.szkicMowy(tekst), {V, W} = this.spisSlow(), ile = W.length, wer = t => wersetyW(t).flatMap(x => x.W.map(w => [x.b, x.c, w].join())), wW = this._wW?.W === W ? this._wW : this._wW = {W, m: new Map()};
+    if (!wW.m.size) for (const l of W) for (const k of l.x.includes(':') ? wer(l.x) : []) { const a = wW.m.get(k); if (a) a.push(l); else wW.m.set(k, [l]); }
+    const pam = new Map(), waz = t => [...new Set(slowa(t))].filter(w => w.length > 3 && !ZBEDNE.has(w) && !POSPOLITE.has(w) && !SZKICOWE.has(w)), slowo = w => { if (!pam.has(w)) { const {S, popr} = this.odmiany(w); let k = 0; if (popr) S.clear(); for (const v of S.keys()) k += V.get(v).length; pam.set(w, {S, idf: S.size ? Math.log(1 + ile / (k + 1)) : 0}); } return pam.get(w); };
+    let czesc = ''; const wT = waz(tytul || ''), naj = new Map(), wy = P.map((p, i) => { if (p.nag) czesc = p.t; return {...p, i, czesc: p.nag ? '' : czesc, prop: []}; });
+    for (const p of wy) {
+      const M = new Map(), wl = waz(p.t), dol = new Set([...waz(p.czesc), ...wT].filter(w => !wl.includes(w))); if (p.nag && wy[p.i + 1] && !wy[p.i + 1].nag) continue;
+      for (const [w, waga] of [...wl.map(w => [w, 1]), ...[...dol].map(w => [w, .45])]) { const {S, idf} = slowo(w), naS = new Map(); for (const [v, x] of S) for (const l of V.get(v)) if (x > (naS.get(l) || 0)) naS.set(l, x); for (const [l, x] of naS) { const o = M.get(l) || {s: 0, k: 0}; o.s += x * idf * waga; if (waga === 1 && x > .5) o.k++; M.set(l, o); } }
+      const tem = new Set(this.tematyMysli([p.t, p.czesc, tytul || ''].join('. ')).slice(0, 5).map(x => x.g)); for (const l of W) if (M.has(l)) for (const w of [...wl, ...dol]) if ([...l.wt].some(v => v.startsWith(pien(w)))) { M.get(l).s += 1.5; break; }
+      for (const k of new Set(wer(p.t))) for (const l of wW.m.get(k) || []) { const o = M.get(l) || {s: 0, k: 0}; o.s += 6; o.k += 2; M.set(l, o); }
+      const wid = new Set(), T = {}, wez = k => [...M].filter(([l, o]) => o.k >= k && l.x.length < 900 && l.sek !== 'Wykłady i dłuższe notatki').map(([l, o]) => [l, o.s / Math.sqrt(16 + l.w.size) * (tem.has(l.g) ? 1.4 : 1)]).sort((a, b) => b[1] - a[1]); let L = wez(Math.min(2, wl.length)); if (L.length < 6) L = L.concat(wez(1).slice(0, 20));
+      for (const [l, s] of L) { if (wid.has(l.n)) continue; wid.add(l.n); const r = rodzajM(l); if ((T[r] = (T[r] || 0) + 1) > 8) continue; p.prop.push({guid: l.st, gal: l.g, temat: this._gal.get(l.g).nazwa, tekst: l.x, rodzaj: r, s}); if (p.prop.length >= 30) break; }
+      for (const m of p.prop) if (m.s > (naj.get(m.tekst)?.s || 0)) naj.set(m.tekst, {s: m.s, i: p.i});
+    }
+    for (const p of wy) p.prop = p.prop.filter(m => naj.get(m.tekst).i === p.i); return wy;
+  },
   auto_dopisz(d) {
     if (d.ucz) { const k = normS(d.ucz.et), s = (this.D.etgal.get(k) || []).filter(x => x !== d.ucz.gal); if (d.ucz.tak) s.push(d.ucz.gal); this.ust('etgal', k, s.length ? s : undefined); this._wer++; }
     for (const x of d.strony) { const g = this.stronaT(x.gal); if (x.pusta) { if (g) this.usun(g); } else this.temat_dopisz(x); }
-    if (d.wpisy) { this.ust('meta', 'nowe', {kiedy: d.kiedy || new Date().toISOString(), wpisy: d.wpisy, ai: d.ai ?? this.meta('nowe')?.ai * (d.kiedy ? 1 : 0)}); const Z = new Map(); for (const w of d.wpisy) Z.set(w.guid, (Z.get(w.guid) ?? true) && (w.stan === 'dopisz' || w.stan === 'jest' || w.stan === 'slabe')); for (const [g, ok] of Z) if (ok && this.n.has(g)) this.ust('przejrzane', g, 1); }
+    if (d.wpisy) { this.ust('meta', d.kl || 'nowe', {kiedy: d.kiedy || new Date().toISOString(), wpisy: d.wpisy, ai: d.ai ?? this.meta(d.kl || 'nowe')?.ai * (d.kiedy ? 1 : 0)}); const Z = new Map(); for (const w of d.wpisy) Z.set(w.guid, (Z.get(w.guid) ?? true) && (w.stan === 'dopisz' || w.stan === 'jest' || w.stan === 'slabe')); for (const [g, ok] of Z) if (ok && this.n.has(g)) this.ust('przejrzane', g, 1); }
   },
   etykietaUczaca(g) { const E = [...(this.n.get(g)?.tagi || [])].filter(t => !OGOLNE.test(normS(t))); return E.length === 1 ? E[0] : null; },
   temat_dopisz(d) {
