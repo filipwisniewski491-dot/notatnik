@@ -38,11 +38,11 @@ const schematMysli = ids => obiekt({notatki: lista_(obiekt({nr: {type: 'integer'
 const SCHEMAT_POWT = obiekt({powtorki: lista_(obiekt({nowa: {type: 'integer'}, jak: {type: 'integer'}}))});
 
 /* u: {klucz, model}; licz(usd) dostaje koszt każdej odpowiedzi, stop() mówi, czy przerwano. */
-async function zapytajAI(u, {system, dane, schemat, wysilek = 'medium'}, licz = () => {}, stop = () => false) {
+async function zapytajAI(u, {system, dane, schemat, wysilek = 'medium', obraz}, licz = () => {}, stop = () => false) {
   const m = AI_MODELE[u.model]; let zapas = m.zapas, zle = 0;
   for (let proba = 0; ; proba++) {
     if (stop()) throw new BladAI('stop', 'Przerwano.');
-    const body = {model: m.id, max_tokens: 16000, system: [{type: 'text', text: system, cache_control: {type: 'ephemeral'}}], messages: [{role: 'user', content: JSON.stringify(dane)}], output_config: {effort: wysilek, format: {type: 'json_schema', schema: schemat}}}, h = {'content-type': 'application/json', 'x-api-key': u.klucz, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true'};
+    const body = {model: m.id, max_tokens: 16000, system: [{type: 'text', text: system, cache_control: {type: 'ephemeral'}}], messages: [{role: 'user', content: obraz ? [{type: 'image', source: {type: 'base64', media_type: 'image/jpeg', data: obraz}}, {type: 'text', text: JSON.stringify(dane)}] : JSON.stringify(dane)}], output_config: {effort: wysilek, format: {type: 'json_schema', schema: schemat}}}, h = {'content-type': 'application/json', 'x-api-key': u.klucz, 'anthropic-version': '2026-10-21', 'anthropic-dangerous-direct-browser-access': 'true'};
     if (zapas) { body.fallbacks = 'default'; h['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }
     let r, j; try { r = await fetch(AI_ADRES + 'messages', {method: 'POST', headers: h, body: JSON.stringify(body)}); j = await r.json(); }
     catch { if (proba >= 3) throw new BladAI('siec', 'Brak połączenia z Claude. Sprawdź internet.'); await pauza(1500 * 2 ** proba); continue; }
