@@ -125,7 +125,7 @@ function podpowiedzi() {
 /* Na stronie myśl ma na końcu strzałkę do źródła, więc porównuje same litery i cyfry. */
 const znajdzWiersz = tekst => { const f = t => t.replace(/[^\p{L}\p{N}]/gu, ''), a = f(tekst), L = [...$('#tresc').querySelectorAll('li,p')]; return L.find(x => f(x.textContent) === a) || L.find(x => f(x.textContent).startsWith(a)); };
 async function doMysli(guid, tekst) {
-  await otworz(guid); const c = znajdzWiersz(tekst); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); }
+  await otworz(guid); const c = znajdzWiersz(tekst), wq = wersetZ($('#szukaj').value); if (wq) return pokazWTekscie(wq, c); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); }
 }
 const ciecie = t => t.length <= 70 ? t.length : (t.lastIndexOf(' ', 70) > 20 ? t.lastIndexOf(' ', 70) : 70);
 function rysuj() {
@@ -142,7 +142,7 @@ $('#wyniki').onclick = bezp(async e => {
   const g = e.target.closest('.poz')?.dataset.g; if (!g) return;
   if (zazn) { zazn.has(g) ? zazn.delete(g) : zazn.add(g); return rysuj(); }
   if (filtr.widok === 'kosz') return okno('<h2>Przywrócić notatkę?</h2><p>Wróci na swoje miejsce razem z etykietami.</p>', 'Przywróć', async () => { await zrob('przywroc', {guid: g}); await odswiez(); await otworz(g); });
-  await otworz(g);
+  await otworz(g); const wq = wersetZ($('#szukaj').value); if (wq) pokazWTekscie(wq);
 });
 $('#wyniki').onscroll = bezp(async e => { const t = e.target; if (lista.length < razem && !t.w && t.scrollTop + t.clientHeight > t.scrollHeight - 500) { t.w = 1; try { await wczytaj(true); } finally { t.w = 0; } } });
 $('#szukaj').onfocus = podpowiedzi; $('#szukaj').onblur = () => setTimeout(podpowiedzi, 150); $('#szukaj').onkeydown = e => { if (e.key === 'Enter') { pamietaj(); e.target.blur(); } };
@@ -219,15 +219,16 @@ addEventListener('popstate', () => { if (document.body.classList.contains('nota'
 /* Skąd przyszedłeś, gdy z okienka wersetu przechodzisz do innej notatki. */
 let slad = [];
 async function otworz(g, zeSladem) {
-  if (!zeSladem) slad = [];
+  if (!zeSladem) slad = []; celW = null;
   await zapisz(); const n = await api('/api/notatka?guid=' + encodeURIComponent(g)); akt = n; akt.brudna = false; wejdz();
   $('#edytor').innerHTML = `<div class="pasek"><button id="wroc">‹ Lista</button><span class="od"></span><span id="zapis">Zapisane</span>${n.stronaTematu ? '' : '<button id="rozdziel" title="Rozdziel myśli do tematów">Rozdziel</button>'}<button id="skup">Skupienie</button></div><nav id="spis" aria-label="Działy w tej notatce" hidden></nav>
   <div class="kartka"><textarea id="tytul" rows="1" placeholder="Tytuł" aria-label="Tytuł"></textarea>
   ${n.zrodlo ? `<div class="meta"><span>${esc(n.zrodlo)}</span>${n.url ? `<a href="${esc(n.app)}">Otwórz w JW Library</a><a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">jw.org</a>` : ''}</div>` : ''}
   <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść notatki" data-pusta="Zacznij pisać"></div></div>
   <div class="et" id="et"></div><div class="boczne" id="boczne"></div>
-  <div class="narz"><div id="juz" hidden><button data-pokaz="1"></button><button class="iks" data-x="1" aria-label="Zamknij">×</button></div><div id="panel" hidden></div><div class="guz"><button data-k="-1" aria-label="Cofnij" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9"/></svg></button><button data-k="1" aria-label="Ponów" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h5"/></svg></button><button data-p="aa" aria-label="Czcionka, rozmiar i tło">Aa</button><button data-n="bold" aria-label="Pogrubienie"><b>B</b></button><button data-p="farby" aria-label="Zakreślacz"><span class="zakr">A</span></button><button data-n="ul" aria-label="Lista punktowana">•&thinsp;—</button><button data-p="wiecej" aria-label="Więcej">•••</button></div></div>`;
+  <div class="narz"><div id="wnast" hidden><span></span><button data-wn="-1" aria-label="Poprzednie miejsce">‹</button><button data-wn="1" aria-label="Następne miejsce">›</button><button class="iks" data-wx="1" aria-label="Zgaś podświetlenie">×</button></div><div id="juz" hidden><button data-pokaz="1"></button><button class="iks" data-x="1" aria-label="Zamknij">×</button></div><div id="panel" hidden></div><div class="guz"><button data-k="-1" aria-label="Cofnij" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11H9"/></svg></button><button data-k="1" aria-label="Ponów" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5.5 5.5 0 0 0 0 11h5"/></svg></button><button data-p="aa" aria-label="Czcionka, rozmiar i tło">Aa</button><button data-n="bold" aria-label="Pogrubienie"><b>B</b></button><button data-p="farby" aria-label="Zakreślacz"><span class="zakr">A</span></button><button data-n="ul" aria-label="Lista punktowana">•&thinsp;—</button><button data-p="wiecej" aria-label="Więcej">•••</button></div></div>`;
   $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); wys(); etykiety(); boczne(); czyPusta(); noweKroki();
+  $('#wnast').onclick = e => { const b = e.target.closest('button'); if (!b || !celW) return; if (b.dataset.wx) { celW = null; return zolte(); } const ile = trafW().length; celW.i = (celW.i + +b.dataset.wn + ile) % ile; doSzukanego(); };
   if ($('#rozdziel')) $('#rozdziel').onclick = bezp(rozdziel);
   $('#skup').onclick = () => skupienie(!document.body.classList.contains('skup')); skupienie(document.body.classList.contains('skup'));
   $('.guz').addEventListener('click', e => { const k = e.target.closest('[data-k]'); if (k) { panel(''); return cofnij(+k.dataset.k); } const p = e.target.closest('[data-p]')?.dataset.p; panel(p && $('#panel').dataset.co !== p ? p : ''); });
@@ -309,7 +310,30 @@ function podkresl() {
     for (const w of W) { const r = document.createRange(); r.setStart(...gdzie(w.i)); r.setEnd(...koniec(w.k)); if (!r.startContainer.parentElement.closest('a')) miejscaW.push([r, w]); }
   }
   if (window.Highlight && CSS.highlights) CSS.highlights.set('werset', new Highlight(...miejscaW.map(x => x[0])));
+  zolte();
 }
+/* ---- szukany werset ----
+   Otwiera notatkę w miejscu wersetu i zaznacza go na żółto. To też nakładka, treść notatki się nie zmienia. */
+let celW = null;
+const tenW = x => x.b === celW.w.b && x.c === celW.w.c && x.W.some(v => celW.w.W.includes(v)), trafW = () => celW ? miejscaW.filter(x => tenW(x[1])).map(x => x[0]) : [];
+function zolte() {
+  const T = trafW(), e = $('#wnast'); if (celW && celW.i >= T.length) celW.i = 0;
+  if (window.Highlight && CSS.highlights) { const t = T[celW?.i]; CSS.highlights.set('szukane', new Highlight(...T.filter(x => x !== t))); const b = new Highlight(...(t ? [t] : [])); b.priority = 2; CSS.highlights.set('szukany', b); }
+  if (e) { e.hidden = !T.length; if (T.length) { $('#wnast span').textContent = celW.w.nazwa + (T.length > 1 ? ` · ${celW.i + 1} z ${T.length}` : ''); for (const b of e.querySelectorAll('[data-wn]')) b.hidden = T.length < 2; } }
+  return T;
+}
+function doSzukanego() {
+  const r = zolte()[celW?.i], p = $('#edytor'); if (!r) return; const q = r.getBoundingClientRect(), o = p.getBoundingClientRect(); p.scrollTop += q.top - o.top - p.clientHeight * .3;
+  if (!window.Highlight || !CSS.highlights) r.startContainer.parentElement.closest('p,li,h2,h3,blockquote')?.animate?.([{background: '#ffd84d'}, {background: 'transparent'}], 4000);
+}
+/* „wiersz” to stuknięta myśl: najpierw werset w niej, dopiero potem pozostałe miejsca. */
+function pokazWTekscie(w, wiersz) {
+  celW = {w, i: 0}; podkresl(); const T = trafW(), i = wiersz ? T.findIndex(r => wiersz.contains(r.startContainer)) : 0;
+  if (i < 0 || !T.length) { wiersz?.scrollIntoView({block: 'center'}); if (i < 0) zolte(); return; } celW.i = i; doSzukanego(); requestAnimationFrame(() => celW && doSzukanego());
+}
+const wersetZ = q => { const t = (q || '').trim().replace(/\p{L}/u, l => l.toUpperCase()), w = wersetyW(t)[0]; return w && w.i === 0 && w.k === t.length ? w : null; };
+/* Fragment notatki wokół wersetu, z wersetem na żółto. */
+const zWersetem = (t, w) => { const x = wersetyW(t).find(x => x.b === w.b && x.c === w.c && x.W.some(v => w.W.includes(v))); return x ? esc(t.slice(0, x.i)) + '<mark class="zol">' + esc(t.slice(x.i, x.k)) + '</mark>' + esc(t.slice(x.k)) : esc(t); };
 const wersetTu = (x, y) => miejscaW.find(([r]) => [...r.getClientRects()].some(q => x >= q.left - 3 && x <= q.right + 3 && y >= q.top - 4 && y <= q.bottom + 4))?.[1];
 /* Podczas pisania dotknięcie wersetu ma ustawiać kursor, a nie otwierać okienko. */
 {
@@ -327,8 +351,8 @@ async function pokazWerset(w) {
   const wiecej = (n, k) => n > 0 ? `<button class="link" data-w="${k}">Pokaż jeszcze ${n}</button>` : '';
   const rys = () => `<h2>${esc(w.nazwa)}</h2>${tekstW}<div class="wer-a">${TW.length ? '' : `<a class="gl" href="${esc(w.app)}">Czytaj w JW Library</a>`}<a class="zw" href="jwlibrary:///${esc(stud)}">Komentarze w JW Library</a><a class="zw" href="https://www.jw.org/${esc(stud)}" target="_blank" rel="noopener noreferrer">jw.org</a></div>
     ${nowaG ? `<p class="bzap">✓ Zapisane. <button class="link" data-roz="1">Rozdziel do tematów</button></p>` : ''}<textarea id="bw-t" rows="3" placeholder="Twoja myśl do tego wersetu" aria-label="Twoja myśl do tego wersetu">${esc(dop)}</textarea><button class="gl szer" data-dod="1">Dodaj notatkę</button>`
-    + (r.mysli.length ? `<h3>Myśli z ${akt ? 'innych' : 'Twoich'} tematów (${r.mysli.length})</h3><div class="wyb">${r.mysli.slice(0, ileM).map((m, i) => `<button data-m="${i}">${esc(m.tekst)}<small>${esc(m.temat)}</small></button>`).join('')}</div>${wiecej(r.mysli.length - ileM, 'm')}` : '')
-    + (r.noty.length ? `<h3>Twoje notatki (${r.noty.length})</h3><div class="wyb">${r.noty.slice(0, ileN).map((n, i) => `<button data-o="${i}">${n.tytul ? `<b>${esc(n.tytul)}</b> ` : ''}${esc(n.skrot)}<small>${n.przy ? 'zapisana przy tym wersecie' : 'wymienia ten werset'}</small></button>`).join('')}</div>${wiecej(r.noty.length - ileN, 'n')}` : '')
+    + (r.mysli.length ? `<h3>Myśli z ${akt ? 'innych' : 'Twoich'} tematów (${r.mysli.length})</h3><div class="wyb">${r.mysli.slice(0, ileM).map((m, i) => `<button data-m="${i}">${zWersetem(m.tekst, w)}<small>${esc(m.temat)}</small></button>`).join('')}</div>${wiecej(r.mysli.length - ileM, 'm')}` : '')
+    + (r.noty.length ? `<h3>Twoje notatki (${r.noty.length})</h3><div class="wyb">${r.noty.slice(0, ileN).map((n, i) => `<button data-o="${i}">${n.tytul ? `<b>${esc(n.tytul)}</b> ` : ''}${zWersetem(n.skrot, w)}<small>${n.przy ? 'zapisana przy tym wersecie' : 'wymienia ten werset'}</small></button>`).join('')}</div>${wiecej(r.noty.length - ileN, 'n')}` : '')
     + (r.mysli.length + r.noty.length ? '' : `<p class="male">Nie masz jeszcze ${akt ? 'innych ' : ''}notatek do tego wersetu.</p>`);
   const klik = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; dop = $('#bw-t')?.value || '';
@@ -336,7 +360,7 @@ async function pokazWerset(w) {
     if (b.dataset.roz) { $('#okno').close(); if (akt) slad.push({guid: akt.guid, y: $('#edytor').scrollTop}); else bib.y = $('#edytor').scrollTop; await otworz(nowaG, true); if (bylBib) powrot = 'biblia'; return rozdziel(); }
     if (b.dataset.w) { b.dataset.w === 'm' ? ileM = 1e4 : ileN = 1e4; const y = $('#okno').scrollTop; okno(rys(), null, null, klik); $('#okno').scrollTop = y; return; }
     const m = r.mysli[b.dataset.m], n = r.noty[b.dataset.o]; if (!m && !n) return; $('#okno').close(); if (akt) slad.push({guid: akt.guid, y: $('#edytor').scrollTop}); else bib.y = $('#edytor').scrollTop; await otworz((m || n).guid, true); if (bylBib) powrot = 'biblia';
-    if (m) { const c = znajdzWiersz(m.tekst); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2200); } }
+    pokazWTekscie(w, m && znajdzWiersz(m.tekst));
   });
   okno(rys(), null, null, klik); $('#okno').classList.add('ow'); $('#okno').onclose = () => $('#okno').classList.remove('ow'); $('#okno').scrollTop = 0;
 }

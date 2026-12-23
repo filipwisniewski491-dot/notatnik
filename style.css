@@ -113,6 +113,8 @@ button,nav,.kg,.kd,small{-webkit-user-select:none;user-select:none}
 /* wersety */
 ::highlight(werset){color:light-dark(#0b6670,#7fd3dc);text-decoration:underline;text-decoration-color:light-dark(#0b667080,#7fd3dc80)}
 .ow h3{margin:22px 0 4px}.ow .wyb button{padding:10px 0;border-bottom:1px solid var(--lin);border-radius:0;font-size:16px;line-height:1.4}.ow .wyb small{display:block;color:var(--sz);font-size:13px;margin-top:2px}.wer-a{display:flex;gap:10px;flex-wrap:wrap}.wer-a a{text-decoration:none;border-radius:9px;min-height:44px;display:flex;align-items:center}.wer-a .zw{color:inherit}
+::highlight(szukane){background-color:#ffd84d70}::highlight(szukany){background-color:#ffd84d;color:#1c1600}mark.zol{background:#ffd84d;color:#1c1600;border-radius:3px;padding:0 2px}
+#wnast:not([hidden]){display:flex;align-items:center;gap:2px;width:fit-content;max-width:100%;margin:0 auto 6px;padding:2px 4px 2px 14px;border-radius:22px;background:var(--et);color:var(--ink);font-size:15px;font-weight:600}#wnast span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#wnast button{min-width:44px;min-height:44px;font-size:22px;padding:0;flex:none}#wnast [hidden]{display:none}body.klaw #wnast,body.skup #wnast{display:none!important}
 /* pasek narzędzi: na telefonie i przy otwartej klawiaturze tworzy z kartką jedną płaszczyznę */
 .guz svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block;margin:auto}.guz button:disabled{opacity:.28}
 body.klaw{background:var(--tlo)}html:has(body.klaw){background:var(--tlo)}

@@ -48,6 +48,11 @@ function wersetyW(t) {
     }
   } return wy;
 }
+/* W długiej notatce skrót pokazuje miejsce, w którym jest werset, a nie początek. */
+function okolicaW(t, b, c, S) {
+  const x = t.length > 160 && t.includes(c + ':') && wersetyW(t).find(x => x.b === b && x.c === c && x.W.some(v => S.has(v))); let od = x && x.k > 150 ? x.i - 70 : 0; if (od > 0) od = t.indexOf(' ', od) + 1 || od; if (x && od > x.i) od = x.i;
+  return (od ? '…' : '') + t.slice(od, Math.max(od + 160, x ? x.k : 0)).replace(/\s+/g, ' ') + (od + 160 < t.length ? '…' : '');
+}
 const guid = () => crypto.randomUUID().toUpperCase();
 const klucz = (g, t) => g + '\u0001' + t;
 
@@ -252,7 +257,7 @@ class Silnik {
     for (const n of this.n.values()) {
       if (n.guid === poza) continue; const gal = strony.get(n.guid);
       if (gal) { if (n.tresc.includes(c + ':')) for (const l of n.tresc.split('\n')) if (ma(l)) mysli.push({guid: n.guid, gal, temat: n.tytul.trim(), tekst: l.replace(/^[•☐☑\s]+/, '')}); continue; }
-      const przy = n.b === b && n.c === c && S.has(n.w); if ((przy || ma(n.tytul + '\n' + n.tresc)) && (n.nt || n.nc)) noty.push({guid: n.guid, tytul: n.tytul.trim(), skrot: n.tresc.trim().slice(0, 160).replace(/\s+/g, ' '), przy, tz: n.tz});
+      const przy = n.b === b && n.c === c && S.has(n.w); if ((przy || ma(n.tytul + '\n' + n.tresc)) && (n.nt || n.nc)) noty.push({guid: n.guid, tytul: n.tytul.trim(), skrot: okolicaW(n.tresc.trim(), b, c, S), przy, tz: n.tz});
     }
     return {mysli, noty: noty.sort((x, y) => y.przy - x.przy || y.tz - x.tz)};
   }
