@@ -36,7 +36,7 @@ function brakiMowy(C) {
 /* Myśli pod punktem. Gdy punkt ma kilka zdań, każde dostaje swoje. Zaznaczone widać zawsze. */
 function grupyM(p, L, zazn, wiec) {
   const ile = (p.zd ? 2 : 3) + wiec * 6, D = p.zd ? [...p.zd.map((t, n) => [t, L.filter(([m]) => m.z === n)]), ['', L.filter(([m]) => m.z === undefined)]] : [['', L]];
-  return D.map(([t, X]) => { const zaz = X.filter(([m]) => zazn(m)), r = X.filter(x => !zaz.includes(x) && (wiec || !x[0].blisko)).slice(0, Math.max(0, ile - zaz.length)); return {t, V: X.filter(x => zaz.includes(x) || r.includes(x))}; });
+  return D.map(([t, X]) => { const zaz = X.filter(([m]) => zazn(m)), r = X.filter(x => !zaz.includes(x)).slice(0, Math.max(0, ile - zaz.length)); return {t, V: X.filter(x => zaz.includes(x) || r.includes(x))}; });
 }
 /* ---- dokładniejsze dobieranie z Claude ----
    Claude dostaje cały szkic i kandydatów do każdego punktu, a odsyła tylko ich numery. Tekst myśli zostaje taki, jaki jest w notatkach. */

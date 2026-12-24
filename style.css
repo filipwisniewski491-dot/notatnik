@@ -206,3 +206,4 @@ body.pisanie #edytor>:is(.et,.boczne).pust{display:none}body.pisanie .pasek .iko
 body.pisanie .boczne{display:none}.boczne summary{min-height:44px;display:flex;align-items:center;color:var(--sz);font-size:15px;cursor:pointer;list-style:none}.boczne summary::-webkit-details-marker{display:none}.boczne summary::after{content:"›";font-size:20px;margin-left:8px;transition:transform .15s}.boczne details[open] summary::after{transform:rotate(90deg)}
 .mwi summary{min-height:52px;display:flex;align-items:center;color:var(--akc);font-weight:600;font-size:17px;cursor:pointer;list-style:none}.mwi summary::-webkit-details-marker{display:none}.mwi[open] summary{color:var(--sz)}
 .brakT{background:var(--am);border-radius:14px;padding:14px 16px;margin:12px 0}.brakT p{margin:6px 0 12px;font-size:15px}
+@media(max-width:899px),(max-height:480px){#edytor:has(+#mysli.otw) .narz{display:none}}
