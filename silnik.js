@@ -418,7 +418,7 @@ class Silnik {
   mowy() { return (this.meta('mowy') || []).filter(m => m.tekst && !(m.guid && this.n.has(m.guid))).sort((a, b) => czas(b.kiedy) - czas(a.kiedy)); }
   mowaZapisz(d) {
     const L = this.meta('mowy') || [], s = L.find(m => m.id === d.id); if (d.guid && !s) return;
-    this.ust('meta', 'mowy', [...L.filter(m => m !== s), d.usun ? {id: d.id, usun: 1, kiedy: teraz()} : d.guid ? {...s, guid: d.guid} : {id: d.id, tytul: d.tytul, tekst: d.tekst, wyb: d.wyb || [], poz: d.poz || 0, otw: d.otw, wid: d.wid, notatki: d.notatki, wst: d.wst, zak: d.zak, ile: d.ile, kiedy: d.kiedy || teraz()}]);
+    this.ust('meta', 'mowy', [...L.filter(m => m !== s), d.usun ? {id: d.id, usun: 1, kiedy: teraz()} : d.guid ? {...s, guid: d.guid} : {id: d.id, tytul: d.tytul, tekst: d.tekst, wyb: d.wyb || [], poz: d.poz || 0, otw: d.otw, wid: d.wid, notatki: d.notatki, wst: d.wst, zak: d.zak, ai: d.ai, ile: d.ile, kiedy: d.kiedy || teraz()}]);
   }
   /* Wygłoszone przemówienia. Usunięty wpis zostawia ślad, żeby nie wrócił z drugiego urządzenia. */
   wygloszone() { return (this.meta('wyglosz') || []).filter(w => !w.usun).sort((a, b) => a.kiedy < b.kiedy ? 1 : a.kiedy > b.kiedy ? -1 : 0); }

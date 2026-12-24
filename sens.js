@@ -5,10 +5,10 @@
 const KONC = /(?:osciami|osciach|oscia|osci|osc|iami|ami|iach|ach|ego|emu|owie|owi|ych|ich|ymi|imi|iem|iej|ej|em|om|ow|ie|ia|iu|a|e|i|o|u|y)$/;
 const trzon = w => { if (w.length < 5) return w; for (let i = Math.min(7, w.length - 4); i > 0; i--) if (KONC.exec(w.slice(-i))?.[0].length === i) return w.slice(0, -i).slice(0, 8); return w.slice(0, 8); };
 const OGOLNY = 'Do całego przemówienia', PROG = .38;
-const PUSTE = new Set('stale pamietaj pamietac prawdziwy prawdziwa prawdziwe prawdziwych znalezc mozesz nawzajem dniu dnia mowca mowcy uwaga poradz radzic poradzic radzimy zapewnic zapewnia przynosi przyniesc przebywac korzystac dbac robic zrobic  szkic wstep zakonczenie minut odczytaj przeczytaj zobacz omow wyjasnij uwypuklij podkresl wykaz pokaz zachec zachecaj uwydatnij zwroc zwracac uwage przyklad przyklady rowniez moc moze mozna mozemy byc bylo byli bedzie swoj swoje swego swych wlasny inny inne innych wiele wielu osob osoba osoby ludzie ludzi ludziom czlowiek jehowa jehowy jehowie jehowe bog boga bogu bogiem bozy boze bozego bozej bozym chrzescijanin chrzescijanie chrzescijan swiadkowie swiadek swiadkow sposob rzecz rzeczy sprawa sprawy czas czasu dzien dzis dzisiaj teraz rok lat lata raz zawsze nigdy naprawde dlatego poniewaz dzieki wedlug wobec wsrod miedzy podczas kazdy kazdego wszystko wszystkim wszystkich nasz nasze nasza naszych naszego naszym twoj twoje twoja twojego'.split(' ').map(w => trzon(w)));
+const PUSTE = new Set('nam lub obecny obecnego obecnie musimy musisz musi musza musieli powinna powinny powinni powinien powinnismy swoim swoimi zgodne zgodnie odpowiednie odpowiedni pewna pewny pewnosc stanowi stanie zostana zostanie zostac wzgledem wzgledu mozliwosci mozliwe niektorzy niektorych niektore rozne roznych czym wielki wielka wielkiej wieksza wiekszosc najwieksza najwiekszy czesto bedziemy bedziesz niej dokladnie dokladna wkrotce podobnie podobne miec wymaga podstawie sytuacji sytuacje chociaz wazne wazna wazny wazniejsze tej bozych boza zarowno calym cala calej cale caly dotyczace dotyczy niezbedne wlasciwe wlasciwie powod powodu wszelkie bardziej przedstawia ostatnie znaczenie znaczenia ciebie praktyczne wskazuje pelne pelna calkowicie calkowita rzeczywistosci rzeczywiscie zdecydowany wprowadza prowadzi prowadza prowadzic zwiazane zwiazanych coraz osobiste osobiscie dzisiejsze dzisiejszym chetnie zadne zadnego chca chcac stosowanie szczegoly szczegolnie kieruje jednak wynik wynika posluguje dziedzinie posrednictwem skorzystac zebysmy oznacza oznaczac traktowac traktuje krotko nalezy ogromne potrafi dal zalezy taki takiej takich takim trwale soba udzial ludzmi podaje nia cie temat istnieje istniec zapewniac nimi przyczyny nowym nowe nowa jedyny jedynie czlonkowie pragnie pragna najlepsze najlepszy zawarte pierwszy pierwszym pierwsi potrzebne codziennie forma formy wydarzenia mialo zle staraj starania pomogl potwierdza wyraznie drugi drugiej drugim pozwoli pozwala pozwolil gleboko uwaza uwazaja opowiedz powszechne rodzaj rodzaje przeszlosci podejmowac dni dniach dowiaduja dowiadujemy dowiedziec zastosowanie badz badzmy ona ono one oni stosunek zachowanie mnostwo latwo latwiej unikaj unikac zachowuj zachowujmy zachowywac zachowac role roli jakies jakas jakim jakich kres fakty faktow prosi dowodzi niezwykle lepiej lepsze informacje pokazuje pokazal pokazac znacznie posluzy oparte opiera opierac niezawodne lecz chodzi kilku kilka mieli przeciwienstwie fizyczne potezne niedlugo udziela konsekwentnie dawne konkretne okazywac okazujemy okazywania okazuje okazywali okazal wylacznie majac dniu glowne krok opisane opisuje artykul nami sami samym samego kraju ogranicza pochodzi wciaz zamiast zbyt razem nastapi trzy bysmy kim powaznie istota chwili prostu proste godne kierowac trwac postepuja postepuj postepowac postepowanie znajduja znajduje cudowne mocno element widac brak koniecznie niewlasciwe ciagle dwa dwoch odnosi wykonywac pozostaje pozostal pomoga wie wiemy zaczela dlugo pieknie liczba zastanawiaj nastawienie nadchodzace szybko ponad zawiera pozniej przynosza wyraza celu niech szukac szuka stac wynikajace pozwalajmy staja umozliwic oddaje oddaja przekazac wyznaczone dowiodl jestes jestesmy rozumie rozumiem zmienil sprowadzic znajdziemy swa rezultaty wystarczy zapisane widoczne zabiegaj pewien przeciw przeciwko rozwijac rozwijaj istotne wyjatkowe trzymac dostrzec dostrzegac oczach slusznie ciagu wielkiego powstrzymac dokonal skutecznie osiagnac czyms kwestie dodatkowe istnienie twoim stawia stosuja stosowac zanim nadal uwaznie wydaje udostepnia robimy robil otwarcie utrzymywac utrzymuja kazdym odniesc ostateczne kluczowe dostepne uczestniczyc budujace skoro ktoremu ktorymi niedawno realne przede fragment podejmuj dzialac tresc dostarcza analizowac okolicznosci uznaje dac dala daja aktywnie zrownowazone uwzgledniac bedac wysoko srodki roznica stosowne poczatku zwlaszcza przyjmuja wplywac wplyw wplywa nadejdzie pojawil sprawil sprawic wyjasnia wspolczesne tysiace przestal ile czuc wychodzi okreslone ogole ukazuje obejmuje mysl stojcie patrzcie patrzmy wam konczy dzieje swiadomy zaspokaja zaspokajac przyszlosci scisle podzial trzymaj przewidziano podane omawiac min punkt punkty ilustracja ilustracje podrecznik strona wyklad wyklady wyglaszajacy przeanalizuj ramka przypis teokratyczna dwa mateusza jana efezjan rzymian koryntian hebrajczykow przyslow psalm izajasza tymoteusza powtorzonego objawienia stale pamietaj pamietac prawdziwy prawdziwa prawdziwe prawdziwych znalezc mozesz nawzajem dniu dnia mowca mowcy uwaga poradz radzic poradzic radzimy zapewnic zapewnia przynosi przyniesc przebywac korzystac dbac robic zrobic  szkic wstep zakonczenie minut odczytaj przeczytaj zobacz omow wyjasnij uwypuklij podkresl wykaz pokaz zachec zachecaj uwydatnij zwroc zwracac uwage przyklad przyklady rowniez moc moze mozna mozemy byc bylo byli bedzie swoj swoje swego swych wlasny inny inne innych wiele wielu osob osoba osoby ludzie ludzi ludziom czlowiek jehowa jehowy jehowie jehowe bog boga bogu bogiem bozy boze bozego bozej bozym chrzescijanin chrzescijanie chrzescijan swiadkowie swiadek swiadkow sposob rzecz rzeczy sprawa sprawy czas czasu dzien dzis dzisiaj teraz rok lat lata raz zawsze nigdy naprawde dlatego poniewaz dzieki wedlug wobec wsrod miedzy podczas kazdy kazdego wszystko wszystkim wszystkich nasz nasze nasza naszych naszego naszym twoj twoje twoja twojego'.split(' ').map(w => trzon(w)));
 /* Pojęcia: różne słowa o tej samej treści. „Troski”, „zmartwienia” i „niepokój” liczą się jak jedno. Znak = oznacza całe słowo. */
 const POJECIA = `problem klopot trudnosc trudnych przeciwnosc =proba =proby =prob =probie =probach =probami doswiadcza wyzwani ciezk nieszczesc
-trosk zmartwien zamartwi martwi niepokoj lek= obaw stres zatroskan
+trosk zmartwien zamartwi martwi niepokoj lek= lekiem= lekow= leku= obaw stres zatroskan
 strach =bac =boi =boje =bojmy =bali =bal przeraz odwag odwazn smial
 smut przygneb depres zalam rozpacz placz plak lzy lzami przybit
 zalob zmarl utrat bliskiej pogrzeb osieroc wdow
@@ -61,11 +61,11 @@ niemoral rozpust cudzol nierzad pornograf wszeteczn czystosc_moral seks
 alkohol pijanst narkot nalog uzalez tyton pali
 rozryw film muzyk gry= gier= internet telewiz serial portale
 towarzyst rowiesnik zle_towarz przyjaciol przyjaciel przyjazn przyjaci kolega koledz
-swiat_szatan duch_swiata tego_swiata swieck swiatow neutral polityk
+swiat_szatan duch_swiata tego_swiata czescia_swiata czesci_swiata wplyw_swiata kochac_swiat swieck swiatow neutral polityk
 pieniadz pienied finans zarob material bogact majat ubost bied= bieda biedny dobra_material konsump
 prac= praca pracy prace zawod= zawodow pracodaw zatrudn pracown szef
 wyksztalc studia uczelni szkol= szkola szkole szkoly uniwers
-malzen maz= mezowie mezow mezem zona zony zone zon= wspolmalz slub rozwod
+malzen maz= meza mezu mezowi mezowie mezow mezem mezom zona zony zone zonie zonom zonat zon= wspolmalz slub rozwod
 rodzin rodzic ojciec= ojcow ojca= matka matki matke wychow
 dzieck dzieci syn= syna synow corka corki corke
 mlodz mlodzi nastolat mlody mloda
@@ -96,7 +96,7 @@ rada= rady rade= porad napom skarcen skarci korygow
 decyzj wybor= wybory wybrac wybiera postanow
 madrosc madrosci madry madrze rozsad roztrop rozwag rozezn
 glup= glupi glupot nierozsad lekkomysl
-mowa= mowy= jezyk_ slowami obmaw plotk oczern obelg
+mowa= mowy= jezyk_ slowami slowa= slowka slowek mowicie mowienia zranic_slow obmaw plotk oczern obelg
 komunik rozmow rozmawi wysluch sluchac slucha=
 cel= cele celow priorytet pierwszenst najwazniejsz
 sens_zycia sens= cel_zycia sensu
@@ -133,50 +133,101 @@ bojazn bojazni czesc_dla szacun szacunk szanow uszanow respekt
 krytyk osadza osadzan narzek szemra`.split('\n').map(x => x.split(' ').map(p => p.replace(/_/g, ' ')));
 const POJ_1 = new Map(), POJ_F = [], pojS = new Map(); POJECIA.forEach((L, i) => { for (const p of L) { const q = p.replace(/^=|=$/g, ''), cale = q !== p; if (q.includes(' ')) POJ_F.push([' ' + q, i]); else { const k = q.slice(0, 3); (POJ_1.get(k) || POJ_1.set(k, []).get(k)).push([q, cale, i]); } } });
 const pojecia = w => { let r = pojS.get(w); if (!r) { r = []; for (const [q, cale, i] of POJ_1.get(w.slice(0, 3)) || []) if ((cale ? w === q : w.startsWith(q)) && !r.includes(i)) r.push(i); pojS.set(w, r = r.map(i => '#' + i)); } return r; };
-const PRZYP = /\((?:[^()]*\d[^()]*)\)|\[[^\]]*\]/g, bezPrzyp = t => normS(t.replace(WERSET, ' ').replace(PRZYP, ' ')).replace(/\b(po)?radz(ic|imy|i|a)? sobie\b/g, 'problem').replace(/[^a-z0-9]+/g, ' ');
-const slowaT = t => { const M = new Map(), n = ' ' + bezPrzyp(t), dod = (s, k) => M.set(s, Math.max(M.get(s) || 0, k)); for (const w of n.split(' ')) { if (w.length < 3 || /\d/.test(w)) continue; const P = pojecia(w); for (const q of P) dod(q, 1); if (ZBEDNE.has(w) || POSPOLITE.has(w) || SZKICOWE.has(w)) continue; const s = trzon(w); if (!PUSTE.has(s)) dod(s, czasow(w) ? .45 : P.length ? .7 : 1); } for (const [f, i] of POJ_F) if (n.includes(f)) dod('#' + i, 1); return M; };
+const PRZYP = /\((?:[^()]*\d[^()]*)\)|\[[^\]]*\]/g, bezPrzyp = t => { if (t.includes(':')) t = t.replace(WERSET, ' '); if (/[([]/.test(t)) t = t.replace(PRZYP, ' '); t = normS(t); if (t.includes(' sobie')) t = t.replace(/\b(po)?radz(ic|imy|i|a)? sobie\b/g, 'problem'); return (t.match(/[a-z0-9]+/g) || []).join(' '); };
+/* Co znaczy pojedyncze słowo: pojęcia, trzon i waga. Zapamiętane, bo te same słowa wracają tysiące razy. */
+const slowoI = new Map(), slowoT = w => { let r = slowoI.get(w); if (r !== undefined) return r; r = null; if (w.length > 2 && !/\d/.test(w)) { const P = pojecia(w); r = P.map(q => [q, 1]); if (!ZBEDNE.has(w) && !POSPOLITE.has(w) && !SZKICOWE.has(w)) { const s = trzon(w); if (!PUSTE.has(s)) r.push([s, czasow(w) ? .45 : P.length ? .7 : 1]); } } slowoI.set(w, r); return r; };
+const slowaT = t => { const M = new Map(), n = ' ' + bezPrzyp(t), L = n.split(' '); for (let i = 0; i < L.length; i++) { const r = L[i] && slowoT(L[i]); if (r) for (let j = 0; j < r.length; j++) { const s = r[j][0], k = r[j][1]; if (!(M.get(s) >= k)) M.set(s, k); } } for (let i = 0; i < POJ_F.length; i++) if (n.includes(POJ_F[i][0])) M.set('#' + POJ_F[i][1], 1); return M; };
 const trzony = t => [...slowaT(t).keys()];
+
+/* Osobne zdania punktu. Odsyłacz albo dwa słowa same nie są zdaniem, więc zostają przy poprzednim. */
+const zdaniaP = t => { const Z = []; for (const z of t.split(/(?<=[\p{L}\d)”"][.!?…]+[”"]?)\s+(?=[„"]?\p{Lu})/u)) { const s = ileSlow(z.replace(PRZYP, ' ').replace(WERSET, ' ')); if (Z.length && (s < 3 || /(?:^|\s)(?:np|itd|itp|św|ak|ss?|por|zob|tzn|tj|r|wyd|(?:p\.\s?)?n\.\s?e)\.$/i.test(Z.at(-1)))) Z[Z.length - 1] += ' ' + z; else Z.push(z); } return Z; };
 
 /* Czasowniki mówią o treści mniej niż rzeczowniki: „radzić sobie”, „zapewnia”, „okazujemy”. */
 const czasow = w => w.length > 4 && !/osc$/.test(w) && /(ac|ic|yc|ec|uje|aja|uja|eja|aje|emy|amy|imy|ymy|al|ala|ali|il|ila|ili|yl|yla|yli|asz|esz|isz|cie|ajac|ujac|wszy|laby|lby|wia|nia|dza|wi|ni)$/.test(w) && !/(nia|cie|ni|wi)$/.test(w);
 const wagiSlow = slowaT;
 
+/* Dla kogo jest przemówienie. Gdy tytuł mówi o małżeństwie albo o młodych, myśl o czym innym nie pasuje, choćby zgadzało się słowo „szacunek”. */
+const SCENA = [['malzen'], ['rodzin', 'dzieck'], ['mlodz', 'dzieck'], ['starsz_wiek']].map(L => L.map(w => '#' + POJECIA.findIndex(p => p[0] === w.replace('_', ' '))));
+
 Object.assign(Silnik.prototype, {
   /* Dla każdego słowa: jak bardzo jest znaczące i których tematów dotyczy. */
   znaczenia() {
-    const {W} = this.spisSlow(); if (this._zn?.W === W) return this._zn; const G = [], nrG = new Map(), L = [], byly = new Map(), C = new Map(), nG = [];
-    for (const l of W) { if (l.g === 'w-ulubione') continue; let g = nrG.get(l.g); if (g === undefined) { nrG.set(l.g, g = G.length); G.push(l.g); nG.push(0); } const T = trzony(l.x), x = {l, g, T, Tp: trzony(l.pod)}; nG[g]++; for (const s of T) { let c = C.get(s); if (!c) C.set(s, c = {ile: 0, g: new Map(), L: []}); c.ile++; c.g.set(g, (c.g.get(g) || 0) + 1); if (!byly.has(l.n)) c.L.push(x); } if (!byly.has(l.n)) { byly.set(l.n, x); L.push(x); } }
-    const N = W.length, m = 25; for (const [s, c] of C) { const b = c.ile / N, v = []; let sp = 0; for (const [g, k] of c.g) { const lr = Math.log((k + m * b) / (nG[g] + m) / b); if (lr > .4) v.push([g, lr]); sp += k / c.ile * Math.max(0, lr); } c.idf = Math.log(1 + N / (c.ile + 3)); c.sp = sp; c.v = v.sort((a, b) => b[1] - a[1]).slice(0, 14); c.w = Math.min(5, c.idf) * Math.min(1, Math.max(s[0] === '#' ? .4 : .05, (sp - .25) / 1.1)); }
-    const Z = this._zn = {W, G, L, C, N, naz: G.map(g => trzony(this._gal.get(g)?.nazwa || ''))};
-    Z.wek = (P, dod) => { const v = new Float32Array(G.length); for (const [s, k] of P) { const c = C.get(s); if (c) for (const [g, x] of c.v) v[g] += x * c.w * k; } if (dod) dod(v); let d = 0; for (const x of v) d += x * x; d = Math.sqrt(d) || 1; for (let i = 0; i < v.length; i++) v[i] /= d; return v; };
-    for (const x of L) { x.v = Z.wek([...x.T.map(s => [s, 1]), ...x.Tp.map(s => [s, .7])]); let d = 0; x.v[x.g] += .7; for (const q of x.v) d += q * q; d = Math.sqrt(d); x.v = x.v.map(q => q / d); }
-    return Z;
+    const {W} = this.spisSlow(); if (this._zn?.W === W) return this._zn; if (this._znG?.W !== W) this._znG = {W, g: this.liczZnaczenia(W)};
+    for (const g = this._znG.g; !g.next().done;); this._znG = null; return this._zn;
   },
-  dobierz({tekst, tytul}) {
-    const Z = this.znaczenia(), {C, L, G} = Z, P = this.szkicMowy(tekst, tytul), cos = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
-    const wer = t => wersetyW(t).flatMap(x => x.W.map(w => [x.b, x.c, w].join())); if (!Z.wer) { Z.wer = new Map(); for (const x of L) if (x.l.x.includes(':')) for (const k of new Set(wer(x.l.x))) { const a = Z.wer.get(k); a ? a.push(x) : Z.wer.set(k, [x]); } }
-    // O czym jest całe przemówienie: tytuł waży najwięcej, potem nagłówki i słowa, do których szkic wraca.
-    const K = new Map(), tT = new Set([...slowaT(tytul || '')].filter(([s, k]) => k > .5 && (C.get(s)?.w || 0) >= 1.5).map(x => x[0])), dodK = (t, k) => { for (const [s, c] of wagiSlow(t)) K.set(s, (K.get(s) || 0) + k * c); }; dodK(tytul || '', 4); for (const p of P) if (!p.info) dodK(p.t, p.nag ? 2 : 1);
-    const pelna = [...K].map(([s, k]) => [s, Math.sqrt(k) * (k > 1.5 ? 1 : .2)]), vT = Z.wek(pelna), klucz = pelna.map(([s, k]) => [s, k * (C.get(s)?.w || 0)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 14), sk = klucz.slice(0, 3).reduce((a, x) => a + x[1], 0) || 1, mK = new Map(klucz);
-    let czesc = ''; const wy = P.map((p, i) => { if (p.nag) czesc = p.t; return {...p, i, czesc: p.nag ? '' : czesc, prop: []}; });
-    for (const x of L) { let k = 0; for (const s of x.T) k += mK.get(s) || 0; x.cv = Math.max(0, cos(x.v, vT)); x.ct = .55 * x.cv + .45 * Math.min(1, k / sk); }
-    const wszy = []; 
-    for (const p of wy) {
-      if (p.nag && wy[p.i + 1] && !wy[p.i + 1].nag && !wy[p.i + 1].info) continue; if (p.info) continue; const WS = wagiSlow(p.t), T = [...WS.keys()], R = WS, waz = s => C.get(s)?.w || 0, vP = Z.wek([...WS, ...trzony(p.czesc).map(s => [s, .5])]), suma = T.map(s => waz(s) * WS.get(s)).sort((a, b) => b - a).slice(0, 4).reduce((a, x) => a + x, 0) + 2.5, M = new Map();
-      for (const [s, k] of R) for (const x of C.get(s)?.L || []) { const o = M.get(x) || {s: 0, v: 0}; o.s += waz(s) * k; M.set(x, o); }
-      for (const k of new Set(wer(p.t))) for (const x of Z.wer.get(k) || []) { const o = M.get(x) || {s: 0, v: 0}; o.v = 1; M.set(x, o); }
-      const O = []; for (const [x, o] of M) { if (x.l.x.length > 900 || x.T.length < 3 || x.l.sek === 'Wykłady i dłuższe notatki') continue; const lex = Math.min(1, o.s / suma) / Math.sqrt(1 + Math.max(0, x.T.length - 14) / 20), cp = Math.max(0, cos(x.v, vP)), s = (lex * .9 + o.v * .5 + cp * .45) * (.25 + x.ct); O.push([x, s, lex, cp, o.v]); }
-      O.sort((a, b) => b[1] - a[1]); for (const [x, s, ...o] of O.slice(0, 40)) if (s >= O[0][1] * .45 && s >= (x.ct > .42 ? PROG - .03 : PROG)) wszy.push([p, x, s, o]);
+  /* To samo po kawałku, w wolnych chwilach, żeby przy pierwszym przemówieniu nie trzeba było czekać. */
+  async znaczeniaWTle(wolne) {
+    for (;;) { await wolne(); const {W} = this.spisSlow(); if (this._zn?.W === W) return; if (this._znG?.W !== W) this._znG = {W, g: this.liczZnaczenia(W)}; const g = this._znG.g, k = performance.now() + 9; while (performance.now() < k) if (g.next().done) { this._znG = null; return; } }
+  },
+  *liczZnaczenia(W) {
+    let nr = 0; const pam = this._trz ||= new Map(), trz = t => { let a = pam.get(t); if (!a) pam.set(t, a = trzony(t)); return a; }; const G = [], nrG = new Map(), L = [], byly = new Map(), C = new Map(), nG = [];
+    for (const l of W) { if (l.g === 'w-ulubione') continue; let g = nrG.get(l.g); if (g === undefined) { nrG.set(l.g, g = G.length); G.push(l.g); nG.push(0); } if (++nr % 40 === 0) yield; const T = trz(l.x), x = {l, g, T, Tp: trz(l.pod)}; nG[g]++; for (const s of T) { let c = C.get(s); if (!c) C.set(s, c = {ile: 0, g: new Map(), L: []}); c.ile++; c.g.set(g, (c.g.get(g) || 0) + 1); if (!byly.has(l.n)) c.L.push(x); } if (!byly.has(l.n)) { byly.set(l.n, x); L.push(x); } }
+    // Słowo, które stoi w bardzo wielu różnych szkicach albo ledwie raz w notatkach, mało mówi o temacie.
+    const S = [...this.D.szkice.values()], dS = new Map(); for (const w of S) { yield; const X = new Set(); for (const [, t] of w.W) for (const s of trz(t)) X.add(s); for (const s of X) dS.set(s, (dS.get(s) || 0) + 1); }
+    const tlo = (s, ile) => { const d = S.length > 40 ? (dS.get(s) || 0) / S.length : 0, poj = s[0] === '#'; return (poj ? Math.max(.6, Math.min(1, 1.25 - d)) : Math.max(.15, Math.min(1, 1.15 - 2.2 * d))) * (poj ? 1 : (ile + 1) / (ile + 4)); };
+    const N = W.length, m = 25; for (const [s, c] of C) { if (++nr % 200 === 0) yield; const b = c.ile / N, v = []; let sp = 0; for (const [g, k] of c.g) { const lr = Math.log((k + m * b) / (nG[g] + m) / b); if (lr > .4) v.push([g, lr]); sp += k / c.ile * Math.max(0, lr); } c.idf = Math.log(1 + N / (c.ile + 3)); c.sp = sp; c.v = v.sort((a, b) => b[1] - a[1]).slice(0, 14); c.w = Math.min(5, c.idf) * Math.min(1, Math.max(s[0] === '#' ? .4 : .05, (sp - .25) / 1.1)); c.w0 = c.w; c.w *= tlo(s, c.ile); }
+    const Z = {W, G, L, C, N, naz: G.map(g => trzony(this._gal.get(g)?.nazwa || ''))};
+    Z.wek = (P, dod) => { const v = new Float32Array(G.length); for (const [s, k] of P) { const c = C.get(s); if (c) { const w = c.w * k, cv = c.v; for (let i = 0; i < cv.length; i++) v[cv[i][0]] += cv[i][1] * w; } } if (dod) dod(v); let d = 0; for (let i = 0; i < v.length; i++) d += v[i] * v[i]; d = Math.sqrt(d) || 1; for (let i = 0; i < v.length; i++) v[i] /= d; return v; };
+    for (const x of L) { if (++nr % 100 === 0) yield; x.v = Z.wek([...x.T.map(s => [s, 1]), ...x.Tp.map(s => [s, .7])]); let d = 0; const v = x.v; v[x.g] += .7; for (let i = 0; i < v.length; i++) d += v[i] * v[i]; d = Math.sqrt(d); for (let i = 0; i < v.length; i++) v[i] /= d; }
+    this._zn = Z;
+  },
+  /* Myśli do przemówienia. Liczą się cztery rzeczy naraz: temat całości, śródtytuł, samo zdanie i treść podanych przy nim wersetów.
+     Temat całości działa jak sito: myśl, która zgadza się tylko jednym słowem, a mówi o czym innym, nie przechodzi. */
+  dobierz({tekst, tytul, zapas, _proba}) {
+    const U = {a: .7, w: .35, kot: .65, se: .35, cp: .3, ex: 1.1, ..._proba?.par}, Z = this.znaczenia(), {C, L} = Z, P = this.szkicMowy(tekst, tytul), nG = Z.G.length, waz = s => C.get(s)?.w || 0;
+    const cos = (a, b) => { let s = 0; for (let i = 0; i < nG; i++) s += a[i] * b[i]; return s > 0 ? s : 0; }, wer = t => wersetyW(t).flatMap(x => x.W.map(w => [x.b, x.c, w].join()));
+    if (!Z.wer) { Z.wer = new Map(); for (const x of L) if (x.l.x.includes(':')) for (const k of new Set(wer(x.l.x))) { const a = Z.wer.get(k); a ? a.push(x) : Z.wer.set(k, [x]); } }
+    if (!Z.ok) { Z.ok = L.filter(x => x.l.x.length <= 900 && x.T.length >= 3 && x.l.sek !== 'Wykłady i dłuższe notatki' && x.l.x !== x.l.x.toUpperCase()); for (const x of L) { x.ok = false; x.S = new Set(x.T); x.Sg = new Set([...x.Tp, ...Z.naz[x.g]]); } for (const x of Z.ok) x.ok = true; }
+    // Ile z podanych słów i pojęć jest w myśli. Nazwa tematu i podtytuł, pod którym myśl stoi, też o niej mówią.
+    const pokr = (x, Q) => { let s = 0; for (const [q, k] of Q) s += x.S.has(q) ? k : x.Sg.has(q) ? k * .7 : 0; return s; };
+    const slowaP = (t, k = 1, M = new Map()) => { for (const [s, c] of slowaT(t)) if (waz(s)) M.set(s, Math.max(M.get(s) || 0, k * c)); return M; };
+    const naj = (M, n) => { const Q = [...M].map(([s, k]) => [s, k * waz(s)]).filter(x => x[1] > .15).sort((a, b) => b[1] - a[1]).slice(0, n), d = Q.slice(0, 4).reduce((a, x) => a + x[1], 0) || 1; return Q.map(([s, k]) => [s, k / d]); };
+
+    // Tekst wersetu mówi, o co chodzi w punkcie, w którym stoi tylko „Mt 8:20”. Bez wczytanej Biblii ten krok nic nie robi.
+    const bib = k => { const [b, c, w] = k.split(','); return typeof Biblia !== 'undefined' && !_proba?.bezBib && Biblia.d?.R[b - 1]?.[c - 1]?.w[w] || ''; };
+    // 1. O czym jest całość: najpierw tytuł, potem śródtytuły i słowa, do których szkic wraca.
+    const K = new Map(), dodK = (t, k) => { for (const [s, c] of slowaT(t)) K.set(s, (K.get(s) || 0) + k * c); }, ilePkt = P.filter(p => !p.info).length || 1;
+    dodK(tytul || '', 5); for (const p of P) if (!p.info) dodK(p.t, p.nag ? 2 : 1); const wTyt = slowaT(tytul || '');
+    const pelna = new Map([...K].map(([s, k]) => [s, Math.sqrt(k) * (k > 1.5 ? 1 : .15) * (wTyt.has(s) ? s[0] === '#' ? 2 * Math.min(2, Math.max(1, 1.8 / (waz(s) || 1))) : 1.4 : 1)])), vT = Z.wek(pelna), Q0 = naj(pelna, 16);
+    // Kotwica: pojęcie, do którego szkic wraca przez cały czas („mąż”, „żona”, „małżeństwo”). Myśl bez niego zwykle jest o czym innym.
+    const PK = P.filter(p => !p.info), czest = new Map(); for (const p of PK) for (const s of new Set([...slowaT(p.t), ...slowaT(p.nag ? tytul || '' : '')].map(x => x[0]))) czest.set(s, (czest.get(s) || 0) + 1);
+    const kot = Q0.slice(0, 6).filter(([s]) => s[0] === '#' && wTyt.has(s) && waz(s) > 1.2).map(([s]) => [s, czest.get(s) / ilePkt * Math.min(1, waz(s) / 3)]).sort((a, b) => b[1] - a[1]), SC = SCENA.find(L => L.some(s => wTyt.has(s))), K1 = SC ? new Set(SC) : kot.length && kot[0][1] >= .22 ? new Set(kot.filter(x => x[1] > kot[0][1] * .75).map(x => x[0])) : null; if (_proba?.pisz) console.log('klucze', Q0.slice(0, 7).map(([s, k]) => (s[0] === '#' ? POJECIA[+s.slice(1)][0] : s) + ' ' + k.toFixed(2)).join(', '), '| kotwica', K1 && [...K1].map(s => POJECIA[+s.slice(1)][0]), kot.map(x => x[1].toFixed(2)).join());
+    for (const x of L) x.tal = x.ok ? (.5 * cos(x.v, vT) + .5 * Math.min(1, pokr(x, Q0))) * (K1 && ![...K1].some(s => x.S.has(s) || x.Sg.has(s)) ? (SC ? U.kot * .8 : U.kot) : 1) : 0;
+    const por = Float32Array.from(Z.ok, x => x.tal).sort(), skala = por[Math.max(0, por.length - 60)] || 1; for (const x of L) { x.tal = Math.min(1.15, x.tal / skala); x.ct = x.tal; }
+
+    // 2. Części, punkty i pojedyncze zdania.
+    let cz = {t: '', P: []}; const CZ = [cz], wy = P.map((p, i) => { if (p.nag && !p.info) CZ.push(cz = {t: p.t, P: []}); const o = {...p, i, czesc: p.nag ? '' : cz.t, prop: [], cz}; if (!p.nag && !p.info) cz.P.push(o); return o; });
+    for (const c of CZ) { const M = slowaP(c.t); for (const p of c.P) for (const [s, k] of slowaT(p.t)) if (waz(s)) M.set(s, Math.min(1, (M.get(s) || 0) + k * .22)); c.v = Z.wek(M); c.Q = naj(M, 12); }
+    const J = []; for (const p of wy) { if (p.info || p.nag && p.cz.P.length) continue; const zd = zdaniaP(p.t); (zd.length > 1 ? zd : [p.t]).forEach((t, n) => J.push({p, t, z: zd.length > 1 ? n : -1, M: new Map()})); if (zd.length > 1) p.zd = zd; }
+    const N = Z.ok.filter(x => x.tal > .5).sort((a, b) => b.tal - a.tal).slice(0, 1800); for (const x of Z.ok) x.sek = null;
+    for (const j of J) {
+      const M = slowaP(j.t), WP = new Set(wer(j.t)); if (j.z >= 0) slowaP(j.p.t, .4, M); for (const k of [...WP].slice(0, 8)) if (bib(k)) slowaP(bib(k), M.size < 4 ? U.a : U.w, M);
+      let Q = naj(M, 14); const V = new Set(_proba?.bezWer ? [] : WP), kand = new Set(N); for (const [s, k] of Q) if (k > .12) for (const x of C.get(s)?.L || []) if (x.ok && x.tal > .3) kand.add(x); for (const k of V) for (const x of Z.wer.get(k) || []) if (x.ok) kand.add(x);
+      const v = Z.wek(M), licz = Q => { const O = []; for (const x of kand) { const lex = Math.min(1, pokr(x, Q)) / Math.sqrt(1 + Math.max(0, x.T.length - 16) / 30), cp = cos(x.v, v), se = .5 * cos(x.v, j.p.cz.v) + .5 * Math.min(1, pokr(x, j.p.cz.Q)); let w = 0; if (V.size && x.l.x.includes(':')) for (const k of V) if (Z.wer.get(k)?.includes(x)) { w = 1; break; } O.push([x, lex, cp, se, w]); } return O; };
+      const oc = ([x, lex, cp, se, w]) => { const sito = Math.min(1, x.tal), dop = lex * 1 + cp * U.cp + w * .55; return {x, dop, s: (dop + se * U.se) * (.1 + .9 * Math.pow(sito, U.ex)) + (w ? .12 : 0), lex, w}; };
+      j.O = licz(Q).map(oc).sort((a, b) => b.s - a.s); j.O.length = Math.min(j.O.length, _proba ? 1e5 : 160);
     }
-    // Każda myśl trafia do jednego punktu. Gdy pasuje prawie tak samo do kilku, bierze ją ten, który ma mniej.
-    const zaj = new Set(), po = (a, b) => { let k = 0; for (const q of a.T) if (b.T.includes(q)) k++; return k / Math.min(a.T.length, b.T.length) > .65; }, wziete = [], dod = (p, x, s, o) => { zaj.add(x); wziete.push(x); (p.wz ||= []).push(x); p.prop.push({guid: x.l.st, gal: x.l.g, temat: this._gal.get(x.l.g).nazwa, tekst: x.l.x, rodzaj: rodzajM(x.l), s}); };
-    for (let ile = 0; ile < 10; ile++) { const T = wszy.map(k => [k, k[2] / (1 + .06 * k[0].prop.length)]).sort((a, b) => b[1] - a[1]), by = new Set(); let co = 0; for (const [[p, x, s, o]] of T) { if (by.has(p) || zaj.has(x) || p.prop.length > ile) continue; by.add(p); if (wziete.some(y => po(x, y))) { zaj.add(x); by.delete(p); continue; } dod(p, x, s, o); co++; } if (!co) break; }
-    for (const p of wy) { p.prop.sort((a, b) => b.s - a.s); delete p.wz; }
-    const mx = Math.max(...L.map(x => x.ct)), og = L.filter(x => !zaj.has(x) && x.ct > Math.max(.33, mx * .55) && x.cv > .4 && (tT.size && x.T.some(s => tT.has(s))) && x.T.length > 3 && x.l.x.length < 600 && x.l.sek !== 'Wykłady i dłuższe notatki').sort((a, b) => b.ct * (b.l.sek === 'Perły' ? 1.1 : 1) - a.ct * (a.l.sek === 'Perły' ? 1.1 : 1)), O0 = {t: OGOLNY, nag: false, ogolny: true, czesc: '', prop: []}; for (const x of og) { if (O0.prop.length >= 14) break; if (!wziete.some(y => po(x, y))) dod(O0, x, x.ct); }
-    delete O0.wz; if (O0.prop.length) wy.unshift(O0); wy.forEach((p, i) => p.i = i); return wy;
+    if (_proba?.surowe) return J;
+
+    // 3. Podział. Każda myśl trafia do jednego miejsca, a każde zdanie dostaje swoje. „Blisko” znaczy: pasuje do śródtytułu i tematu, a nie wprost do zdania.
+    const zaj = new Set(), wz = [], po = (a, b) => { let k = 0; const [m, d] = a.T.length < b.T.length ? [a, b] : [b, a]; for (const q of m.T) if (d.S.has(q)) k++; return k / m.T.length > .65; };
+    const dod = (p, o, z) => { zaj.add(o.x); wz.push(o.x); p.prop.push({guid: o.x.l.st, gal: o.x.l.g, temat: this._gal.get(o.x.l.g).nazwa, tekst: o.x.l.x, rodzaj: rodzajM(o.x.l), s: o.s, ...(z >= 0 ? {z} : {}), ...(o.dop < .48 ? {blisko: 1} : {})}); };
+    for (const j of J) { j.n = 0; j.k = 0; } for (let ile = 1; ile <= 9; ile++) {
+      const wolne = new Set(J.filter(j => j.n < ile)); while (wolne.size) {
+        let naj = null; for (const j of wolne) { while (j.k < j.O.length && zaj.has(j.O[j.k].x)) j.k++; const o = j.O[j.k]; if (!o || (ile > 3 ? o.s < .5 || o.dop < .42 : o.s < (ile > 1 ? .3 : .2))) { wolne.delete(j); continue; } if (!naj || o.s > naj[1].s) naj = [j, o]; }
+        if (!naj) break; const [j, o] = naj; j.k++; if (wz.some(y => po(o.x, y))) { zaj.add(o.x); continue; } dod(j.p, o, j.z); j.n++; wolne.delete(j);
+      }
+    }
+    // Żadne zdanie nie zostaje puste: w ostateczności dostaje najbliższą myśl, choćby stała już przy innym punkcie.
+    for (const j of J) if (!j.n) { const o = j.O.find(o => !zaj.has(o.x)) || j.O[0]; if (o) dod(j.p, {...o, dop: 0}, j.z); }
+    for (const p of wy) { p.prop.sort((a, b) => (a.z ?? 0) - (b.z ?? 0) || (a.blisko || 0) - (b.blisko || 0) || b.s - a.s); delete p.cz; }
+    // Zapas dla Claude: następne w kolejności myśli do każdego punktu.
+    if (zapas) for (const j of J) { const jest = new Set(j.p.prop.map(m => m.tekst)); (j.p.zapas ||= []).push(...j.O.filter(o => !jest.has(o.x.l.x)).slice(0, 12).map(o => ({guid: o.x.l.st, gal: o.x.l.g, temat: this._gal.get(o.x.l.g).nazwa, tekst: o.x.l.x, rodzaj: rodzajM(o.x.l), s: o.s}))); }
+    const O0 = {t: OGOLNY, nag: false, ogolny: true, czesc: '', prop: []}, og = Z.ok.filter(x => !zaj.has(x) && x.tal > .8 && x.l.x.length < 600).sort((a, b) => b.tal * (b.l.sek === 'Perły' ? 1.1 : 1) - a.tal * (a.l.sek === 'Perły' ? 1.1 : 1));
+    for (const x of og) { if (O0.prop.length >= 14) break; if (!wz.some(y => po(x, y))) dod(O0, {x, s: x.tal, dop: 1}); } if (O0.prop.length) wy.unshift(O0); wy.forEach((p, i) => p.i = i); return wy;
   },
   /* Kafelki tylko dla słów, które coś znaczą. „Nawzajem” czy „Biblia” są w notatkach wszędzie. */
-  haslaMowy(t) { const {C} = this.znaczenia(), H = this.haslaW(t), moc = h => h.w ? 9 : Math.max(0, ...trzony(h.q).map(s => C.get(s)?.w || 0)); return H.filter(h => moc(h) >= 1.9); },
+  haslaMowy(t) { const {C} = this.znaczenia(), H = this.haslaW(t), moc = h => h.w ? 9 : Math.max(0, ...trzony(h.q).map(s => C.get(s)?.w0 || 0)); return H.filter(h => moc(h) >= 1.9); },
   /* Kolejność na stronie hasła: najpierw to, co łączy się z punktem i z całym przemówieniem. */
   wedlugMowy(M, punkt) {
     const Z = this.znaczenia(), v = Z.wek([...slowaT(punkt)]), N = Z.poN ||= new Map(Z.L.map(x => [x.l.n, x])), oc = new Map(M.map(m => { const x = N.get(normS(m.tekst)); let s = 0; if (x) for (let i = 0; i < v.length; i++) s += x.v[i] * v[i]; return [m, x ? (x.ct || 0) + s * .6 : .1]; }));
