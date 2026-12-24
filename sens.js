@@ -156,8 +156,8 @@ Object.assign(Silnik.prototype, {
     for (const g = this._znG.g; !g.next().done;); this._znG = null; return this._zn;
   },
   /* To samo po kawałku, w wolnych chwilach, żeby przy pierwszym przemówieniu nie trzeba było czekać. */
-  async znaczeniaWTle(wolne) {
-    for (;;) { await wolne(); const {W} = this.spisSlow(); if (this._zn?.W === W) return; if (this._znG?.W !== W) this._znG = {W, g: this.liczZnaczenia(W)}; const g = this._znG.g, k = performance.now() + 9; while (performance.now() < k) if (g.next().done) { this._znG = null; return; } }
+  async znaczeniaWTle(wolne, ile = 9) {
+    for (;;) { await wolne(); const {W} = this.spisSlow(); if (this._zn?.W === W) return; if (this._znG?.W !== W) this._znG = {W, g: this.liczZnaczenia(W)}; const g = this._znG.g, k = performance.now() + ile; while (performance.now() < k) if (g.next().done) { this._znG = null; return; } }
   },
   *liczZnaczenia(W) {
     let nr = 0; const pam = this._trz ||= new Map(), trz = t => { let a = pam.get(t); if (!a) pam.set(t, a = trzony(t)); return a; }; const G = [], nrG = new Map(), L = [], byly = new Map(), C = new Map(), nG = [];
@@ -209,22 +209,37 @@ Object.assign(Silnik.prototype, {
     }
     if (_proba?.surowe) return J;
 
+    // Czy myśl naprawdę mówi o tym punkcie. Słowa tematu („Jezus”, „małżeństwo”) są w każdej myśli na ten temat, więc o trafności punktu nic nie mówią:
+    // liczą się pozostałe ważne słowa punktu i to, jaka część samej myśli dotyczy przemówienia, a nie czegoś innego.
+    const wart = s => Math.max(0, Math.min(3.2, C.get(s)?.w0 || 0) - .5), tem = new Set([...wTyt.keys(), ...(K1 || [])]), T0 = new Set(Q0.map(x => x[0]));
+    const gest = (x, D) => { let a = 0, b = .6; for (const s of x.S) { const k = wart(s); b += k; if (D.has(s) || T0.has(s)) a += k; } return a / b; };
+    // Każde ważne słowo liczy się raz, choćby pasowało i dosłownie, i znaczeniem.
+    const grupy = t => { const n = ' ' + bezPrzyp(t), G = new Map(); for (const w of n.split(' ')) { const r = (w && slowoT(w) || []).filter(([s, k]) => k > .4 && wart(s) > .35).map(x => x[0]); if (r.length) G.set(r[0], new Set([...(G.get(r[0]) || []), ...r])); } for (const [f, i] of POJ_F) if (n.includes(f) && wart('#' + i) > .35 && ![...G.values()].some(g => g.has('#' + i))) G.set('#' + i, new Set(['#' + i])); return [...G.values()].map(g => ({g: [...g], w: Math.max(...[...g].map(wart))})); };
+    const ma = (x, G) => { let c = 0, n = 0; for (const {g, w} of G) if (g.some(s => x.S.has(s))) { c += w; n++; } return [c, n]; }, zTem = (x, G) => { const N = new Set(Z.naz[x.g]); let n = 0, w = 0; for (const {g} of G) { const a = g.some(s => x.S.has(s)); if (a) w = 1; if (a || g.some(s => N.has(s))) n++; } return w ? n : 0; }, GT = grupy(tytul || '');
+    for (const j of J) {
+      const A = grupy(j.t), B = A.filter(o => !o.g.some(s => tem.has(s))).sort((a, b) => b.w - a.w).slice(0, 7), T = A.filter(o => !B.includes(o) && o.g.some(s => tem.has(s))), suma = B.reduce((a, o) => a + o.w, 0) || 1, GC = [...GT, ...grupy(j.p.cz.t).filter(o => !o.g.some(s => tem.has(s)))], D = new Set([...A, ...GC].flatMap(o => o.g));
+      for (const o of j.O) {
+        const [c, n] = ma(o.x, B), [, nt] = ma(o.x, T), [, nc] = ma(o.x, GC); o.po = c / suma; o.ge = gest(o.x, D);
+        o.traf = o.w ? o.x.tal > .35 || o.po > .2 : o.x.tal >= .6 && (n >= 2 && o.po >= .34 && o.ge >= .36 || n === 1 && nc + nt >= 1 && c >= 1.3 && o.po >= .45 && o.ge >= .42 || T.length && nt >= Math.min(2, T.length) && zTem(o.x, GC) >= Math.min(2, GC.length) && o.x.tal >= .7 && o.ge >= .3);
+        o.s2 = o.po + o.ge * .8 + nc * .15 + (o.w ? .9 : 0) + Math.min(1, o.x.tal) * .5;
+      }
+      j.O.sort((a, b) => (b.traf - a.traf) || (a.traf ? b.s2 - a.s2 : b.s - a.s));
+    }
     // 3. Podział. Każda myśl trafia do jednego miejsca, a każde zdanie dostaje swoje. „Blisko” znaczy: pasuje do śródtytułu i tematu, a nie wprost do zdania.
     const zaj = new Set(), wz = [], po = (a, b) => { let k = 0; const [m, d] = a.T.length < b.T.length ? [a, b] : [b, a]; for (const q of m.T) if (d.S.has(q)) k++; return k / m.T.length > .65; };
-    const dod = (p, o, z) => { zaj.add(o.x); wz.push(o.x); p.prop.push({guid: o.x.l.st, gal: o.x.l.g, temat: this._gal.get(o.x.l.g).nazwa, tekst: o.x.l.x, rodzaj: rodzajM(o.x.l), s: o.s, ...(z >= 0 ? {z} : {}), ...(o.dop < .48 ? {blisko: 1} : {})}); };
+    const dod = (p, o, z) => { zaj.add(o.x); wz.push(o.x); p.prop.push({guid: o.x.l.st, gal: o.x.l.g, temat: this._gal.get(o.x.l.g).nazwa, tekst: o.x.l.x, rodzaj: rodzajM(o.x.l), s: o.s, ...(z >= 0 ? {z} : {}), ...(o.traf ? {} : {blisko: 1})}); };
     for (const j of J) { j.n = 0; j.k = 0; } for (let ile = 1; ile <= 9; ile++) {
       const wolne = new Set(J.filter(j => j.n < ile)); while (wolne.size) {
-        let naj = null; for (const j of wolne) { while (j.k < j.O.length && zaj.has(j.O[j.k].x)) j.k++; const o = j.O[j.k]; if (!o || (ile > 3 ? o.s < .5 || o.dop < .42 : o.s < (ile > 1 ? .3 : .2))) { wolne.delete(j); continue; } if (!naj || o.s > naj[1].s) naj = [j, o]; }
+        let naj = null; for (const j of wolne) { while (j.k < j.O.length && zaj.has(j.O[j.k].x)) j.k++; const o = j.O[j.k]; if (!o || (ile > 3 ? o.s < .5 || o.dop < .42 : o.s < (ile > 1 ? .3 : .2))) { wolne.delete(j); continue; } const m = o.traf ? 5 + o.s2 : o.s; if (!naj || m > naj[2]) naj = [j, o, m]; }
         if (!naj) break; const [j, o] = naj; j.k++; if (wz.some(y => po(o.x, y))) { zaj.add(o.x); continue; } dod(j.p, o, j.z); j.n++; wolne.delete(j);
       }
     }
-    // Żadne zdanie nie zostaje puste: w ostateczności dostaje najbliższą myśl, choćby stała już przy innym punkcie.
-    for (const j of J) if (!j.n) { const o = j.O.find(o => !zaj.has(o.x)) || j.O[0]; if (o) dod(j.p, {...o, dop: 0}, j.z); }
     for (const p of wy) { p.prop.sort((a, b) => (a.z ?? 0) - (b.z ?? 0) || (a.blisko || 0) - (b.blisko || 0) || b.s - a.s); delete p.cz; }
     // Zapas dla Claude: następne w kolejności myśli do każdego punktu.
     if (zapas) for (const j of J) { const jest = new Set(j.p.prop.map(m => m.tekst)); (j.p.zapas ||= []).push(...j.O.filter(o => !jest.has(o.x.l.x)).slice(0, 12).map(o => ({guid: o.x.l.st, gal: o.x.l.g, temat: this._gal.get(o.x.l.g).nazwa, tekst: o.x.l.x, rodzaj: rodzajM(o.x.l), s: o.s}))); }
-    const O0 = {t: OGOLNY, nag: false, ogolny: true, czesc: '', prop: []}, og = Z.ok.filter(x => !zaj.has(x) && x.tal > .8 && x.l.x.length < 600).sort((a, b) => b.tal * (b.l.sek === 'Perły' ? 1.1 : 1) - a.tal * (a.l.sek === 'Perły' ? 1.1 : 1));
-    for (const x of og) { if (O0.prop.length >= 14) break; if (!wz.some(y => po(x, y))) dod(O0, {x, s: x.tal, dop: 1}); } if (O0.prop.length) wy.unshift(O0); wy.forEach((p, i) => p.i = i); return wy;
+    // „Do całego przemówienia” tylko wtedy, gdy tytuł dotyczy tematu, który program rozpoznaje na pewno.
+    const O0 = {t: OGOLNY, nag: false, ogolny: true, czesc: '', prop: []}; if (tytul && P.length > 1 && typeof doPytania === 'function') for (const x of doPytania(tytul)) { if (O0.prop.length >= 8) break; if (!zaj.has(x) && !wz.some(y => po(x, y))) dod(O0, {x, s: 1, traf: 1}); }
+    if (O0.prop.length) wy.unshift(O0); wy.forEach((p, i) => p.i = i); return wy;
   },
   /* Kafelki tylko dla słów, które coś znaczą. „Nawzajem” czy „Biblia” są w notatkach wszędzie. */
   haslaMowy(t) { const {C} = this.znaczenia(), H = this.haslaW(t), moc = h => h.w ? 9 : Math.max(0, ...trzony(h.q).map(s => C.get(s)?.w0 || 0)); return H.filter(h => moc(h) >= 1.9); },

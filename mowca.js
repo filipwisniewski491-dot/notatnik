@@ -7,39 +7,36 @@ const zegar = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStar
 const akapityH = t => (t || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
 const dzisD = () => { const d = new Date(), z = x => String(x).padStart(2, 0); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
 
-/* Całe przemówienie po kolei. Z tego powstaje notatka, wydruk i widok do wygłaszania. */
+/* Kartka bez pustych miejsc na pisanie. Z tego powstaje notatka, wydruk i widok do wygłaszania. */
 function htmlMowy(robocze = true) {
-  const W = [...mowa.wyb.values()];
-  return (mowa.wst.trim() ? '<h2>Wstęp</h2>' + akapityH(mowa.wst) : '') + mowa.P.map(p => {
-    const L = W.filter(w => w.i === p.i), moje = L.filter(w => !w.wlasne), h = p.nag ? 'h2' : 'h3'; if (p.czyt && !L.length) return `<p><i>${esc(p.t)}</i></p>`; if ((p.ogolny || p.info) && !L.length) return '';
-    return `<${h}>${esc(p.t)}</${h}>` + L.filter(w => w.wlasne).map(w => akapityH(w.tekst)).join('') + (moje.length ? `<ul>${moje.map(w => `<li>${esc(w.tekst)}</li>`).join('')}</ul>` : L.length || p.nag ? '' : '<p><br></p>');
-  }).join('') + (mowa.zak.trim() ? '<h2>Zakończenie</h2>' + akapityH(mowa.zak) : '') + (robocze && mowa.notatki.trim() ? `<h2>${ROBOCZE}</h2>` + akapityH(mowa.notatki) : '');
+  const d = robocze ? doPola(mowa.html) : bezRoboczych(mowa.html); for (const e of [...d.children]) if (e.nodeName === 'P' && pusty(e) && (jestNag(e.previousElementSibling) || !e.nextElementSibling || jestNag(e.nextElementSibling))) e.remove();
+  for (const h of [...d.querySelectorAll('h2')]) if ([WST, ZAK, ROBOCZE].includes(h.textContent.trim()) && (!h.nextElementSibling || h.nextElementSibling.nodeName === 'H2')) h.remove(); return d.innerHTML;
 }
 const bezRoboczych = html => { const d = document.createElement('div'); d.innerHTML = html; const h = [...d.querySelectorAll('h2')].find(x => x.textContent.trim() === ROBOCZE); if (h) { while (h.nextElementSibling && h.nextElementSibling.nodeName !== 'H2') h.nextElementSibling.remove(); h.remove(); } return d; };
 
 /* ---- czas i braki ---- */
 function czasyMowy() {
-  const W = [...mowa.wyb.values()], C = [], odcz = t => (t.match(/odczytaj/gi) || []).length * SL_WERSET; let c = null;
-  for (const p of mowa.P) {
-    if (p.info) continue; if (naglowek(p) || !c) C.push(c = {i: p.i, t: p.nag ? p.t : '', plan: p.nag ? minutyN(p.t) : 0, sl: 0, P: [], W: []});
-    const L = W.filter(w => w.i === p.i); c.W.push(...L); if (!p.nag && !p.ogolny) c.P.push(p); c.sl += L.reduce((s, w) => s + ileSlow(w.tekst), 0) + (p.nag || p.ogolny ? 0 : L.length ? odcz(p.t) : ileSlow(p.t) + odcz(p.t));
+  const odcz = t => (t.match(/odczytaj/gi) || []).length * SL_WERSET, C = []; let c = null, p = null, n = -1;
+  for (const e of bezRoboczych(mowa.html).children) {
+    if (jestNag(e)) n++; const t = e.textContent.trim(); if (!c || e.nodeName === 'H2') { C.push(c = {n: Math.max(0, n), t: e.nodeName === 'H2' ? t : '', plan: e.nodeName === 'H2' ? minutyN(t) : 0, sl: 0, P: [], tx: ''}); p = null; if (e.nodeName === 'H2') continue; }
+    if (e.nodeName === 'H3') { c.P.push(p = {n, t, sl: 0}); continue; } const s = ileSlow(t); c.sl += s; c.tx += t + '\n'; if (p) p.sl += s;
   }
-  const kr = (ileSlow(mowa.wst) + ileSlow(mowa.zak)) / TEMPO * 60; for (const c of C) c.s = c.sl / TEMPO * 60;
-  return {C, s: C.reduce((a, c) => a + c.s, kr), plan: C.reduce((a, c) => a + c.plan, 0)};
+  // Punkt, do którego nic nie napisano, i tak zostanie wypowiedziany.
+  for (const c of C) { for (const p of c.P) c.sl += (p.sl ? 0 : ileSlow(p.t)) + odcz(p.t); c.s = c.sl / TEMPO * 60; } return {C, s: C.reduce((a, c) => a + c.s, 0), plan: C.reduce((a, c) => a + c.plan, 0)};
 }
 function brakiMowy(C) {
-  const B = []; for (const c of C) {
-    for (const p of c.P) if (!c.W.some(w => w.i === p.i)) B.push([p.i, 'Pusty punkt', p.t]);
-    if (!c.t || !c.P.length) continue; const jest = c.W.map(w => w.tekst + ' ' + w.rodzaj).join('\n');
-    if (!c.W.some(w => w.rodzaj === 'Przykład' || w.rodzaj === 'Doświadczenie') && !/przykład|doświadczeni|wyobraź sobie/i.test(jest)) B.push([c.i, 'Bez przykładu', c.t]);
-    if (!wersetyW(c.P.map(p => p.t).join('\n') + '\n' + jest).length) B.push([c.i, 'Bez wersetu', c.t]);
+  const B = [], prz = [...mowa.wyb.values()].filter(w => w.rodzaj === 'Przykład' || w.rodzaj === 'Doświadczenie').map(w => w.tekst); for (const c of C) {
+    for (const p of c.P) if (!p.sl) B.push([p.n, 'Pusty punkt', p.t]);
+    if ([WST, ZAK].includes(c.t) && !c.sl) B.push([c.n, 'Nic tu jeszcze nie ma', c.t]); if (!c.t || !c.P.length) continue;
+    if (!/przykład|doświadczeni|wyobraź sobie/i.test(c.tx) && !prz.some(t => c.tx.includes(t))) B.push([c.n, 'Bez przykładu', c.t]);
+    if (!wersetyW(c.P.map(p => p.t).join('\n') + '\n' + c.tx).length) B.push([c.n, 'Bez wersetu', c.t]);
   }
   return B;
 }
 /* Myśli pod punktem. Gdy punkt ma kilka zdań, każde dostaje swoje. Zaznaczone widać zawsze. */
 function grupyM(p, L, zazn, wiec) {
   const ile = (p.zd ? 2 : 3) + wiec * 6, D = p.zd ? [...p.zd.map((t, n) => [t, L.filter(([m]) => m.z === n)]), ['', L.filter(([m]) => m.z === undefined)]] : [['', L]];
-  return D.map(([t, X]) => { const zaz = X.filter(([m]) => zazn(m)), r = X.filter(x => !zaz.includes(x)).slice(0, Math.max(0, ile - zaz.length)); return {t, V: X.filter(x => zaz.includes(x) || r.includes(x))}; });
+  return D.map(([t, X]) => { const zaz = X.filter(([m]) => zazn(m)), r = X.filter(x => !zaz.includes(x) && (wiec || !x[0].blisko)).slice(0, Math.max(0, ile - zaz.length)); return {t, V: X.filter(x => zaz.includes(x) || r.includes(x))}; });
 }
 /* ---- dokładniejsze dobieranie z Claude ----
    Claude dostaje cały szkic i kandydatów do każdego punktu, a odsyła tylko ich numery. Tekst myśli zostaje taki, jaki jest w notatkach. */
@@ -57,23 +54,20 @@ async function dobierzClaude() {
     const g = $('#o-tak'), id = mowa.id; g.disabled = true; g.textContent = 'Czytam szkic…'; let w; try { w = await zapytajAI({klucz: ust.klucz, model: ust.model}, {system: DOB_INSTR, dane, schemat: obiekt({punkty: lista_(obiekt({nr: {type: 'integer'}, mysli: lista_({type: 'integer'})}))}), wysilek: 'medium'}, licz); } finally { g.disabled = false; g.textContent = 'Dobierz'; }
     const ai = {}, uz = new Set(); if (mowa?.id !== id) return;
     for (const p of w.punkty) if (P[p.nr]) { const L = p.mysli.filter(k => M[k] && !uz.has(k) && uz.add(k)).slice(0, 6).map(k => { const {z, blisko, s, ...m} = M[k]; return m; }); if (L.length) ai[P[p.nr].t] = L; } if (!Object.keys(ai).length) throw Error('Claude nie znalazł lepszych myśli.');
-    mowa.ai = ai; await nowyMowa(mowa.tytul, mowa.tekst, [...mowa.wyb], {id, otw: [...mowa.otw], wid: 'wybor', poz: mowa.poz, notatki: mowa.notatki, wst: mowa.wst, zak: mowa.zak, ai}); dymek('Myśli są dobrane od nowa');
+    mowa.ai = ai; await nowyMowa(mowa.tytul, mowa.tekst, [...mowa.wyb], {id, otw: [...mowa.otw], wid: 'wybor', poz: mowa.poz, notatki: mowa.notatki, wst: mowa.wst, zak: mowa.zak, ai, html: mowa.html, przed: mowa.przed}); dymek('Myśli są dobrane od nowa');
   });
 }
-const krawedz = (k, n) => `<section class="pp"><h2>${n}</h2><textarea data-kr="${k}" rows="2" placeholder="${k === 'wst' ? 'Pytanie, przykład albo zdanie, które zaciekawi' : 'Najważniejsza myśl i zachęta na koniec'}" aria-label="${n}">${esc(mowa[k])}</textarea><button class="link" data-pod="${k}">Podpowiedzi z moich myśli</button></section>`;
-const pasekMowy = () => `<div class="akm"><button data-mk="wyglos">Wygłoś</button><button data-mk="wersety">Wersety</button><button data-mk="druk">Drukuj</button><button data-mk="wyslij">Wyślij</button></div><p class="male" id="m-czas"></p><details class="wsk" id="m-brak"><summary>Do uzupełnienia</summary><div></div></details>`;
 function odswiezPasek() {
-  if (!$('#m-czas')) return; const {C, s, plan} = czasyMowy(), B = brakiMowy(C);
-  $('#m-czas').textContent = `Około ${zegar(s)}${plan ? ` z ${plan}:00` : ' min'} mówienia${plan && s > plan * 60 + 30 ? '. To za długo.' : '.'}`; $('#m-czas').classList.toggle('po', !!plan && s > plan * 60 + 30);
-  for (const c of C) { const e = $(`[data-czp="${c.i}"]`); if (e) { const po = c.plan && c.s > c.plan * 60 + 20; e.textContent = `około ${zegar(c.s)}${c.plan ? ` z ${c.plan}:00` : ' min'}${po ? ', za długo' : ''}`; e.classList.toggle('po', !!po); } }
-  $('#m-brak').hidden = !B.length; $('#m-brak summary').textContent = `Do uzupełnienia (${B.length})`; $('#m-brak div').innerHTML = B.slice(0, 6).map(([i, co, t]) => `<button class="wiersz" data-br="${i}"><span><b>${co}</b><small>${esc(t.slice(0, 90))}</small></span><i>›</i></button>`).join('') + (B.length > 6 ? `<p class="male">Reszta pokaże się, gdy uzupełnisz te.</p>` : '');
+  const e = $('#m-czas'); if (!e || !mowa) return; const {C, s, plan} = czasyMowy(), B = brakiMowy(C), po = !!plan && s > plan * 60 + 30;
+  e.textContent = `Około ${zegar(s)}${plan ? ` z ${plan}:00` : ' min'}${po ? ', za długo' : ''}${B.length ? ` · do uzupełnienia: ${B.length}` : ''} ›`; e.classList.toggle('po', po);
 }
 function podpowiedzMowe(k) {
-  const juz = new Set([...mowa.wyb.values()].map(w => w.tekst)), P = [...mowa.P].sort((a, b) => !!b.ogolny - !!a.ogolny), W = P.flatMap(p => p.prop).filter(m => !juz.has(m.tekst) && !mowa[k].includes(m.tekst) && m.tekst.length < 420);
+  const jest = jakoTekst(mowa.html), P = [...mowa.P].sort((a, b) => !!b.ogolny - !!a.ogolny), W = P.flatMap(p => p.prop).filter(m => !m.blisko && !jest.includes(m.tekst) && m.tekst.length < 420), nazwa = k === 'wst' ? WST : ZAK;
   const ocena = k === 'wst' ? m => (m.rodzaj === 'Przykład' || m.rodzaj === 'Doświadczenie') * 2 + /\?/.test(m.tekst) * 2 : m => /\b(chc[eę]|postan|możesz|możemy|spróbuj|zastan|pamięta|warto|bądź|nie bój|Jehowa (da|pomo|chce|widzi|ceni))/i.test(m.tekst) * 2 + (m.rodzaj === 'Perełka' || m.rodzaj === 'Werset');
   const L = W.map((m, i) => [m, ocena(m) - i / 60]).filter(x => x[1] > .3).sort((a, b) => b[1] - a[1]).slice(0, 10).map(x => x[0]);
   okno(`<h2>${k === 'wst' ? 'Na początek' : 'Na koniec'}</h2>${L.length ? `<p>Stuknij myśl, a dopiszę ją do ${k === 'wst' ? 'wstępu' : 'zakończenia'}.</p><div class="wyb">${L.map((m, i) => `<button data-i="${i}">${esc(m.tekst)}<small>${esc(m.rodzaj + ' · ' + m.temat)}</small></button>`).join('')}</div>` : '<p>Nie mam nic, co by tu pasowało. Napisz własnymi słowami.</p>'}`, null, null, bezp(async e => {
-    const m = L[e.target.closest('[data-i]')?.dataset.i]; if (!m) return; mowa[k] = (mowa[k].trim() ? mowa[k].trimEnd() + '\n' : '') + m.tekst; mowaZap(); $('#okno').close(); await mowaEkran();
+    const m = L[e.target.closest('[data-i]')?.dataset.i]; if (!m) return; $('#okno').close();
+    await wKartkeZapisz(d => { let h = [...d.children].find(x => x.nodeName === 'H2' && x.textContent.trim() === nazwa); if (!h) { h = document.createElement('h2'); h.textContent = nazwa; const rob = [...d.children].find(x => x.nodeName === 'H2' && x.textContent.trim() === ROBOCZE); k === 'wst' ? d.prepend(h) : rob ? rob.before(h) : d.append(h); } wstawBlok(d, h, m.tekst); });
   }));
 }
 async function wersetyMowy(html) {
@@ -160,7 +154,7 @@ function wyslijPrzemowienie(tytul, dane) {
   oddajPlik($('#e-mo'), 'Przygotuj plik', async () => ({nazwa: `Przemowienie_${normS(tytul).replace(/[^a-z0-9]+/g, '_').slice(0, 40)}.zip`, dane: piszZip([await doPliku('przemowienie.json', new TextEncoder().encode(JSON.stringify({program: 'Notatnik', wersja: 1, ...dane})))])}));
 }
 const czysteAi = a => a && typeof a === 'object' ? Object.fromEntries(Object.entries(a).filter(([, L]) => Array.isArray(L)).map(([k, L]) => [k, L.filter(m => typeof m?.tekst === 'string').map(m => ({tekst: m.tekst, temat: String(m.temat || ''), guid: String(m.guid || ''), rodzaj: RODZ.includes(m.rodzaj) ? m.rodzaj : 'Myśl'}))])) : undefined;
-const czystaMowa = m => { const t = x => typeof x === 'string' ? x : ''; if (!t(m?.tekst).trim()) throw Error('W tym pliku nie ma przemówienia.'); return {id: /^[\w-]{8,60}$/.test(m.id) ? m.id : crypto.randomUUID(), tytul: t(m.tytul), tekst: m.tekst, notatki: t(m.notatki), wst: t(m.wst), zak: t(m.zak), ai: czysteAi(m.ai), wid: m.wid === 'pisz' ? 'pisz' : 'wybor', otw: Array.isArray(m.otw) ? m.otw.filter(x => typeof x === 'string') : [], poz: +m.poz || 0, ile: +m.ile || 0, wyb: (Array.isArray(m.wyb) ? m.wyb : []).filter(x => Array.isArray(x) && typeof x[1]?.tekst === 'string' && Number.isInteger(x[1].i)).map(([k, w]) => [t(k), {i: w.i, tekst: w.tekst, temat: t(w.temat), pkt: t(w.pkt), ...(w.wlasne ? {wlasne: 1, rodzaj: 'Własne'} : {rodzaj: RODZ.includes(w.rodzaj) ? w.rodzaj : 'Myśl'})}])}; };
+const czystaMowa = m => { const t = x => typeof x === 'string' ? x : ''; if (!t(m?.tekst).trim()) throw Error('W tym pliku nie ma przemówienia.'); return {id: /^[\w-]{8,60}$/.test(m.id) ? m.id : crypto.randomUUID(), tytul: t(m.tytul), tekst: m.tekst, notatki: t(m.notatki), wst: t(m.wst), zak: t(m.zak), ai: czysteAi(m.ai), html: t(m.html) ? oczysc(m.html) : undefined, wid: m.wid === 'pisz' ? 'pisz' : 'wybor', otw: Array.isArray(m.otw) ? m.otw.filter(x => typeof x === 'string') : [], poz: +m.poz || 0, ile: +m.ile || 0, wyb: (Array.isArray(m.wyb) ? m.wyb : []).filter(x => Array.isArray(x) && typeof x[1]?.tekst === 'string' && Number.isInteger(x[1].i)).map(([k, w]) => [t(k), {i: w.i, tekst: w.tekst, temat: t(w.temat), pkt: t(w.pkt), ...(w.wlasne ? {wlasne: 1, rodzaj: 'Własne'} : {rodzaj: RODZ.includes(w.rodzaj) ? w.rodzaj : 'Myśl'})}])}; };
 /* Zwraca prawdę, gdy plik był jednym przemówieniem, a nie całą kopią. */
 async function wczytajPrzemowienie(plik) {
   let p; try { p = czytajZip(new Uint8Array(await plik.arrayBuffer())).get('przemowienie.json'); } catch { return false; } if (!p) return false; if (!stan.gotowe) throw Error('Najpierw wczytaj tu kopię Notatnika, a potem to przemówienie.');
@@ -179,23 +173,53 @@ const TRYBY = {zebranie: {n: 'Przygotuj się do zebrania', o: 'Wpisz tematy albo
 let pyt = {tryb: 'zebranie', tekst: {zebranie: '', sluzba: ''}, W: null, wyb: new Map(), wiec: {}, y: 0};
 /* Słowa, które tylko budują pytanie. Bez tego „co się dzieje po śmierci” szukałoby Dziejów Apostolskich. */
 const PYTAJNE = /(?<!\p{L})(dlaczego|czemu|czy|co|jak|jaki|jaka|jakie|kto|kiedy|gdzie|po|się|nie|to|jest|są|dzieje|stanie|będzie|można|trzeba|wierzycie|uważacie|obchodzicie|robicie|macie|wy|świadkowie|ludzie|naprawdę)(?!\p{L})/giu;
+/* Pytania, które często padają w służbie. Rozmówca pyta „Czy Jezus jest Bogiem?”, a w notatkach stoi „Trójca”.
+   Po lewej: jak brzmi pytanie, po prawej: po czym poznać myśl na ten temat (bez polskich znaków). */
+const PYTANIA = [
+  [/trojc|jezus\w*.*\bbogiem|jezus\w*.*rown\w*.*bog|duch swiety.*(osob|bogiem)/, /trojc|jednorodzon|ojciec (jest|byl) wiekszy|jezus nie jest bogiem|rown\w* bogu|jana 1:1\b/],
+  [/po smierci|umarl|zmarl|gdy (ktos )?umier|co sie dzieje.*smier/, /umarli (nic|nie)|nic nie wiedza|stan\w* (umarlych|zmarlych)|smierc\w* (to|jest|jak) sen|jak sen\b|zasnal|kazn\w* 9:5|zmartwychwst|po smierci/],
+  [/piekl/, /piekl|gehenn|szeol|hades|jezior\w* ognia/],
+  [/\bdusz/, /\bdusz[aeyi]\b|niesmierteln/],
+  [/cierpi|tyle zla|wojny|nieszczesc|katastrof|zlo\b/, /dlaczego (bog|jehowa)?[^.]{0,20}(dopuszcza|pozwala)|(dopuszcza|pozwala)\w* (na )?(zlo|cierpi)|przyczyn\w* cierpi|kwesti\w* sporn|cierpien\w* (nie )?(pochodz|zsyla|jest kara)|bog nie zsyla|jehowa nie zsyla|jakuba 1:13|czas i przypadek|(obwinia\w*|oskarza\w*) (boga|jehow)|zaplanowal\w* (cale )?zlo|w wielkim cierpieniu|(koniec|usunie|kres)\w* cierpi/],
+  [/imie\w* (bog|boz)|bog\w*.*\bimi|jehow\w*.*(imie|skad)/, /imi\w* (boz|bog|jehow)|(boz\w*|bog\w*) imi|jhwh|tetragram|swiec sie imie/],
+  [/krwi|krew|transfuz/, /transfuz|krwi\b.*(powstrzym|przetocz|leczen)|powstrzymuj\w*[^.]{0,20}krwi|bez krwi|dzieje 15:2[089]/],
+  [/urodzin/, /urodzin/], [/boze\w* narodz|gwiazdk|wigili|swiat\w* (boz|wielkan)|wielkanoc|\bswieta\b/, /boze\w* narodz|wigili|wielkanoc|choink|25 grud|obchodzicie urodzin|pogan\w* (swiet|pochodz|zwyczaj)/],
+  [/krzyz/, /krzyz|\bpal(u|em|a)?\b/], [/obraz\w*|figur|swietych|maryj|maryi/, /obraz(y|ow|om|ami) |balwochw|figur\w* |maryj|maryi|do swietych/],
+  [/polityk|wybor(y|ow|ach)|glosuj|wojsk|neutral/, /neutral|polityk|glosowan|wojsk|nie sa czescia swiata/],
+  [/koniec swiata|dni\w* ostatni|armagedon|konca swiata/, /dni\w* ostatni|armagedon|koniec (swiata|tego)|zakonczen\w* systemu|2 tym\w* 3:1/],
+  [/\braj|zyc wiecznie|zycie wieczne|przyszlosc (ziemi|swiata)/, /\braj(u|em|ski\w*)?\b|zy(c|cie|cia) wieczn|objawienie 21:[34]|nowy\w* swiat|(posiada|odziedzicz)\w* ziemi/],
+  [/krolestw/, /krolestw\w* (boz|bog|to|jest|zosta)|rzad\w* (boz|w niebie)|przyjdz krolestwo/],
+  [/bibli\w*.*(wierzy|prawd|ufa|slow|zmien|ludzi)|(ufac|wierzyc) bibli/, /bibli\w* (jest|to|mowi)?.{0,30}(natchnion|dokladn|wiarygodn|prawdziw|zachowa)|rekopis|proroctw\w* (sie )?spelni|2 tym\w* 3:16|archeolog/],
+  [/ewoluc|stworz|bog istnieje|istnienie boga|czy (jest|istnieje) bog/, /ewoluc|projektant|przypad\w* powsta|stworc|zaprojekt|hebrajczykow 3:4|istnien\w* boga/],
+  [/(tyle|wszystkie|jedna|prawdziw\w*|swoja) (jest )?(religi|wiar)|religi\w*.*(dobr|prowadz|tyle)/, /prawdziw\w* (religi|wielbien|czci)|falszyw\w* religi|wszystkie religie|po owocach|waska\w* brama|mam swoja (religi|wiar)/],
+  [/modli|modlitw/, /modlitw\w* (wysluch|odpowiad)|wysluch\w* modl|odpowiad\w* na modl|jak sie modl/],
+  [/szatan|diab|demon/, /\bszatan\w*|diab|demon/], [/1914/, /1914|siedem czasow/], [/do nieba|w niebie/, /144|pomazan|do nieba|w niebie/],
+  [/wyklucz/, /wyklucz|usuniet\w* ze zboru|usunie\w* ze zboru/], [/sens zycia|po co zyje|cel zycia/, /sens zycia|cel(em|u)? zycia|po co (zyj|tu)/],
+];
+/* Myśli na temat pytania. Wyżej te, które mówią o nim najwięcej, a nie tylko raz o nim wspominają. */
+function doPytania(t) {
+  const n = normS(t), T = PYTANIA.filter(([p]) => p.test(n)).map(x => new RegExp(x[1].source, 'g')); if (!T.length) return [];
+  const Z = silnik.znaczenia(), slowa = new Set(trzony(t)), O = []; for (const x of Z.L) if (x.l.x.length > 24 && x.l.x.length < 900 && x.l.x !== x.l.x.toUpperCase()) { let s = 0; for (const r of T) { s += Math.min(3, (x.l.n.match(r) || []).length) + (normS((x.l.pod || '') + ' ' + (silnik._gal.get(x.l.g)?.nazwa || '')).match(r) ? 1 : 0); } if (!s) continue; for (const q of x.T) if (slowa.has(q)) s += .4; O.push([s / Math.sqrt(1 + Math.max(0, x.l.x.length - 160) / 260), x]); }
+  return O.sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);
+}
 function szukajDo(wiersz) {
   const Z = silnik.znaczenia(), T = wiersz.replace(/\p{L}/u, l => l.toUpperCase()), wer = wersetyW(T), M = new Map(), dod = L => { for (const m of L) if (m.tekst.length > 12 && !M.has(normS(m.tekst))) M.set(normS(m.tekst), m); }, zL = x => ({guid: x.l.st, temat: silnik._gal.get(x.l.g)?.nazwa || '', tekst: x.l.x, rodzaj: rodzajM(x.l)});
   for (const w of wer) dod(silnik.mysliHasla({q: w.nazwa, w}).mysli);
   const r = !wer.length && /^(\d?\s?\p{L}[\p{L}. ]*?)\.?\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?$/u.exec(T.trim()), ks = r && ksiega(r[1].trim());
   if (ks) { const a = +r[2], b = +(r[3] || r[2]); if (!Z.werL) Z.werL = Z.L.filter(x => x.l.x.includes(':')).map(x => [x, wersetyW(x.l.x)]); dod(Z.werL.filter(([, W]) => W.some(w => w.b === ks && w.c >= a && w.c <= b)).map(x => zL(x[0]))); return [...M.values()]; }
-  const reszta = wer.reduceRight((t, w) => t.slice(0, w.i) + ' ' + t.slice(w.k), T).replace(PYTAJNE, ' ').replace(/\s+/g, ' ').trim(); if (ileSlow(reszta) && /\p{L}{4}/u.test(reszta)) { const P = silnik.dobierz({tekst: reszta, tytul: reszta}); dod(P.flatMap(p => p.prop).sort((a, b) => b.s - a.s)); if (ileSlow(reszta) <= 3) dod(silnik.wedlugMowy(silnik.mysliHasla({q: reszta}).mysli, reszta).slice(0, 40)); }
+  dod(doPytania(T).map(zL));
+  const reszta = wer.reduceRight((t, w) => t.slice(0, w.i) + ' ' + t.slice(w.k), T).replace(PYTAJNE, ' ').replace(/\s+/g, ' ').trim(); if (ileSlow(reszta) && /\p{L}{4}/u.test(reszta)) { const P = silnik.dobierz({tekst: reszta, tytul: reszta}); dod(P.flatMap(p => p.prop).sort((a, b) => (a.blisko || 0) - (b.blisko || 0) || b.s - a.s)); if (ileSlow(reszta) <= 3) dod(silnik.wedlugMowy(silnik.mysliHasla({q: reszta}).mysli, reszta).slice(0, 40)); }
   return [...M.values()];
 }
 async function pytaniaEkran(tryb) {
   if (tryb && tryb !== pyt.tryb) pyt = {...pyt, tryb, W: null, wyb: new Map(), wiec: {}, y: 0}; const t = TRYBY[pyt.tryb], zap = [...silnik.n.values()].filter(n => n.tagi.has(t.tag)).sort((a, b) => czas(b.zmieniono) - czas(a.zmieniono)).slice(0, 8);
   const poz = (g, m, j) => { const on = pyt.wyb.has(g + '|' + m.tekst); return `<div class="mysl ${on ? 'on' : ''}"><button class="mz" data-w="${g}|${j}" role="checkbox" aria-checked="${on}"><span class="kw2"></span><span><em class="ro">${m.rodzaj}</em>${esc(m.tekst)}${padlo(m.tekst)}</span></button><button class="link hcz" data-cz="${g}|${j}">${esc(m.temat)} ›</button></div>`; };
   const wyn = () => !pyt.W ? '' : pyt.W.map((x, g) => { const ile = 6 + (pyt.wiec[g] || 0) * 12; return `<section class="pk"><h2>${esc(x.t)}</h2>${x.M.slice(0, ile).map((m, j) => poz(g, m, j)).join('') || '<p>Nie masz jeszcze nic na ten temat.</p>'}${x.M.length > ile ? `<button class="link" data-wi="${g}">Pokaż więcej (${x.M.length - ile})</button>` : ''}</section>`; }).join('');
-  await ekran('pytania', `<div class="por zb pyt"><button class="link" data-c="wroc">‹ Studium</button><h1>${t.n}</h1><p>${t.o}</p><textarea id="py-t" rows="${pyt.tryb === 'zebranie' ? 4 : 2}" placeholder="${esc(t.p)}" aria-label="${t.n}">${esc(pyt.tekst[pyt.tryb])}</textarea><button class="gl szer" data-c="szukaj">Znajdź w moich myślach</button><div id="py-w">${wyn()}</div>${zap.length ? `<h2>${t.z}</h2>${zap.map(n => `<button class="wiersz" data-n="${esc(n.guid)}"><span><b>${esc(n.tytul.trim() || 'Bez tytułu')}</b><small>${data(n.zmieniono)}</small></span><i>›</i></button>`).join('')}` : ''}${pyt.W ? `<div class="zbd"><button class="gl" data-c="notatka">Zapisz jako notatkę (${pyt.wyb.size})</button></div>` : ''}</div>`);
+  await ekran('pytania', `<div class="por zb pyt"><button class="link" data-c="wroc">‹ Tematy</button><h1>${t.n}</h1><p>${t.o}</p><textarea id="py-t" rows="${pyt.tryb === 'zebranie' ? 4 : 2}" placeholder="${esc(t.p)}" aria-label="${t.n}">${esc(pyt.tekst[pyt.tryb])}</textarea><button class="gl szer" data-c="szukaj">Znajdź w moich myślach</button><div id="py-w">${wyn()}</div>${zap.length ? `<h2>${t.z}</h2>${zap.map(n => `<button class="wiersz" data-n="${esc(n.guid)}"><span><b>${esc(n.tytul.trim() || 'Bez tytułu')}</b><small>${data(n.zmieniono)}</small></span><i>›</i></button>`).join('')}` : ''}${pyt.W ? `<div class="zbd"><button class="gl" data-c="notatka">Zapisz jako notatkę (${pyt.wyb.size})</button></div>` : ''}</div>`);
   $('#edytor').scrollTop = pyt.y; pyt.y = 0; $('#py-t').oninput = e => pyt.tekst[pyt.tryb] = e.target.value;
   $('.pyt').onclick = bezp(async e => {
-    const b = e.target.closest('button'), x = b?.dataset; if (!b) return; if (x.c === 'wroc') return studiumEkran(); if (x.n) { await otworz(x.n); powrot = 'pytania'; return; }
-    if (x.c === 'szukaj') { const L = pyt.tekst[pyt.tryb].split(pyt.tryb === 'zebranie' ? /[\n;]+/ : /\n+/).map(l => l.trim()).filter(Boolean).slice(0, 15); await Biblia.wez().catch(() => null); if (!L.length) { $('#py-t').focus(); throw Error(pyt.tryb === 'zebranie' ? 'Najpierw wpisz temat albo werset.' : 'Najpierw wpisz pytanie.'); } const kol = m => t.k.indexOf(m.rodzaj); pyt.W = L.map(l => { const M = szukajDo(l); return {t: l, M: [...M.slice(0, 6).sort((a, b) => kol(a) - kol(b)), ...M.slice(6)]}; }); pyt.wyb = new Map(); pyt.wiec = {}; await pytaniaEkran(); $('#py-w').scrollIntoView({block: 'start'}); return; }
+    const b = e.target.closest('button'), x = b?.dataset; if (!b) return; if (x.c === 'wroc') return drzewoEkran(); if (x.n) { await otworz(x.n); powrot = 'pytania'; return; }
+    if (x.c === 'szukaj') { const L = pyt.tekst[pyt.tryb].split(pyt.tryb === 'zebranie' ? /[\n;]+/ : /\n+/).map(l => l.trim()).filter(Boolean).slice(0, 15); await Biblia.wez().catch(() => null); if (L.length) await przygotuj(); if (!L.length) { $('#py-t').focus(); throw Error(pyt.tryb === 'zebranie' ? 'Najpierw wpisz temat albo werset.' : 'Najpierw wpisz pytanie.'); } const kol = m => t.k.indexOf(m.rodzaj); pyt.W = L.map(l => { const M = szukajDo(l); return {t: l, M: [...M.slice(0, 6).sort((a, b) => kol(a) - kol(b)), ...M.slice(6)]}; }); pyt.wyb = new Map(); pyt.wiec = {}; await pytaniaEkran(); $('#py-w').scrollIntoView({block: 'start'}); return; }
     if (x.wi) { pyt.wiec[x.wi] = (pyt.wiec[x.wi] || 0) + 1; $('#py-w').innerHTML = wyn(); return; }
     if (x.cz) { const [g, j] = x.cz.split('|').map(Number), m = pyt.W[g].M[j]; pyt.y = $('#edytor').scrollTop; await otworz(m.guid); powrot = 'pytania'; const c = znajdzWiersz(m.tekst); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); } return; }
     if (x.w) { const [g, j] = x.w.split('|').map(Number), m = pyt.W[g].M[j], k = g + '|' + m.tekst; pyt.wyb.has(k) ? pyt.wyb.delete(k) : pyt.wyb.set(k, {g, m}); b.closest('.mysl').outerHTML = poz(g, m, j); $('.zbd button').textContent = `Zapisz jako notatkę (${pyt.wyb.size})`; return; }
@@ -211,9 +235,9 @@ function myslNaDzis() {
   for (let i = 0; i < 40; i++) { const n = silnik.n.get(S[(h + i * 31) % S.length]), L = []; let w = false; for (const l of n.tresc.split('\n')) { if (l.trim() === 'Perły') { w = true; continue; } if (w && !/^\s*•/.test(l)) { if (l.trim()) w = false; continue; } const x = l.replace(/^[•\s]+/, '').trim(); if (w && x.length > 40 && x.length < 320) L.push(x); } if (L.length) return dzisM = {tekst: L[h % L.length], guid: n.guid, temat: n.tytul.trim()}; }
   return null;
 }
-const dzisH = () => { const m = myslNaDzis(); return `<div class="dzis"><button class="gl szer" data-md="szybka">+ Szybka myśl</button>${m ? `<div class="dzk"><small>Myśl na dziś</small><button data-md="otworz"><span>${esc(m.tekst)}</span><small>${esc(m.temat)} ›</small></button><div><button class="link" data-md="inna">Inna</button><button class="link" data-md="nie">Schowaj na dziś</button></div></div>` : ''}</div>`; };
+const dzisH = () => { const m = myslNaDzis(); return `<div class="dzis">${m ? `<div class="dzk"><small>Myśl na dziś</small><button data-md="otworz"><span>${esc(m.tekst)}</span><small>${esc(m.temat)} ›</small></button><div><button class="link" data-md="inna">Inna</button><button class="link" data-md="nie">Schowaj na dziś</button></div></div>` : ''}</div>`; };
 async function dzisKlik(co) {
-  if (co === 'szybka') return nowaMysl(); if (co === 'otworz') return doMysli(dzisM.guid, dzisM.tekst); let u = {}; try { u = JSON.parse(localStorage.dzis || '{}'); } catch {} const d = dzisD(); if (u.d !== d) u = {d, n: 0}; if (co === 'inna') u.n++; else u.nie = 1; try { localStorage.dzis = JSON.stringify(u); } catch {} rysuj();
+  if (co === 'szybka') return nowaMysl(); if (co === 'otworz') return doMysli(dzisM.guid, dzisM.tekst); let u = {}; try { u = JSON.parse(localStorage.dzis || '{}'); } catch {} const d = dzisD(); if (u.d !== d) u = {d, n: 0}; if (co === 'inna') u.n++; else u.nie = 1; try { localStorage.dzis = JSON.stringify(u); } catch {} const y = $('#edytor').scrollTop; await drzewoEkran(); $('#edytor').scrollTop = y;
 }
 
 /* ---- tekst ze zdjęcia ----

@@ -1,0 +1,142 @@
+'use strict';
+/* Kartka przemówienia: jeden swobodny notatnik ze szkicem w środku i myśli obok.
+   Pisze się w tym samym edytorze co zwykłe notatki (#tresc). Śródtytuły to h2, punkty szkicu h3, wszystko inne to słowa mówcy. */
+const szeroki = () => matchMedia('(min-width:900px) and (min-height:481px)').matches, WST = 'Wstęp', ZAK = 'Zakończenie';
+const doPola = html => { const d = document.createElement('div'); d.innerHTML = html || ''; return d; }, jestNag = e => /^H[23]$/.test(e?.nodeName || ''), pusty = e => !/[^\s\u200b]/.test(e.textContent), PUSTY = '<p><br></p>';
+const zywa = () => $('#edytor .kmowa #tresc');
+const wKartce = p => !p.ogolny && !p.info;
+
+/* Pierwsza kartka: sam szkic z miejscem na pisanie. Przemówienia zaczęte w okienkach wchodzą tu z całą treścią. */
+function zbudujKartke(P, W, {wst = '', zak = '', notatki = ''} = {}) {
+  const L = [...W.values()]; return `<h2>${WST}</h2>${akapityH(wst) || PUSTY}` + P.map((p, i) => {
+    const M = L.filter(w => w.i === p.i), tr = M.filter(w => w.wlasne).map(w => akapityH(w.tekst)).join('') + M.filter(w => !w.wlasne).map(w => `<p>${esc(w.tekst)}</p>`).join('');
+    if (p.czyt) return `<p><i>${esc(p.t)}</i></p>` + tr; if (!wKartce(p)) return tr;
+    return p.nag ? `<h2>${esc(p.t)}</h2>${tr || (P[i + 1] && !P[i + 1].nag ? '' : PUSTY)}` : `<h3>${esc(p.t)}</h3>${tr || PUSTY}`;
+  }).join('') + `<h2>${ZAK}</h2>${akapityH(zak) || PUSTY}` + (notatki.trim() ? `<h2>${ROBOCZE}</h2>${akapityH(notatki)}` : '');
+}
+/* Który nagłówek kartki to który punkt szkicu. Zmieniony nagłówek poznaję po sąsiadach. */
+function oznacz(k, P) {
+  const H = [...k.children].filter(jestNag), wolne = new Set(P.filter(wKartce)), nr = new Map(); let ost = -1;
+  for (const h of H) { const t = normS(h.textContent), p = [...wolne].find(p => p.i > ost && normS(p.t) === t) || [...wolne].find(p => normS(p.t) === t); if (p) { nr.set(h, p.i); wolne.delete(p); ost = p.i; } }
+  H.forEach((h, n) => { if (nr.has(h) || [WST, ZAK, ROBOCZE].includes(h.textContent.trim())) return; const a = n ? nr.get(H[n - 1]) : -1, p = a !== undefined && [...wolne].find(p => p.i > a); if (p && ![...wolne].some(x => x.i > a && x.i < p.i) && !!p.nag === (h.nodeName === 'H2') && P.slice(a + 1, p.i).every(x => !wKartce(x))) { nr.set(h, p.i); wolne.delete(p); } });
+  for (const h of H) nr.has(h) ? h.dataset.pp = nr.get(h) : delete h.dataset.pp; return k;
+}
+/* Po poprawieniu szkicu wszystko, co napisane, zostaje: idzie za swoim punktem, a gdy punktu już nie ma, za poprzednim. */
+function przelozKartke(html, stareP, P) {
+  const k = oznacz(doPola(html), stareP), S = [{h: null, E: []}]; for (const e of [...k.children]) jestNag(e) ? S.push({h: e, E: []}) : S.at(-1).E.push(e);
+  const n = oznacz(doPola(zbudujKartke(P, new Map())), P), cz = E => E.filter(e => !pusty(e) || e.querySelector('li')); let po = null; const koniec = h => { let e = h; while (e.nextElementSibling && !jestNag(e.nextElementSibling)) e = e.nextElementSibling; return e; };
+  for (const s of S) {
+    const tr = cz(s.E), st = s.h?.dataset.pp !== undefined ? stareP[+s.h.dataset.pp] : null, nazwa = s.h?.textContent.trim();
+    let cel = st ? P.find(p => wKartce(p) && normS(p.t) === normS(st.t)) : null, h = cel ? n.querySelector(`[data-pp="${cel.i}"]`) : [WST, ZAK].includes(nazwa) ? [...n.children].find(e => e.nodeName === 'H2' && e.textContent === nazwa) : null;
+    const wlasny = s.h && !st && !h;
+    if (h) { if (st && normS(nazwa) !== normS(st.t)) h.innerHTML = s.h.innerHTML; po = h; }
+    // Wskazówki do odczytania są już w nowej kartce, więc nie wstawiam ich drugi raz.
+    const juz = new Set([...n.querySelectorAll('p')].map(e => e.textContent.trim()).filter(Boolean)), E = tr.filter(e => !(e.querySelector('i') && juz.has(e.textContent.trim())));
+    if (!E.length && !wlasny) continue; const g = po ? koniec(po) : n.firstElementChild, W = wlasny ? [s.h, ...E] : E; if (g && pusty(g) && !jestNag(g)) g.replaceWith(...W); else po ? g.after(...W) : n.prepend(...W); if (wlasny) po = s.h;
+  }
+  return oczysc(n.innerHTML);
+}
+
+/* ---- miejsce w kartce ---- */
+const blokZ = (k, w) => { while (w && w.parentNode !== k) w = w.parentNode; return w?.nodeType === 1 ? w : null; };
+const kursorB = k => zakres && k.contains(zakres.startContainer) ? blokZ(k, zakres.startContainer) : null;
+const naglowekPrzed = e => { while (e && !jestNag(e)) e = e.previousElementSibling; return e; };
+const punktTu = k => { let h = naglowekPrzed(kursorB(k)); return h?.dataset.pp !== undefined ? +h.dataset.pp : null; };
+const czescZ = h => { const E = []; for (let e = h.nextElementSibling; e && !jestNag(e); e = e.nextElementSibling) E.push(e); return E; };
+/* Zmiana w kartce, która jest na ekranie, albo w zapisanej, gdy właśnie widać co innego. */
+async function wKartkeZapisz(f) {
+  const z = zywa(); if (z) { krok(); przedZm = kursor(); const r = f(z); czyPusta(); zmiana(true); krok(); return r; }
+  const d = oznacz(doPola(mowa.html), mowa.P), r = f(d); mowa.html = oczysc(d.innerHTML); await mowaZap(); return r;
+}
+function wstawBlok(k, h, tekst) {
+  const e = document.createElement('p'); e.textContent = tekst; const tu = kursorB(k), E = h ? czescZ(h) : [];
+  let po = tu && (!h || naglowekPrzed(tu) === h) ? tu : h ? E.findLast(x => !pusty(x)) || E[0] || h : k.lastElementChild;
+  if (po && pusty(po) && !jestNag(po)) po.replaceWith(e); else if (po) po.after(e); else k.append(e);
+  if (zywa() === k) { if (document.activeElement === k) getSelection().collapse(e, e.childNodes.length); else { const r = document.createRange(); r.selectNodeContents(e); r.collapse(false); zakres = r; } e.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 1800); const y = e.getBoundingClientRect(), g = $('#edytor').getBoundingClientRect(); if (y.top < g.top + 90 || y.bottom > g.bottom - 90) $('#edytor').scrollTop += y.top - g.top - g.height * .3; }
+  return e;
+}
+const kluczM = (i, m) => i + '|' + m.tekst;
+async function wstawMysl(i, m) {
+  mowa.wyb.set(kluczM(i, m), {i, tekst: m.tekst, rodzaj: m.rodzaj, temat: m.temat, pkt: mowa.P[i].t}); mowa.tu = i;
+  await wKartkeZapisz(k => { const o = mowa.P[i].ogolny; wstawBlok(k, o ? null : k.querySelector(`[data-pp="${i}"]`), m.tekst); });
+}
+async function zdejmijMysl(kl) {
+  const w = mowa.wyb.get(kl); mowa.wyb.delete(kl); mowa.tu = w.i;
+  await wKartkeZapisz(k => { const E = [...k.querySelectorAll('p,li')].filter(e => e.textContent.trim() === w.tekst.trim()), h = k.querySelector(`[data-pp="${w.i}"]`), e = E.find(e => naglowekPrzed(blokZ(k, e)) === h) || E[0]; if (!e) return dymek('Ta myśl jest w kartce zmieniona, więc jej nie usuwam.'); const l = e.closest('ul,ol'); if (jestNag(e.previousElementSibling) && (!e.nextElementSibling || jestNag(e.nextElementSibling))) e.replaceWith(doPola(PUSTY).firstChild); else e.remove(); if (l && !l.children.length) l.remove(); });
+}
+/* Myśl, po której nie ma już śladu w tekście, przestaje być zaznaczona i można ją wstawić od nowa. */
+function sprawdzWybrane(k) {
+  const sl = t => new Set(normS(t).match(/[a-z0-9]{3,}/g) || []), B = [...k.children].filter(e => !jestNag(e)).flatMap(e => e.querySelector('li') ? [...e.querySelectorAll('li')] : [e]).map(e => sl(e.textContent)); let ile = 0;
+  for (const [kl, w] of mowa.wyb) { const S = [...sl(w.tekst)]; if (S.length && !B.some(b => S.filter(x => b.has(x)).length >= S.length * .4)) { mowa.wyb.delete(kl); ile++; } } return ile;
+}
+function zapiszKartke() {
+  const t = zywa(); if (!t || !mowa) return; mowa.html = oczysc(t.innerHTML); mowa.tytul = $('#tytul').value.trim(); const z = sprawdzWybrane(t), r = mowaZap(); odswiezPasek(); if (z) rysMysli(); return r;
+}
+
+/* ---- ekran ---- */
+let tPunkt = 0;
+document.addEventListener('selectionchange', () => { clearTimeout(tPunkt); tPunkt = setTimeout(() => { const k = mowa && zywa(); if (!k || document.activeElement !== k) return; const i = punktTu(k); if (i === null || i === mowa.tu) return; mowa.tu = i; if (szeroki()) rysMysli(i); }, 220); });
+const poSzer = () => { const k = $('#edytor .kmowa'); if (k) document.body.classList.toggle('ekran', !waski.matches); };
+async function kartkaEkran() {
+  const stary = zywa() ? $('#edytor').scrollTop : null; await zapisz(); powrot = ''; filtr = {widok: 'mowa'}; bok(); document.body.classList.remove('menu', 'skup'); document.body.classList.add('nota'); document.body.classList.toggle('ekran', !waski.matches);
+  akt = {mowa: mowa.id, guid: '', tagi: [], historia: [], propozycje: [], brudna: false};
+  $('#edytor').innerHTML = `<div class="pasek"><button data-km="wyk" class="kwr">‹ Przemówienia</button><span class="od"></span><span id="zapis">Zapisane</span><button data-km="mysli" class="kmy">Myśli</button><button data-km="wyglos">Wygłoś</button><button data-km="wiecej" aria-label="Więcej">•••</button></div><nav id="spis" aria-label="Części przemówienia" hidden></nav>
+  <div class="kartka kmowa"><textarea id="tytul" rows="1" placeholder="Tytuł" aria-label="Tytuł"></textarea><button class="link kczas" data-km="czas" id="m-czas"></button>
+  <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Przemówienie" data-pusta="Zacznij pisać"></div></div>${narzH(false)}`;
+  $('#tytul').value = mowa.tytul; $('#tresc').innerHTML = oczysc(mowa.html); oznacz($('#tresc'), mowa.P); zakres = null; wys(); podlaczEdytor(); czyPusta(); noweKroki(); $('#edytor').scrollTop = stary ?? 0; odswiezPasek(); rysMysli();
+  for (const b of document.querySelectorAll('#edytor [data-km]')) b.onclick = bezp(() => kartkaKlik(b.dataset.km));
+}
+const doPunktu = i => { const k = zywa(); if (!k) return; let e = null; for (let n = i; n >= 0 && !e; n--) e = k.querySelector(`[data-pp="${n}"]`); if (e) doElementu(e); };
+const doElementu = e => { $('#edytor').scrollTop += e.getBoundingClientRect().top - Math.max($('.pasek').getBoundingClientRect().bottom, $('#spis').hidden ? 0 : podSpisem()) - 12; };
+const doMiejscaMowy = () => { if (mowa?.poz) doPunktu(mowa.poz); };
+let tMowa = 0; document.addEventListener('scroll', e => {
+  if (e.target.id !== 'edytor' || !mowa || !zywa()) return; clearTimeout(tMowa); tMowa = setTimeout(() => { const k = mowa && zywa(); if (!k) return; const g = $('#edytor').getBoundingClientRect().top + 190, h = [...k.querySelectorAll('[data-pp]')].filter(x => x.getBoundingClientRect().top <= g).at(-1), n = $('#edytor').scrollTop < 40 ? 0 : +(h?.dataset.pp || 0); if (n !== (mowa.poz || 0)) { mowa.poz = n; mowaZap(); } }, 600);
+}, {passive: true, capture: true});
+async function kartkaKlik(co) {
+  if (co === 'mysli') return szuflada(!$('#mysli').classList.contains('otw'));
+  if (co === 'wyk') { await zapisz(); return wykladyEkran(); } if (co === 'czas') { await zapisz(); return oknoCzasu(); }
+  if (co !== 'wiecej') { await zapisz(); return mowaKlik(co); }
+  const L = [['wersety', 'Wersety', 'Treść wszystkich wersetów z kartki'], ['druk', 'Drukuj albo zapisz jako PDF', ''], ['wyslij', 'Wyślij na drugie urządzenie', ''], ['wst', 'Pomysły na wstęp', 'Z Twoich myśli'], ['zak', 'Pomysły na zakończenie', 'Z Twoich myśli'], ...(ust.klucz ? [['claude', 'Dobierz myśli dokładniej z Claude', '']] : []), ['popraw', 'Zmień szkic', 'To, co napisane, zostanie'], ['uloz', 'Zapisz jako zwykłą notatkę', 'Gdy przemówienie jest gotowe'], ['nowy', 'Nowy szkic', 'To przemówienie zostanie w zaczętych']];
+  okno(`<h2>${esc(mowa.tytul || 'Przemówienie')}</h2>${L.map(([k, n, o]) => `<button class="wiersz" data-kw="${k}"><span><b>${n}</b>${o ? `<small>${o}</small>` : ''}</span><i>›</i></button>`).join('')}`, null, null, bezp(async e => {
+    const k = e.target.closest('[data-kw]')?.dataset.kw; if (!k) return; $('#okno').close(); await zapisz();
+    if (k === 'wst' || k === 'zak') return podpowiedzMowe(k); if (k === 'claude') return dobierzClaude(); if (k === 'popraw') { mowaRob = {tytul: mowa.tytul, tekst: mowa.tekst}; return mowaEkran(); } if (k === 'nowy') return nowaMowa();
+    if (k === 'uloz') { const html = htmlMowy(), w = await zrob('nowa', {tytul: mowa.tytul || 'Przemówienie', html, tresc: jakoTekst(html), tagi: ['Przemówienia']}); await mowaKol; await zrob('mowa_zapisz', {id: mowa.id, guid: w.guid}); mowa = null; mowaZap(); await odswiez(true); await otworz(w.guid); powrot = 'wyklady'; return dymek('Przemówienie jest teraz w notatkach'); }
+    return mowaKlik(k);
+  }));
+}
+/* Czas każdej części i to, czego jeszcze brakuje. */
+function oknoCzasu() {
+  const {C, s, plan} = czasyMowy(), B = brakiMowy(C); let ile = 8;
+  const rys = () => `<h2>Czas i braki</h2><p>Całość: około <b>${zegar(s)}</b>${plan ? ` z ${plan}:00` : ' min'}</p><ul class="czl">${C.filter(c => c.t).map(c => `<li class="${c.plan && c.s > c.plan * 60 + 20 ? 'po' : ''}">${esc(c.t)}: ${zegar(c.s)}</li>`).join('')}</ul>${B.length ? `<h3>Do uzupełnienia</h3>${B.slice(0, ile).map(([n, co, t]) => `<button class="wiersz" data-br="${n}"><span><b>${co}</b><small>${esc(t.slice(0, 90))}</small></span><i>›</i></button>`).join('')}${B.length > ile ? `<button class="link" data-wb="1">Pokaż wszystkie (${B.length})</button>` : ''}` : ''}`;
+  const klik = e => { if (e.target.closest('[data-wb]')) { ile = 1e3; return okno(rys(), null, null, klik); } const n = e.target.closest('[data-br]')?.dataset.br; if (n === undefined) return; $('#okno').close(); const h = [...zywa().querySelectorAll('h2,h3')][n]; if (!h) return; doElementu(h); const cel = h.nextElementSibling && !jestNag(h.nextElementSibling) ? h.nextElementSibling : h; h.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 1800); if (!waski.matches) { $('#tresc').focus({preventScroll: true}); getSelection().collapse(cel, cel === h ? h.childNodes.length : 0); } };
+  okno(rys(), null, null, klik);
+}
+
+/* ---- myśli obok kartki ----
+   Na szerokim ekranie stoją z boku i idą za kursorem. Na telefonie wysuwają się z dołu przyciskiem „Myśli”. */
+function szuflada(otw) {
+  const m = $('#mysli'); if (!m) return; if (otw) { const k = zywa(), i = k && punktTu(k); document.activeElement?.blur(); if (i !== null) mowa.tu = i; else if (mowa.tu === undefined || !zakres) mowa.tu = mowa.poz || mowa.P.find(wKartce)?.i || 0; m.classList.add('otw'); rysMysli(mowa.tu); } else m.classList.remove('otw');
+}
+function rysMysli(doTu) {
+  let a = $('#mysli'); if (!a) { a = document.createElement('aside'); a.id = 'mysli'; a.setAttribute('aria-label', 'Myśli do przemówienia'); $('#edytor').after(a); a.addEventListener('mousedown', e => { if (!e.target.closest('summary')) e.preventDefault(); }); a.onclick = bezp(mysliKlik); }
+  const {P, wyb} = mowa, sc = a.querySelector('.mln')?.scrollTop || 0; if (doTu !== undefined) { const h = P.slice(0, doTu + 1).findLast(naglowek); if (h) mowa.otw.add(h.t); }
+  const poz = (p, m, j) => { const on = wyb.has(kluczM(p.i, m)); return `<div class="mysl ${on ? 'on' : ''}"><button class="mz" data-w="${p.i}|${j}" role="checkbox" aria-checked="${on}"><span class="kw2"></span><span><em class="ro">${m.rodzaj}</em>${esc(m.tekst)}<small>${esc(m.temat)}</small>${padlo(m.tekst)}</span></button></div>`; };
+  const pkt = p => {
+    if (p.info && !p.prop.some(m => wyb.has(kluczM(p.i, m)))) return P[p.i - 1]?.info ? '' : `<details class="wsk"><summary>Wskazówki dla mówcy</summary>${P.slice(p.i, P.findIndex((x, i) => i > p.i && !x.info) >>> 0).map(x => `<p>${esc(x.t)}</p>`).join('')}</details>`;
+    const L = p.prop.map((m, j) => [m, j]).filter(([m]) => !mowa.rodz || m.rodzaj === mowa.rodz), G = grupyM(p, L, m => wyb.has(kluczM(p.i, m)), mowa.wiecej[p.i] || 0), wid = G.reduce((a, g) => a + g.V.length, 0); if (naglowek(p) && !L.length && !kafleH(p)) return '';
+    return `<section class="pk ${p.i === mowa.tu ? 'tu' : ''}" data-pk="${p.i}">${naglowek(p) ? '' : `<h3>${esc(p.t)}</h3>`}${p.ogolny ? '' : kafleH(p)}${G.map(g => `${g.t && g.V.length ? `<p class="zdn">${esc(g.t)}</p>` : ''}${g.V.map((x, n) => (x[0].blisko && !g.V[n - 1]?.[0].blisko ? '<p class="bls">Luźniej związane, do tematu tej części</p>' : '') + poz(p, ...x)).join('')}`).join('')}<div class="mo2">${!wid && !naglowek(p) ? '<p class="bls">Nie mam tu myśli, która na pewno pasuje.</p>' : ''}${L.length > wid ? `<button class="link" data-wi="${p.i}">${!mowa.wiecej[p.i] && L.filter(([m]) => !m.blisko).length <= wid ? 'Pokaż luźniej związane' : 'Pokaż więcej'} (${L.length - wid})</button>` : ''}</div></section>`;
+  };
+  const CZ = [[null, []]]; for (const p of P) naglowek(p) ? CZ.push([p, [p]]) : CZ.at(-1)[1].push(p); const wCz = CZ.slice(1).filter(([h, L]) => !(h.ogolny && mowa.rodz && !h.prop.some(m => m.rodzaj === mowa.rodz)));
+  const licz = L => { const s = new Set(L.map(p => p.i)), n = [...wyb.values()].filter(w => s.has(w.i)).length, d = L.reduce((n, p) => n + p.prop.filter(m => !m.blisko && (!mowa.rodz || m.rodzaj === mowa.rodz)).length, 0); return [odm(d, 'myśl', 'myśli', 'myśli'), n && 'w kartce: ' + n].filter(Boolean).join(' · '); };
+  const czesc = ([h, L]) => { const o = mowa.otw.has(h.t); return `<section class="czm ${o ? 'otw' : ''}" data-cz="${h.i}"><button class="czh" data-ot="${h.i}" aria-expanded="${o}"><span><b>${esc(h.t)}</b><small>${licz(L)}</small></span><i>›</i></button>${o ? L.map(pkt).join('') : ''}</section>`; };
+  a.innerHTML = `<div class="mlg"><b>Myśli</b><small>Stuknij, a wstawię do kartki</small><button class="iks" data-c="zamknij" aria-label="Zamknij myśli">×</button><div class="mo2 tem">${['', ...RODZ].map(x => `<button class="prop ${mowa.rodz === x ? 'on' : ''}" aria-pressed="${mowa.rodz === x}" data-ro="${x}">${{'': 'Wszystko', 'Przykład': 'Przykłady', 'Doświadczenie': 'Doświadczenia', 'Perełka': 'Perełki', Werset: 'Wersety', 'Myśl': 'Myśli'}[x]}</button>`).join('')}</div></div><div class="mln">${CZ[0][1].map(pkt).join('')}${wCz.map(czesc).join('')}</div>`;
+  const l = a.querySelector('.mln'); l.scrollTop = sc; if (doTu !== undefined) { const e = l.querySelector(`[data-pk="${doTu}"]`) || l.querySelector(`[data-cz="${doTu}"]`); if (e) l.scrollTop += e.getBoundingClientRect().top - l.getBoundingClientRect().top - (e.matches('.pk') ? e.closest('.czm')?.querySelector('.czh').offsetHeight || 0 : 0); }
+}
+async function mysliKlik(e) {
+  const b = e.target.closest('button'), x = b?.dataset; if (!b || !mowa) return; const {P, wyb} = mowa;
+  if (x.c === 'zamknij') return szuflada(false); if (x.ro !== undefined) { mowa.rodz = x.ro; return rysMysli(mowa.tu); }
+  if (x.ot) { const h = P[+x.ot].t; mowa.otw.has(h) ? mowa.otw.delete(h) : mowa.otw.add(h); rysMysli(); const l = $('#mysli .mln'), s = l.querySelector(`[data-cz="${x.ot}"]`), g = l.getBoundingClientRect().top; if (s.getBoundingClientRect().top < g) l.scrollTop += s.getBoundingClientRect().top - g; return; }
+  if (x.wi) { mowa.wiecej[x.wi] = (mowa.wiecej[x.wi] || 0) + 1; return rysMysli(); }
+  if (x.h) { const [i, j] = x.h.split('|').map(Number), h = P[i].has[j]; mowa.tu = i; await zapisz(); return pokazHaslo({i, q: h.q, nazwa: h.nazwa, w: h.w, ey: $('#edytor').scrollTop}); }
+  if (x.w) { const [i, j] = x.w.split('|').map(Number), m = P[i].prop[j], k = kluczM(i, m); if (wyb.has(k)) await zdejmijMysl(k); else { await wstawMysl(i, m); if (!szeroki()) dymek('Wstawione do kartki'); } rysMysli(); }
+}
