@@ -803,7 +803,7 @@ function wstawMysli(html, mysli) {
     let h = nagl().find(e => e.textContent.trim() === m.sekcja);
     if (!h) { h = document.createElement('h2'); h.textContent = m.sekcja; const po = nagl().find(e => SEKCJE.indexOf(e.textContent.trim()) > SEKCJE.indexOf(m.sekcja)); po ? po.before(h) : d.append(h); }
     const w = []; for (let e = h.nextElementSibling; e && !SEKCJE.includes(e.textContent.trim()); e = e.nextElementSibling) w.push(e);
-    const li = document.createElement('li'); if (m.link) { if (linki.has(m.guid)) continue; linki.add(m.guid); const x = document.createElement('a'); x.dataset.note = m.guid; x.textContent = tekstLi(m); li.append(x); } else li.textContent = tekstLi(m);
+    const li = document.createElement('li'); if (m.link) { if (linki.has(m.guid)) continue; linki.add(m.guid); const x = document.createElement('a'); x.dataset.note = m.guid; x.textContent = tekstLi(m); li.append(x); } else if (m.html) li.innerHTML = m.html; else li.textContent = tekstLi(m);
     // Myśl trafia obok najbardziej podobnej w tym samym dziale.
     const a = SL(m.tekst); let naj = 1, obok = null; for (const e of w.flatMap(e => e.nodeName === 'UL' ? [...e.children] : [])) { const b = SE(e), k = [...a].filter(x => b.has(x)).length; if (k > naj) { naj = k; obok = e; } }
     if (obok) { obok.after(li); continue; } let ul = w.filter(e => e.nodeName === 'UL' && e.className !== 'zad').at(-1); if (!ul) { ul = document.createElement('ul'); (w.filter(e => e.textContent.trim()).at(-1) || h).after(ul); } ul.append(li);
@@ -821,8 +821,10 @@ async function rozloz(lista) {
 }
 /* Łączy różne wersje tej samej strony, żeby nie zginęła żadna myśl. */
 async function sklej(L) {
-  for (const {gal, tresc} of L) {
-    let sekcja = 'Inne myśli'; const M = []; for (const l of tresc.split('\n')) { const t = l.replace(/^[•☐☑\s]+/, '').trim(); if (SEKCJE.includes(t)) sekcja = t; else if (t) M.push({tekst: t, zrodlo: '', sekcja}); }
+  for (const {gal, tresc, html: H} of L) {
+    // Z formatowania drugiej strony biorę odnośniki ↗ do całych notatek i pomijam podtytuły.
+    const d = document.createElement('div'), F = new Map(), klF = t => t.replace(/[↗•☐☑\s]+/g, ' ').trim(); d.innerHTML = H ? oczysc(H) : ''; for (const e of d.querySelectorAll('li')) F.set(klF(e.textContent), e.innerHTML); const pod = new Set([...d.querySelectorAll('h3')].map(e => klF(e.textContent)));
+    let sekcja = 'Inne myśli'; const M = []; for (const l of tresc.split('\n')) { const t = l.replace(/^[•☐☑\s]+/, '').trim(); if (SEKCJE.includes(t)) sekcja = t; else if (t && !pod.has(klF(t))) M.push({tekst: t, zrodlo: '', sekcja, html: F.get(klF(t))}); }
     const B = await api('/api/brak', {gal, mysli: M}); if (!B.length) continue; const html = wstawMysli(await htmlStrony(gal), B); await zrob('auto_dopisz', {cicho: 1, strony: [{gal, html, tresc: jakoTekst(html)}]});
   }
 }

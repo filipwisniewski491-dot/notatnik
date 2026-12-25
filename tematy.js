@@ -83,7 +83,7 @@ Object.assign(Silnik.prototype, {
     return {gal: gal ? this.opisG(gal) : null, prop, strona: st || null, notatek: N.length, mysli: wy};
   },
   /* Które z różnych wersji stron trzeba połączyć (dwa urządzenia albo poprawka w JW Library). */
-  sklejki() { const T = new Map([...this.D.temat].map(([a, b]) => [b, a])); return (this._sklej || []).filter(x => T.has(x.guid) && this.n.has(x.guid)).map(x => ({gal: T.get(x.guid), tresc: x.tresc})); },
+  sklejki() { const T = new Map([...this.D.temat].map(([a, b]) => [b, a])); return (this._sklej || []).filter(x => T.has(x.guid) && this.n.has(x.guid)).map(x => ({gal: T.get(x.guid), tresc: x.tresc, html: x.html})); },
   myslStrony(gal) { const st = this.stronaT(gal); return st ? this.n.get(st).tresc.split('\n').map(l => l.replace(/^[•☐☑\s]+/, '').trim()).filter(t => t && !SEKCJE.includes(t)).map(t => ({t, r: rdzenie(t)})) : []; },
   jestW(t, L, prog = .75) { const r = rdzenie(t), n = normS(t); return L.find(m => normS(m.t) === n || r.size >= 3 && this.podob(r, m.r) >= prog) || null; },
   brakMysli(gal, M) { const L = this.myslStrony(gal); return M.filter(m => !this.jestW(m.tekst, L, .92)); },

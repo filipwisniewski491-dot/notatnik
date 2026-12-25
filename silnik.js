@@ -285,7 +285,8 @@ class Silnik {
   }
 
   /* ---- zapis ---- */
-  doHistorii(g, tytul, tresc, powod) { this._sklej?.push({guid: g, tresc}); this.ust('historia', guid(), {guid: g, tytul, tresc, kiedy: new Date().toISOString(), powod}); const h = [...this.D.historia].filter(x => x[1].guid === g).sort((a, b) => a[1].kiedy < b[1].kiedy ? -1 : 1); for (const [k] of h.slice(0, -15)) this.ust('historia', k); }
+  htmlDo(g, t) { const b = this.D.bogata.get(g); return b?.tekst === t ? b.html : ''; }
+  doHistorii(g, tytul, tresc, powod) { this._sklej?.push({guid: g, tresc, html: this.htmlDo(g, tresc)}); this.ust('historia', guid(), {guid: g, tytul, tresc, kiedy: new Date().toISOString(), powod}); const h = [...this.D.historia].filter(x => x[1].guid === g).sort((a, b) => a[1].kiedy < b[1].kiedy ? -1 : 1); for (const [k] of h.slice(0, -15)) this.ust('historia', k); }
   dziennik(g, z) { const n = this.n.get(g), s = this.D.edycja.get(g), r = this.raw.noty.get(g); this.ust('edycja', g, {guid: g, tytul: n?.tytul ?? '', tresc: n?.tresc ?? '', baza: r?.zm ?? null, utworzono: n?.utworzono ?? teraz(), ref: n?.ref ?? null, usunieta: 0, ...s, zmieniono: teraz(), ...z}); }
   tag(g, t, dod) { const n = this.n.get(g); if (!n || !t || n.tagi.has(t) === dod) return; dod ? n.tagi.add(t) : n.tagi.delete(t); n.ne = normS([...n.tagi].join(' | ')); n.kl = null; this.dup = null;
     const wBazie = !!this.raw.noty.get(g)?.tagi.includes(t); this.ust('etyk', klucz(g, t), wBazie === dod ? undefined : {guid: g, nazwa: t, dodana: dod}); if (dod) { this.tagi.add(t); if (this.D.etyk_usun.has(t)) this.ust('etyk_usun', t); } }
@@ -372,7 +373,7 @@ class Silnik {
     for (const m of ['przypiete', 'dzial', 'historia', 'galezie', 'galaz', 'przejrzane', 'temat', 'etgal', 'wyklady']) for (const [k, v] of T(m)) if (!this.D[m].has(k)) this.ust(m, k, v);
     for (const [k, v] of T('szkice')) if ((this.D.szkice.get(k)?.wersja || '') <= (v.wersja || '')) this.ust('szkice', k, v);
     // Dwie strony tego samego tematu z dwóch urządzeń: zostaje jedna, brakujące myśli dopisze ekran.
-    for (const [gal, g] of T('temat')) { const my = this.D.temat.get(gal); if (my === g || !this.n.has(g)) continue; if (!this.n.has(my)) this.ust('temat', gal, g); else { this._sklej?.push({guid: my, tresc: this.n.get(g).tresc}); this.usun(g); } }
+    for (const [gal, g] of T('temat')) { const my = this.D.temat.get(gal); if (my === g || !this.n.has(g)) continue; if (!this.n.has(my)) this.ust('temat', gal, g); else { this._sklej?.push({guid: my, tresc: this.n.get(g).tresc, html: this.htmlDo(g, this.n.get(g).tresc)}); this.usun(g); } }
     return {...w, konflikty: (w.konflikty || 0) + konf, zNotatnika: 1};
   }
 
