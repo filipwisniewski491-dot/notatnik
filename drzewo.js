@@ -84,6 +84,9 @@ const DRZEWO = [
     ['moralnosc', 'Czystość moralna', '!niemoraln !pornogr !masturb cudzol rozwiazl seks nieczyst'],
     ['nalogi', 'Nałogi', '!nalog !alkohol !palen papieros narkot hazard pijan'],
     ['odstepstwo', 'Odstępstwo i zwodzenie', '!odstep !zwodz watpliwosc dezinform falszyw plotk'],
-    ['powrot', 'Powrót do Jehowy', '!powrot !nieczynn nieaktywn wrocic zawroc marnotraw']]]
+    ['powrot', 'Powrót do Jehowy', '!powrot !nieczynn nieaktywn wrocic zawroc marnotraw']]],
+  ['grzechy', 'Grzechy i problemy', []]
 ];
-if (typeof module !== 'undefined') module.exports = {DRZEWO};
+/* Tematy z kopii przeniesione do działu „Grzechy i problemy”: id: [dotychczasowy dział, dawna nazwa, nowa nazwa]. Kto sam wybrał inny dział albo nazwę, zostaje przy swoim. */
+const PRZENIES = {'w-pornografia': ['walka'], 'w-wyznanie': ['walka'], 'n-alkohol': ['walka', 'Alkohol', 'Upijanie się i alkohol'], 'n-chciwosc': ['walka'], 'n-kradziez': ['walka'], 'n-obluda': ['walka'], 'n-balwochwalstwo': ['walka'], 'n-przechwalanie': ['walka'], 'n-pycha': ['walka'], 'n-zazdrosc': ['walka'], 'n-egoizm': ['walka'], 'n-lenistwo': ['walka'], 'n-prawdomownosc': ['cechy'], 'w-plotki': ['zbor'], 'n-grzechy': ['zbor']};
+if (typeof module !== 'undefined') module.exports = {DRZEWO, PRZENIES};
