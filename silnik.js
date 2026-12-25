@@ -109,7 +109,7 @@ class MagazynIDB {
 }
 
 /* Własna gałąź: pomija słowa obecne niemal wszędzie; przy kilku słowach jedno trafienie w treści nie wystarcza. */
-function haslaGalezi(nazwa) { const W = slowa(nazwa).filter(w => w.length >= 4), R = W.filter(w => !/^(jehow|jezus|bibli|bogie|bozy|boza|boze|chrystus|notat|werset|jest|ktor|jako|przez|dlacz)/.test(w)); const u = [...new Set((R.length ? R : W).map(rdzen))]; return u.map(w => (u.length > 1 ? '' : '!') + w); }
+function haslaGalezi(nazwa) { const W = slowa(nazwa).filter(w => w.length >= 4), R = W.filter(w => !/^(jehow|jezus|bibli|bogie|bozy|boza|boze|chrystus|notat|werset|jest|ktor|jako|przez|dlacz)/.test(w)); const u = [...new Set((R.length ? R : W).map(w => /.{5}osc$/.test(w) ? w.slice(0, -3) : rdzen(w)))]; return u.map(w => (u.length > 1 ? '' : '!') + w); }
 class Silnik {
   constructor(SQL, mag) { this.SQL = SQL; this.mag = mag; this.op = new Map(); this.pliki = {}; this.D = Object.fromEntries(MAGAZYNY.map(m => [m, new Map()])); this.n = new Map(); this.tagi = new Set(); this.raw = null; this.cofka = null; }
   async start() {
@@ -162,7 +162,7 @@ class Silnik {
   /* ---- drzewo myśli ---- */
   drzewo() {
     if (this._dr) return this._dr; const D = DRZEWO.map(([id, nazwa, g]) => ({id, nazwa, g: g.map(([i, n, s]) => ({id: i, nazwa: n, s: s.split(' ')}))}));
-    for (const [id, x] of this.D.galezie) { const st = D.flatMap(p => p.g).find(g => g.id === id); if (st) st.nazwa = x.nazwa; else D.find(p => p.id === x.pien)?.g.push({id, nazwa: x.nazwa, wlasna: true, s: haslaGalezi(x.nazwa)}); }
+    for (const [id, x] of this.D.galezie) { const st = D.flatMap(p => p.g).find(g => g.id === id); if (st) st.nazwa = x.nazwa; else { const naz = haslaGalezi(x.nazwa), sam = [...new Set((x.slowa || '').split(',').flatMap(s => { const h = haslaGalezi(s); return h.length === 1 ? h : []; }))]; D.find(p => p.id === x.pien)?.g.push({id, nazwa: x.nazwa, wlasna: true, moj: !!x.moj, slowa: x.slowa || '', sam: [...sam, ...naz.length === 1 ? naz : []].map(s => s.slice(1)), s: [...new Set([...naz, ...sam])]}); } }
     const lek = new Map(), cale = new Map(), dod = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
     for (const p of D) for (const g of p.g) for (let r of g.s) { let w = 1; if (r[0] === '!') { w = 2; r = r.slice(1); } if (r[0] === '=') dod(cale, r.slice(1), [g.id, w]); else dod(lek, r.slice(0, 3), [r, g.id, w]); }
     this._gal = new Map(D.flatMap(p => p.g.map(g => [g.id, {...g, pien: p.id, pienNazwa: p.nazwa}]))); this._lek = lek; this._cale = cale; this._wer = (this._wer || 0) + 1; return this._dr = D;
@@ -176,7 +176,7 @@ class Silnik {
       for (const [kl, [g, k, x]] of ile) { if (g.startsWith('w-')) { if (!wl.has(g)) wl.set(g, new Set()); wl.get(g).add(kl); } let p = P.get(g); if (!p) P.set(g, p = {g, p: 0, rdz: new Set(), moc: 0, et: 0}); p.p += k * waga * Math.min(x, max); p.rdz.add(kl); if (k > 1) p.moc += Math.min(x, max); if (zr && k > 1) p.et = 1; } };
     licz(n.ne.split(' | ').filter(e => !OGOLNE.test(e.trim())).join(' | '), 5, 2, 1); licz(bezW(n.nt), 2.5, 1); licz(bezW(n.nc), 1, 3); if (n.k === 'pt14') { const p = P.get('pionier') || {g: 'pionier', p: 0, rdz: new Set(), moc: 0, et: 0}; p.p += .5; P.set('pionier', p); }
     for (const e of n.ne.split(' | ')) { for (const g of this.D.etgal.get(e) || []) if (this._gal.has(g)) P.set(g, {...(P.get(g) || {g, rdz: new Set(), moc: 0}), p: 500, et: 2}); }  // zapamiętany wybór użytkownika
-    for (const [g, z] of wl) if (z.size < Math.min(2, this._gal.get(g).s.length)) P.delete(g); else P.get(g).p += 1000;  // własne gałęzie mają pierwszeństwo
+    for (const [g, z] of wl) if (z.size < Math.min(2, this._gal.get(g).s.length) && !this._gal.get(g).sam?.some(s => z.has(g + ' ' + s))) P.delete(g); else P.get(g).p += 1000;  // własne gałęzie mają pierwszeństwo
     n.klw = this._wer; return n.kl = [...P.values()].filter(x => x.p >= 2).sort((a, b) => b.p - a.p).slice(0, 4);
   }
   propozycje(n) { return this.punkty(n).map(x => x.g); }
@@ -217,7 +217,7 @@ class Silnik {
       if (n.nt || n.nc) { wsz++; if (!n.tagi.size) bez++; } else puste++; if (this.D.przypiete.has(n.guid)) prz++;
       const x = this.galazN(n); if (!x.id) nieznane++; else { const l = gal.get(x.id) || [0, 0]; l[x.pewna ? 0 : 1]++; gal.set(x.id, l); }
     }
-    return {gotowe: true, nieznane, stare: {schowane: !!this.meta('stare'), ile: st, doKosza}, praca: this.meta('ai_praca') ? {tryb: this.meta('ai_praca').tryb, zostalo: this.meta('ai_praca').czeka.length, ile: this.meta('ai_praca').ile} : null, nowe: this.meta('nowe') ? {kiedy: this.meta('nowe').kiedy, bez: this.meta('nowe').wpisy.filter(x => x.stan === 'bez' && this.n.has(x.guid)).length, ile: this.meta('nowe').wpisy.length} : null, drzewo: this.drzewo().map(p => { const g = p.g.map(g => ({id: g.id, nazwa: g.nazwa, wlasna: !!g.wlasna, strona: this.stronaT(g.id), spis: this.spisT(g.id), pewne: gal.get(g.id)?.[0] || 0, prop: gal.get(g.id)?.[1] || 0})); return {id: p.id, nazwa: p.nazwa, g, pewne: g.reduce((a, x) => a + x.pewne, 0), prop: g.reduce((a, x) => a + x.prop, 0)}; }), dzialy: DZIALY, tagi: [...this.tagi].map(t => ({nazwa: t, ile: uz.get(t) || 0, dzial: this.dzial(t), s: normS(t)})).sort((a, b) => a.s < b.s ? -1 : 1),
+    return {gotowe: true, nieznane, stare: {schowane: !!this.meta('stare'), ile: st, doKosza}, praca: this.meta('ai_praca') ? {tryb: this.meta('ai_praca').tryb, zostalo: this.meta('ai_praca').czeka.length, ile: this.meta('ai_praca').ile} : null, nowe: this.meta('nowe') ? {kiedy: this.meta('nowe').kiedy, bez: this.meta('nowe').wpisy.filter(x => x.stan === 'bez' && this.n.has(x.guid)).length, ile: this.meta('nowe').wpisy.length} : null, drzewo: this.drzewo().map(p => { const g = p.g.map(g => ({id: g.id, nazwa: g.nazwa, wlasna: !!g.wlasna, moj: g.moj, slowa: g.slowa, strona: this.stronaT(g.id), spis: this.spisT(g.id), pewne: gal.get(g.id)?.[0] || 0, prop: gal.get(g.id)?.[1] || 0})); return {id: p.id, nazwa: p.nazwa, g, pewne: g.reduce((a, x) => a + x.pewne, 0), prop: g.reduce((a, x) => a + x.prop, 0)}; }), dzialy: DZIALY, tagi: [...this.tagi].map(t => ({nazwa: t, ile: uz.get(t) || 0, dzial: this.dzial(t), s: normS(t)})).sort((a, b) => a.s < b.s ? -1 : 1),
       biblia: [...bib].sort((a, b) => a[0] - b[0]).map(([nr, m]) => ({nr, nazwa: KSIEGI[nr - 1] || String(nr), ile: [...m.values()].reduce((a, b) => a + b, 0), rozdz: [...m].sort((a, b) => a[0] - b[0])})),
       publikacje: [...pub].sort((a, b) => b[1] - a[1]).map(([k, ile]) => ({k, nazwa: nazwaPub(k), ile})), licz: {wszystkie: wsz, przypiete: prz, bez, puste, kosz: this.D.kosz.size},
       zmiany: this.zmianIle(), kopia: this.meta('kopia_z'), urzadzenie: this.meta('urzadzenie'), wlasna: this.meta('wlasna'), wlasna_zm: this.meta('wlasna_zm'), cofnij: this.cofka?.powod};
@@ -466,7 +466,7 @@ class Silnik {
       case 'decyzja_cofnij': { if (d.co === 'kosz') this.przywroc(g); else if (d.co === 'zostaw') this.ust('przejrzane', g); else this.ust('galaz', g, d.bylo || undefined); return; }
       case 'zatwierdz': { this.drzewo(); let i = 0; for (const x of this.n.values()) { const y = this.galazN(x); if (!y.pewna && y.id && (y.id === d.id || this._gal.get(y.id).pien === d.id)) { this.ust('galaz', x.guid, y.id); i++; } } return {ile: i}; }
       case 'usun_pewne': { const W = this.grupy().pewne; for (const x of W) this.usun(x.guid); return {ile: W.length}; }
-      case 'galaz_zapisz': { const nazwa = (d.nazwa || '').trim(); if (!nazwa) throw Error('Wpisz nazwę gałęzi.'); this.drzewo(); const id = d.id || 'w-' + guid().slice(0, 8); if (!d.id && !DRZEWO.some(p => p[0] === d.pien)) throw Error('Wybierz dział.'); this.ust('galezie', id, {nazwa, pien: d.id ? this._gal.get(d.id)?.pien : d.pien}); this._dr = null; return {id}; }
+      case 'galaz_zapisz': { const nazwa = (d.nazwa || '').trim(); if (!nazwa) throw Error('Wpisz nazwę tematu.'); this.drzewo(); const juz = [...this._gal.values()].find(x => normS(x.nazwa) === normS(nazwa) && x.id !== d.id); if (juz) throw Error(`Masz już temat „${juz.nazwa}” w dziale „${juz.pienNazwa}”.`); const st = this.D.galezie.get(d.id), id = d.id || 'w-' + guid().slice(0, 8); if (!d.id && !DRZEWO.some(p => p[0] === d.pien)) throw Error('Wybierz dział.'); this.ust('galezie', id, {...(st || {}), nazwa, pien: d.id ? this._gal.get(d.id)?.pien : d.pien, ...(d.id ? {} : {moj: 1}), ...(d.slowa === undefined ? {} : {slowa: d.slowa.trim()})}); this._dr = null; return {id}; }
       case 'usun_galaz': { if (!d.id.startsWith('w-')) throw Error('Można usunąć tylko własną gałąź.'); this.ust('galezie', d.id); for (const [k, v] of [...this.D.galaz]) if (v === d.id) this.ust('galaz', k); this._dr = null; return; }
       case 'ai_stan': return void this.aiZapisz(d.praca);
       case 'auto_dopisz': return this.auto_dopisz(d);
