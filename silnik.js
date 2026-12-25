@@ -415,10 +415,12 @@ class Silnik {
 
   /* ---- wejście z ekranów ---- */
   /* Zaczęte przemówienia. Ułożone znika z listy, ale wraca, gdy jego notatka trafi do kosza. */
+  /* Myśli odrzucone w co najmniej dwóch innych przemówieniach widać rzadziej wszędzie. */
+  odrzucane(id) { const M = new Map(); for (const m of this.meta('mowy') || []) if (m.id !== id) for (const t of m.nie || []) { const n = normS(t); M.set(n, (M.get(n) || 0) + 1); } return new Set([...M].filter(x => x[1] > 1).map(x => x[0])); }
   mowy() { return (this.meta('mowy') || []).filter(m => m.tekst && !(m.guid && this.n.has(m.guid))).sort((a, b) => czas(b.kiedy) - czas(a.kiedy)); }
   mowaZapisz(d) {
     const L = this.meta('mowy') || [], s = L.find(m => m.id === d.id); if (d.guid && !s) return;
-    this.ust('meta', 'mowy', [...L.filter(m => m !== s), d.usun ? {id: d.id, usun: 1, kiedy: teraz()} : d.guid ? {...s, guid: d.guid} : {id: d.id, tytul: d.tytul, tekst: d.tekst, wyb: d.wyb || [], poz: d.poz || 0, otw: d.otw, wid: d.wid, notatki: d.notatki, wst: d.wst, zak: d.zak, ai: d.ai, html: d.html, przed: d.przed, ile: d.ile, kiedy: d.kiedy || teraz()}]);
+    this.ust('meta', 'mowy', [...L.filter(m => m !== s), d.usun ? {id: d.id, usun: 1, kiedy: teraz()} : d.guid ? {...s, guid: d.guid} : {id: d.id, tytul: d.tytul, tekst: d.tekst, wyb: d.wyb || [], poz: d.poz || 0, otw: d.otw, wid: d.wid, notatki: d.notatki, wst: d.wst, zak: d.zak, ai: d.ai, html: d.html, przed: d.przed, nie: d.nie, ile: d.ile, kiedy: d.kiedy || teraz()}]);
   }
   /* Wygłoszone przemówienia. Usunięty wpis zostawia ślad, żeby nie wrócił z drugiego urządzenia. */
   wygloszone() { return (this.meta('wyglosz') || []).filter(w => !w.usun).sort((a, b) => a.kiedy < b.kiedy ? 1 : a.kiedy > b.kiedy ? -1 : 0); }

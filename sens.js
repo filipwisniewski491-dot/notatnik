@@ -173,7 +173,7 @@ Object.assign(Silnik.prototype, {
   },
   /* Myśli do przemówienia. Liczą się cztery rzeczy naraz: temat całości, śródtytuł, samo zdanie i treść podanych przy nim wersetów.
      Temat całości działa jak sito: myśl, która zgadza się tylko jednym słowem, a mówi o czym innym, nie przechodzi. */
-  dobierz({tekst, tytul, zapas, _proba}) {
+  dobierz({tekst, tytul, zapas, nie = [], id, _proba}) {
     const U = {a: .7, w: .35, kot: .65, se: .35, cp: .3, ex: 1.1, ..._proba?.par}, Z = this.znaczenia(), {C, L} = Z, P = this.szkicMowy(tekst, tytul), nG = Z.G.length, waz = s => C.get(s)?.w || 0;
     const cos = (a, b) => { let s = 0; for (let i = 0; i < nG; i++) s += a[i] * b[i]; return s > 0 ? s : 0; }, wer = t => wersetyW(t).flatMap(x => x.W.map(w => [x.b, x.c, w].join()));
     if (!Z.wer) { Z.wer = new Map(); for (const x of L) if (x.l.x.includes(':')) for (const k of new Set(wer(x.l.x))) { const a = Z.wer.get(k); a ? a.push(x) : Z.wer.set(k, [x]); } }
@@ -194,6 +194,9 @@ Object.assign(Silnik.prototype, {
     const kot = Q0.slice(0, 6).filter(([s]) => s[0] === '#' && wTyt.has(s) && waz(s) > 1.2).map(([s]) => [s, czest.get(s) / ilePkt * Math.min(1, waz(s) / 3)]).sort((a, b) => b[1] - a[1]), SC = SCENA.find(L => L.some(s => wTyt.has(s))), K1 = SC ? new Set(SC) : kot.length && kot[0][1] >= .22 ? new Set(kot.filter(x => x[1] > kot[0][1] * .75).map(x => x[0])) : null; if (_proba?.pisz) console.log('klucze', Q0.slice(0, 7).map(([s, k]) => (s[0] === '#' ? POJECIA[+s.slice(1)][0] : s) + ' ' + k.toFixed(2)).join(', '), '| kotwica', K1 && [...K1].map(s => POJECIA[+s.slice(1)][0]), kot.map(x => x[1].toFixed(2)).join());
     for (const x of L) x.tal = x.ok ? (.5 * cos(x.v, vT) + .5 * Math.min(1, pokr(x, Q0))) * (K1 && ![...K1].some(s => x.S.has(s) || x.Sg.has(s)) ? (SC ? U.kot * .8 : U.kot) : 1) : 0;
     const por = Float32Array.from(Z.ok, x => x.tal).sort(), skala = por[Math.max(0, por.length - 60)] || 1; for (const x of L) { x.tal = Math.min(1.15, x.tal / skala); x.ct = x.tal; }
+    // „Nie pasuje”: odrzucona myśl nie wraca, a podobne do niej i te, które odpadały w innych przemówieniach, spadają niżej.
+    const odrz = new Set(nie.map(normS)), OD = L.filter(x => odrz.has(x.l.n)), czeste = this.odrzucane(id), zT = new Map(); for (const x of OD) zT.set(x.g, (zT.get(x.g) || 0) + 1);
+    if (OD.length || czeste.size) for (const x of L) { let k = czeste.has(x.l.n) ? .6 : 1; if (zT.get(x.g) > 1) k *= .85; for (const o of OD) { let w = 0; for (const s of o.S) if (x.S.has(s)) w++; if (w > 1 && w / Math.min(o.S.size, x.S.size) > .4) { k *= .6; break; } } x.tal *= k; }
 
     // 2. Części, punkty i pojedyncze zdania.
     let cz = {t: '', P: []}; const CZ = [cz], wy = P.map((p, i) => { if (p.nag && !p.info) CZ.push(cz = {t: p.t, P: []}); const o = {...p, i, czesc: p.nag ? '' : cz.t, prop: [], cz}; if (!p.nag && !p.info) cz.P.push(o); return o; });
@@ -226,7 +229,7 @@ Object.assign(Silnik.prototype, {
       j.O.sort((a, b) => (b.traf - a.traf) || (a.traf ? b.s2 - a.s2 : b.s - a.s));
     }
     // 3. Podział. Każda myśl trafia do jednego miejsca, a każde zdanie dostaje swoje. „Blisko” znaczy: pasuje do śródtytułu i tematu, a nie wprost do zdania.
-    const zaj = new Set(), wz = [], po = (a, b) => { let k = 0; const [m, d] = a.T.length < b.T.length ? [a, b] : [b, a]; for (const q of m.T) if (d.S.has(q)) k++; return k / m.T.length > .65; };
+    const zaj = new Set(OD), wz = [...OD], po = (a, b) => { let k = 0; const [m, d] = a.T.length < b.T.length ? [a, b] : [b, a]; for (const q of m.T) if (d.S.has(q)) k++; return k / m.T.length > .65; };
     const dod = (p, o, z) => { zaj.add(o.x); wz.push(o.x); p.prop.push({guid: o.x.l.st, gal: o.x.l.g, temat: this._gal.get(o.x.l.g).nazwa, tekst: o.x.l.x, rodzaj: rodzajM(o.x.l), s: o.s, ...(z >= 0 ? {z} : {}), ...(o.traf ? {} : {blisko: 1})}); };
     for (const j of J) { j.n = 0; j.k = 0; } for (let ile = 1; ile <= 9; ile++) {
       const wolne = new Set(J.filter(j => j.n < ile)); while (wolne.size) {
@@ -241,8 +244,19 @@ Object.assign(Silnik.prototype, {
     const O0 = {t: OGOLNY, nag: false, ogolny: true, czesc: '', prop: []}; if (tytul && P.length > 1 && typeof doPytania === 'function') for (const x of doPytania(tytul)) { if (O0.prop.length >= 8) break; if (!zaj.has(x) && !wz.some(y => po(x, y))) dod(O0, {x, s: 1, traf: 1}); }
     if (O0.prop.length) wy.unshift(O0); wy.forEach((p, i) => p.i = i); return wy;
   },
-  /* Kafelki tylko dla słów, które coś znaczą. „Nawzajem” czy „Biblia” są w notatkach wszędzie. */
-  haslaMowy(t) { const {C} = this.znaczenia(), H = this.haslaW(t), moc = h => h.w ? 9 : Math.max(0, ...trzony(h.q).map(s => C.get(s)?.w0 || 0)); return H.filter(h => moc(h) >= 1.9); },
+  /* Kafelki mają nazwy Twoich tematów, podtytułów i etykiet, w mianowniku. Słowo ze szkicu, które nie prowadzi do żadnej z nich („czyichś”, „wiąże”), kafelka nie dostaje. */
+  nazwyHasel() {
+    const {W} = this.spisSlow(); if (this._nh?.W === W) return this._nh; const N = new Map(), P = new Map(), klucz = x => slowa(x).filter(w => !tylkoTlo(w)).map(trzon).sort().join(' ');
+    const dod = (x, z) => { x = x.trim(); const S = slowa(x), k = klucz(x); if (!k || S.length > 3 || k.split(' ').length !== S.length || !/^\p{L}{3}/u.test(x)) return; const n = x.replace(/\p{L}/u, l => l.toUpperCase()), a = N.get(k); if (!a || z > a.z) N.set(k, {n, z}); if (z > 2 && S.length === 1) { const Q = new Set(pojecia(S[0])); if (Q.size === 1 && !/^(gorliwosc|odwaga|plotki)$/.test(S[0])) { const [q] = Q, b = P.get(q); if (!b || z > b.z || z === b.z && n.length < b.n.length) P.set(q, {n, z}); } } };
+    for (const g of this._gal.values()) if (this.stronaT(g.id)) { dod(g.nazwa, 5); for (const c of g.nazwa.split(/,| i | oraz |:| – /)) dod(c, 4); } for (const s of STUDIUM) dod(s.tytul, 4);
+    const E = new Map(), pod = new Map(); for (const n of this.n.values()) for (const e of n.tagi) if (!OGOLNE.test(normS(e))) E.set(e, (E.get(e) || 0) + 1); for (const [e, i] of E) if (i > 1) dod(e, i > 2 ? 3 : 2);
+    for (const l of W) if (l.pod && l.pod.length < 30) { if (!pod.has(l.pod)) pod.set(l.pod, new Set()); pod.get(l.pod).add(l.st); } for (const [p, S] of pod) if (S.size > 1) dod(p, 2); return this._nh = {W, N, P, klucz};
+  },
+  haslaMowy(t) {
+    const {N, P, klucz} = this.nazwyHasel(), wy = new Map(), dod = x => x && wy.size < 5 && !wy.has(x.n) && wy.set(x.n, {q: x.n, nazwa: x.n}), H = this.haslaW(t), przym = w => /(ny|na|ne|nych|nej|nym|nego|ska|ski|skie|skich|ty|tych|tym|tego|tej)$/.test(w);
+    for (const h of H) if (!h.w) { const c = N.get(klucz(h.q)); if (c && slowa(h.q).length > 1) { dod(c); continue; } for (const w of slowa(h.q)) { if (ZBEDNE.has(w) || tylkoTlo(w)) continue; const x = N.get(trzon(w)); if (x && !(przym(w) && !przym(slowa(x.n)[0]))) dod(x); else for (const q of pojecia(w)) if (P.has(q)) { dod(P.get(q)); break; } } }
+    return [...wy.values(), ...H.filter(h => h.w)];
+  },
   /* Kolejność na stronie hasła: najpierw to, co łączy się z punktem i z całym przemówieniem. */
   wedlugMowy(M, punkt) {
     const Z = this.znaczenia(), v = Z.wek([...slowaT(punkt)]), N = Z.poN ||= new Map(Z.L.map(x => [x.l.n, x])), oc = new Map(M.map(m => { const x = N.get(normS(m.tekst)); let s = 0; if (x) for (let i = 0; i < v.length; i++) s += x.v[i] * v[i]; return [m, x ? (x.ct || 0) + s * .6 : .1]; }));

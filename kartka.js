@@ -120,7 +120,7 @@ function szuflada(otw) {
 function rysMysli(doTu) {
   let a = $('#mysli'); if (!a) { a = document.createElement('aside'); a.id = 'mysli'; a.setAttribute('aria-label', 'Myśli do przemówienia'); $('#edytor').after(a); a.addEventListener('mousedown', e => { if (!e.target.closest('summary')) e.preventDefault(); }); a.onclick = bezp(mysliKlik); }
   const {P, wyb} = mowa, sc = a.querySelector('.mln')?.scrollTop || 0; if (doTu !== undefined) { const h = P.slice(0, doTu + 1).findLast(naglowek); if (h) mowa.otw.add(h.t); }
-  const poz = (p, m, j) => { const on = wyb.has(kluczM(p.i, m)); return `<div class="mysl ${on ? 'on' : ''}"><button class="mz" data-w="${p.i}|${j}" role="checkbox" aria-checked="${on}"><span class="kw2"></span><span><em class="ro">${m.rodzaj}</em>${esc(m.tekst)}<small>${esc(m.temat)}</small>${padlo(m.tekst)}</span></button></div>`; };
+  const poz = (p, m, j) => { const on = wyb.has(kluczM(p.i, m)); return `<div class="mysl ${on ? 'on' : ''}"><button class="mz" data-w="${p.i}|${j}" role="checkbox" aria-checked="${on}"><span class="kw2"></span><span><em class="ro">${m.rodzaj}</em>${esc(m.tekst)}<small>${esc(m.temat)}</small>${padlo(m.tekst)}</span></button>${on ? '' : `<button class="npas" data-np="${p.i}|${j}" aria-label="Nie pasuje" title="Nie pasuje">×</button>`}</div>`; };
   const pkt = p => {
     if (p.info && !p.prop.some(m => wyb.has(kluczM(p.i, m)))) return P[p.i - 1]?.info ? '' : `<details class="wsk"><summary>Wskazówki dla mówcy</summary>${P.slice(p.i, P.findIndex((x, i) => i > p.i && !x.info) >>> 0).map(x => `<p>${esc(x.t)}</p>`).join('')}</details>`;
     const L = p.prop.map((m, j) => [m, j]).filter(([m]) => !mowa.rodz || m.rodzaj === mowa.rodz), G = grupyM(p, L, m => wyb.has(kluczM(p.i, m)), mowa.wiecej[p.i] || 0), wid = G.reduce((a, g) => a + g.V.length, 0); if (naglowek(p) && !L.length && !kafleH(p)) return '';
@@ -136,6 +136,13 @@ async function mysliKlik(e) {
   const b = e.target.closest('button'), x = b?.dataset; if (!b || !mowa) return; const {P, wyb} = mowa;
   if (x.c === 'zamknij') return szuflada(false); if (x.wk) return kopieOkno(); if (x.ro !== undefined) { mowa.rodz = x.ro; return rysMysli(mowa.tu); }
   if (x.ot) { const h = P[+x.ot].t; mowa.otw.has(h) ? mowa.otw.delete(h) : mowa.otw.add(h); rysMysli(); const l = $('#mysli .mln'), s = l.querySelector(`[data-cz="${x.ot}"]`), g = l.getBoundingClientRect().top; if (s.getBoundingClientRect().top < g) l.scrollTop += s.getBoundingClientRect().top - g; return; }
+  if (x.np) {
+    const [i, j] = x.np.split('|').map(Number), p = P[i], [m] = p.prop.splice(j, 1), M = mowa; M.nie = [...M.nie, m.tekst];
+    // Gdy pod punktem robi się pusto, dokładam następne myśli, które do niego pasują i nie stoją jeszcze gdzie indziej.
+    if (p.prop.length < 3) { const N = await api('/api/dobierz', {tytul: M.tytul, tekst: M.tekst, nie: M.nie, id: M.id, zapas: 1}), q = N.find(x => x.t === p.t && !!x.ogolny === !!p.ogolny), jest = new Set([...P.flatMap(x => x.prop.map(y => y.tekst)), ...M.nie]); for (const x of [...q?.prop || [], ...q?.zapas || []]) { if (p.prop.length >= 3) break; if (!jest.has(x.tekst)) { jest.add(x.tekst); const {z, ...y} = x; p.prop.push({...y, blisko: 1}); } } }
+    rysMysli(); mowaZap();
+    return dymek('Ta myśl nie wróci do tego przemówienia', () => { M.nie = M.nie.filter(t => t !== m.tekst); p.prop.splice(j, 0, m); if (mowa === M) { rysMysli(); mowaZap(); } });
+  }
   if (x.wi) { mowa.wiecej[x.wi] = (mowa.wiecej[x.wi] || 0) + 1; return rysMysli(); }
   if (x.h) { const [i, j] = x.h.split('|').map(Number), h = P[i].has[j]; mowa.tu = i; await zapisz(); return pokazHaslo({i, q: h.q, nazwa: h.nazwa, w: h.w, ey: $('#edytor').scrollTop}); }
   if (x.w) { const [i, j] = x.w.split('|').map(Number), m = P[i].prop[j], k = kluczM(i, m); if (wyb.has(k)) await zdejmijMysl(k); else { await wstawMysl(i, m); if (!szeroki()) dymek('Wstawione do kartki'); } rysMysli(); }

@@ -207,3 +207,5 @@ body.pisanie .boczne{display:none}.boczne summary{min-height:44px;display:flex;a
 .mwi summary{min-height:52px;display:flex;align-items:center;color:var(--akc);font-weight:600;font-size:17px;cursor:pointer;list-style:none}.mwi summary::-webkit-details-marker{display:none}.mwi[open] summary{color:var(--sz)}
 .brakT{background:var(--am);border-radius:14px;padding:14px 16px;margin:12px 0}.brakT p{margin:6px 0 12px;font-size:15px}
 @media(max-width:899px),(max-height:480px){#edytor:has(+#mysli.otw) .narz{display:none}}
+#mysli .mysl{display:flex;align-items:flex-start}#mysli .mz{flex:1;min-width:0}.npas{flex:none;width:44px;height:44px;margin:-6px -10px 0 0;color:var(--sz);font-size:20px}.npas:hover{color:var(--akc)}
+#okno a.zw{color:var(--akc);display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:44px}#okno #l-token,#okno #l-h1,#okno #l-h2,#okno textarea{width:100%;margin:8px 0 0}

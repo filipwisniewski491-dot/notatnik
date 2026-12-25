@@ -11,7 +11,7 @@ const api = (url, body) => silnik.api(url, body);
 const zrob = (co, d = {}) => api('/api/do/' + co, d);
 function dymek(t, cofnij) {
   const e = $('#dymek'); e.textContent = t; clearTimeout(e.t);
-  if (cofnij) { const b = document.createElement('button'); b.textContent = 'Cofnij'; b.onclick = bezp(async () => { const w = await zrob('cofnij'); dymek('Cofnięto: ' + w.opis); await odswiez(); if (EKRANY[filtr.widok]) EKRANY[filtr.widok](); else if (akt) otworz(akt.guid); }); e.append(b); }
+  if (cofnij) { const b = document.createElement('button'); b.textContent = 'Cofnij'; b.onclick = bezp(async () => { if (typeof cofnij === 'function') { e.className = ''; return cofnij(); } const w = await zrob('cofnij'); dymek('Cofnięto: ' + w.opis); await odswiez(); if (EKRANY[filtr.widok]) EKRANY[filtr.widok](); else if (akt) otworz(akt.guid); }); e.append(b); }
   e.className = 'on'; e.t = setTimeout(() => e.className = '', cofnij ? 12000 : 4500);
 }
 const bezp = f => async (...a) => { try { return await f(...a); } catch (e) { dymek(e.message); } };
@@ -206,6 +206,7 @@ function pusto() {
   $('#edytor').innerHTML = stan.gotowe ? `<div class="pusto"><h1>Wybierz notatkę</h1><p>Możesz też wpisać w wyszukiwarkę słowo albo werset, na przykład „Jana 3:16”.</p></div>`
     : `<div class="pusto">${naMacu ? `<h1>Wczytaj swoje notatki</h1><p>Wybierz kopię Notatnika, na przykład plik „Ostatnia kopia.notatnik.zip”. Pasuje też kopia z JW Library. Notatki zostaną tylko na tym komputerze.</p><input type="file" id="plik" aria-label="Plik kopii">${samodzielna ? '' : '<div class="uw"><b>Wygodniej jako osobny program</b><p>W Safari wybierz u góry ekranu Plik, potem „Dodaj do Docka”. Otwórz Notatnik z Docka i dopiero tam wczytaj kopię, bo program z Docka ma osobną pamięć. W samym Safari notatki mogą zniknąć po tygodniu nieużywania.</p></div>'}</div>` : `<h1>Wczytaj notatki z JW Library</h1><p>W JW Library zrób kopię zapasową i zapisz ją w Plikach. Potem wybierz ją tutaj. Notatki zostaną tylko na tym urządzeniu.</p><input type="file" id="plik" aria-label="Plik kopii"><p class="male">Możesz też wybrać kopię Notatnika z drugiego urządzenia.</p>${samodzielna ? '' : `<div id="instal" class="uw"><b>Najpierw dodaj Notatnik do ekranu początkowego</b><ol><li>W Safari dotknij przycisku Udostępnij.</li><li>Wybierz „Do ekranu początkowego”.</li><li>Otwórz Notatnik z nowej ikony i dopiero tam wczytaj kopię.</li></ol>Safari i ikona mają osobną pamięć, a w samym Safari notatki mogą zniknąć po tygodniu nieużywania.</div>`}</div>`}`;
   $('#plik')?.addEventListener('change', e => importuj(e.target.files[0]));
+  if (!stan.gotowe) { $('#edytor .pusto').insertAdjacentHTML('beforeend', '<p><button class="link" id="do-lacza">Mam już notatki na innym urządzeniu</button></p>'); $('#do-lacza').onclick = laczeKod; }
 }
 /* Skupienie: na ekranie zostaje sam tekst, a pasek narzędzi pojawia się dopiero podczas pisania. */
 function skupienie(tak) { document.body.classList.toggle('skup', tak); const b = $('#skup'); if (!b) return; b.innerHTML = tak ? '×' : 'Skupienie'; b.className = tak ? 'iks' : ''; b.setAttribute('aria-label', tak ? 'Zakończ skupienie' : 'Skupienie'); if ($('#panel')) panel(''); }
@@ -242,9 +243,9 @@ function szukajWszedzie() {
   return bezp(async () => { await z; powrot = ''; filtr = {widok: 'wszystkie'}; pusto(); await odswiez(); })();
 }
 function wiecejMenu() {
-  if (!stan.gotowe) return; const s = stan.stare, L = [['kopie', 'Kopie', (stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) : 'Nie masz jeszcze kopii') + (trzebaKopii() ? '. Pora na nową' : '')], ['wszystkie', 'Wszystkie notatki', notatek(stan.licz.wszystkie)], ['filtr', 'Etykiety, księgi i publikacje', 'Notatki wybrane według źródła'], ['porzadki', 'Porządki w etykietach', ''], ...(s.ile ? [['stare', 'Stare notatki', (s.schowane ? 'Schowane: ' : 'Widoczne: ') + s.ile.toLocaleString('pl-PL')]] : []), ['kosz', 'Kosz', notatek(stan.licz.kosz)]];
+  if (!stan.gotowe) return; const s = stan.stare, L = [['kopie', 'Kopie', (stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) : 'Nie masz jeszcze kopii') + (trzebaKopii() ? '. Pora na nową' : '')], ['lacze', 'Te same notatki wszędzie', opisL()], ['wszystkie', 'Wszystkie notatki', notatek(stan.licz.wszystkie)], ['filtr', 'Etykiety, księgi i publikacje', 'Notatki wybrane według źródła'], ['porzadki', 'Porządki w etykietach', ''], ...(s.ile ? [['stare', 'Stare notatki', (s.schowane ? 'Schowane: ' : 'Widoczne: ') + s.ile.toLocaleString('pl-PL')]] : []), ['kosz', 'Kosz', notatek(stan.licz.kosz)]];
   okno(`<h2>Więcej</h2>${L.map(([k, n, o]) => `<button class="wiersz" data-mm="${k}"><span><b>${n}</b>${o ? `<small>${o}</small>` : ''}</span><i>›</i></button>`).join('')}`, null, null, bezp(async e => {
-    const k = e.target.closest('[data-mm]')?.dataset.mm; if (!k) return; $('#okno').close(); if (k === 'kopie') return kopieOkno(); if (k === 'stare') return stareOkno(); if (k === 'porzadki') return porzadki(); await doListy({widok: k === 'kosz' ? 'kosz' : 'wszystkie'}); if (k === 'filtr') document.body.classList.add('menu');
+    const k = e.target.closest('[data-mm]')?.dataset.mm; if (!k) return; $('#okno').close(); if (k === 'kopie') return kopieOkno(); if (k === 'lacze') return laczeOkno(); if (k === 'stare') return stareOkno(); if (k === 'porzadki') return porzadki(); await doListy({widok: k === 'kosz' ? 'kosz' : 'wszystkie'}); if (k === 'filtr') document.body.classList.add('menu');
   }));
 }
 async function doListy(f) { await zapisz(); powrot = ''; filtr = f; $('#szukaj').value = ''; pusto(); await odswiez(); }
@@ -627,16 +628,17 @@ const kopieOkno = bezp(async () => {
   okno(`<h2>Kopie</h2>
   <h3>Wczytaj kopię</h3><p>Wybierz kopię z JW Library albo kopię Notatnika. Nowe notatki same trafią do tematów${ust.klucz ? ' (robi to Claude)' : ''}, a Twoje porządki zostaną. Ostatnio wczytana: ${data(stan.kopia)}.</p><input type="file" id="plik2" aria-label="Plik kopii">
   <h3>Zapisz kopię Notatnika</h3><p>To jedyne miejsce z całością Twoich notatek. Kopia zawiera też kolory, przypięcia, działy i historię. Zapisz ją w Plikach co jakiś czas, bo usunięcie Notatnika z ekranu kasuje notatki. Na drugim urządzeniu wczytaj ją u góry tego okna, a zmiany się połączą. ${stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) + '.' : 'Nie masz jeszcze żadnej.'}</p><div id="e-wl"></div>
+  ${await folderHtml()}
   <h3>Przegląd notatek</h3><p>Przydaje się, gdy z JW Library przyjdzie dużo nowych notatek.</p><button class="zw" id="do-prz">Otwórz przegląd</button>
   <h3>Zacznij od nowa</h3><p>Kasuje wszystkie notatki z Notatnika na tym urządzeniu. JW Library zostaje bez zmian.</p><button class="zw kosz" id="czysc-n">Wyczyść Notatnik</button>`);
-  $('#czysc-n').onclick = wyczyscNotatnik; $('#do-prz').onclick = bezp(async () => { $('#okno').close(); await EKRANY.przeglad(); });
+  $('#okno').onclick = bezp(async e => { const x = e.target.closest('[data-fo]')?.dataset.fo; if (x) await folderKlik(x); }); $('#czysc-n').onclick = wyczyscNotatnik; $('#do-prz').onclick = bezp(async () => { $('#okno').close(); await EKRANY.przeglad(); });
   $('#plik2').onchange = e => importuj(e.target.files[0]);
   oddajPlik($('#e-wl'), 'Przygotuj kopię Notatnika', () => silnik.kopiaNotatnika(), async () => { await zrob('wlasna'); await odswiez(true); });
 });
 
 function wyczyscNotatnik() {
-  okno(`<h2>Wyczyścić Notatnik?</h2><p>Zniknie ${notatek(stan.licz.wszystkie + stan.licz.puste + (stan.stare.schowane ? stan.stare.ile : 0))} z tego urządzenia, razem z tym, co tu dopisałeś. <b>Tego nie da się cofnąć.</b></p><p>Najpierw sprawdź, czy masz w Plikach kopię, którą chcesz potem wczytać. Wygląd i klucz do Claude zostaną.</p>`, 'Wyczyść', async () => {
-    await zapisz(); akt = null; await silnik.mag.wyczysc(); history.replaceState(null, ''); location.reload();
+  okno(`<h2>Wyczyścić Notatnik?</h2><p>Zniknie ${notatek(stan.licz.wszystkie + stan.licz.puste + (stan.stare.schowane ? stan.stare.ile : 0))} z tego urządzenia, razem z tym, co tu dopisałeś. <b>Tego nie da się cofnąć.</b></p><p>Najpierw sprawdź, czy masz w Plikach kopię, którą chcesz potem wczytać. Wygląd i klucz do Claude zostaną, a łączenie z innymi urządzeniami się wyłączy.</p>`, 'Wyczyść', async () => {
+    await zapisz(); akt = null; await silnik.mag.wyczysc(); zapiszL(null); history.replaceState(null, ''); location.reload();
   });
 }
 /* ---- stare notatki ---- */
@@ -879,7 +881,7 @@ async function sluchaj(nr, guid) {
    Każde zaczęte przemówienie zapisuje się samo razem z wyborem i miejscem, więc można mieć ich kilka i wracać do nich. */
 let mowa = null; const RODZ = ['Przykład', 'Doświadczenie', 'Perełka', 'Werset', 'Myśl'];
 let mowaKol = Promise.resolve();
-const daneMowy = kiedy => ({id: mowa.id, tytul: mowa.tytul, tekst: mowa.tekst, wyb: [...mowa.wyb], poz: mowa.poz || 0, otw: [...mowa.otw], wid: mowa.wid, notatki: mowa.notatki, wst: mowa.wst, zak: mowa.zak, ai: mowa.ai, html: mowa.html, przed: mowa.przed, ile: mowa.P.filter(p => !p.nag && !p.ogolny && !p.info).length, kiedy: kiedy || new Date().toISOString()});
+const daneMowy = kiedy => ({id: mowa.id, tytul: mowa.tytul, tekst: mowa.tekst, wyb: [...mowa.wyb], poz: mowa.poz || 0, otw: [...mowa.otw], wid: mowa.wid, notatki: mowa.notatki, wst: mowa.wst, zak: mowa.zak, ai: mowa.ai, html: mowa.html, przed: mowa.przed, nie: mowa.nie, ile: mowa.P.filter(p => !p.nag && !p.ogolny && !p.info).length, kiedy: kiedy || new Date().toISOString()});
 const mowaZap = () => {
   if (!mowa) { try { localStorage.removeItem('mowa'); } catch {} return; }
   const d = daneMowy();
@@ -894,14 +896,15 @@ const mowaZeSzkicu = async (tytul, tekst) => { await mowaKol; const z = silnik.m
 async function nowyMowa(tytul, tekst, wyb = [], z = {}) {
   tytul ||= tytulSzkicu(tekst); const ile = podzielSzkic(tekst).length; if (!ile) throw Error('W tym szkicu nie ma tekstu.'); if (ile > 150) throw Error('To za dużo jak na jeden szkic. Zostaw tylko tę część, którą chcesz omówić.');
   await przygotuj(); await Biblia.wez().catch(() => null);  // treść podanych wersetów pomaga zrozumieć punkt
-  const P = await api('/api/dobierz', {tytul, tekst}), W = new Map(); if (z.ai) for (const p of P) if (z.ai[p.t]) p.prop = [...z.ai[p.t], ...p.prop.filter(m => !z.ai[p.t].some(y => y.tekst === m.tekst)).map(m => ({...m, blisko: 1}))];
+  const P = await api('/api/dobierz', {tytul, tekst, nie: z.nie, id: z.id}), W = new Map(), odrz = new Set(z.nie || []); if (z.ai) for (const p of P) if (z.ai[p.t]) p.prop = [...z.ai[p.t], ...p.prop.filter(m => !z.ai[p.t].some(y => y.tekst === m.tekst)).map(m => ({...m, blisko: 1}))];
+  if (z.ai) for (const p of P) p.prop = p.prop.filter(m => !odrz.has(m.tekst));
   // Po poprawieniu szkicu zaznaczone myśli idą za swoim punktem. Żadna nie znika, nawet gdy nie pasuje już do niczego.
   const dawne = [];
   for (const [, w] of wyb) { if (w.wlasne) { dawne.push(w); continue; } let p = P[w.i]?.t === w.pkt ? P[w.i] : P.find(p => p.t === w.pkt); if (p && !p.prop.some(m => m.tekst === w.tekst)) p.prop.push({tekst: w.tekst, rodzaj: w.rodzaj, temat: w.temat || ''}); p ||= P.find(p => p.prop.some(m => m.tekst === w.tekst)); if (!p) { p = P.find(p => p.t === w.pkt) || P[Math.min(w.i, P.length - 1)]; p.prop.push({tekst: w.tekst, rodzaj: w.rodzaj, temat: w.temat || ''}); } if (p.info) { p = P.find(x => x.ogolny) || P.find(x => !x.info) || p; if (!p.prop.some(m => m.tekst === w.tekst)) p.prop.push({tekst: w.tekst, rodzaj: w.rodzaj, temat: w.temat || ''}); } W.set(p.i + '|' + w.tekst, {...w, i: p.i, pkt: p.t}); }
   // Własne słowa zostają przy swoim punkcie. Gdy punkt zniknął ze szkicu, dołączają do najbliższego.
   for (const w of dawne) { const p = (P[w.i]?.t === w.pkt ? P[w.i] : P.find(p => p.t === w.pkt)) || P.slice(0, w.i + 1).reverse().find(p => !p.info) || P.find(p => !p.info) || P[0], k = p.i + '|~', o = W.get(k); W.set(k, {i: p.i, pkt: p.t, wlasne: 1, rodzaj: 'Własne', tekst: o ? o.tekst + '\n' + w.tekst : w.tekst}); }
   const html = z.html ? z.dawneP ? przelozKartke(z.html, z.dawneP, P) : z.html : zbudujKartke(P, W, z), przed = z.przed || (!z.html && (dawne.length || z.wst || z.zak || z.notatki) ? {wyb: [...wyb], wst: z.wst, zak: z.zak, notatki: z.notatki} : undefined); for (const [k, w] of W) if (w.wlasne) W.delete(k);
-  mowaRob = null; mowa = {html, przed, id: z.id || crypto.randomUUID(), wid: z.wid || 'wybor', notatki: z.notatki || '', wst: z.wst || '', zak: z.zak || '', otw: new Set(z.otw || (z.poz ? P.slice(0, z.poz + 1).filter(naglowek).slice(-1).map(p => p.t) : [])), poz: z.poz || 0, tytul, tekst, wyb: W, P, wiecej: {}, rodz: '', ai: z.ai}; if (!z.kiedy) mowaZap(); else try { localStorage.mowa = JSON.stringify(daneMowy(z.kiedy)); } catch {} await mowaEkran();
+  mowaRob = null; mowa = {html, przed, nie: z.nie || [], id: z.id || crypto.randomUUID(), wid: z.wid || 'wybor', notatki: z.notatki || '', wst: z.wst || '', zak: z.zak || '', otw: new Set(z.otw || (z.poz ? P.slice(0, z.poz + 1).filter(naglowek).slice(-1).map(p => p.t) : [])), poz: z.poz || 0, tytul, tekst, wyb: W, P, wiecej: {}, rodz: '', ai: z.ai}; if (!z.kiedy) mowaZap(); else try { localStorage.mowa = JSON.stringify(daneMowy(z.kiedy)); } catch {} await mowaEkran();
 }
 /* ---- hasła w szkicu ----
    Kafelek pod punktem otwiera stronę ze wszystkim na ten temat. Zaznaczona myśl trafia do punktu, z którego przyszło hasło. */
@@ -937,7 +940,7 @@ async function mowaEkran() {
   if (!mowa) { let z = null; try { z = JSON.parse(localStorage.mowa || 'null'); } catch {} if (z) { await nowyMowa(z.tytul, z.tekst, z.wyb, z.id ? z : {}); return doMiejscaMowy(); } }
   if (!mowa || mowaRob) {
     const r = mowaRob || {tytul: '', tekst: ''}, szukaj = async (tyt, t) => { if (!t.trim()) throw Error('Najpierw wklej szkic albo wybierz plik.'); await nowyMowaZ(tyt.trim(), t); };
-    const nowyMowaZ = async (tyt, t) => { const W = mowa ? [...mowa.wyb] : []; mowaRob = null; try { mowa ? await nowyMowa(tyt, t, W, {id: mowa.id, otw: [...mowa.otw], wid: mowa.wid, notatki: mowa.notatki, wst: mowa.wst, zak: mowa.zak, ai: mowa.ai, html: mowa.html, przed: mowa.przed, dawneP: mowa.P}) : await mowaZeSzkicu(tyt, t); if (!mowa.poz) $('#edytor').scrollTop = 0; } catch (e) { mowaRob = {tytul: tyt, tekst: t}; throw e; } };
+    const nowyMowaZ = async (tyt, t) => { const W = mowa ? [...mowa.wyb] : []; mowaRob = null; try { mowa ? await nowyMowa(tyt, t, W, {id: mowa.id, otw: [...mowa.otw], wid: mowa.wid, notatki: mowa.notatki, wst: mowa.wst, zak: mowa.zak, ai: mowa.ai, html: mowa.html, przed: mowa.przed, nie: mowa.nie, dawneP: mowa.P}) : await mowaZeSzkicu(tyt, t); if (!mowa.poz) $('#edytor').scrollTop = 0; } catch (e) { mowaRob = {tytul: tyt, tekst: t}; throw e; } };
     await ekran('mowa', `<div class="por mow"><button class="link" id="mo-w">‹ ${mowa ? 'Wróć bez zmian' : 'Przemówienia'}</button><h1>Napisz przemówienie</h1><p>Wklej szkic albo wybierz plik. Sam podzielę go na myśli i do każdej poszukam przykładów, doświadczeń, perełek i wersetów z Twoich tematów.</p><label class="zw szer plikS">Wybierz plik ze szkicem<input type="file" id="mo-p" accept=".pdf,.docx,.rtf,.odt,.txt,.md,.html,.htm,application/pdf,text/plain"></label><p class="male">Word, PDF albo zwykły tekst. Plik zostaje na tym urządzeniu.</p><textarea id="mo-s" rows="10" placeholder="Albo wklej szkic tutaj" aria-label="Szkic">${esc(r.tekst)}</textarea><input id="mo-t" placeholder="Temat (jeśli nie ma go w szkicu)" aria-label="Temat przemówienia" value="${esc(r.tytul)}"><button class="gl szer" id="mo-go">Podziel i znajdź materiał</button></div>`);
     $('#mo-w').onclick = bezp(async () => { const byl = !!mowa; mowaRob = null; return byl ? mowaEkran() : wykladyEkran(); }); $('#mo-go').onclick = bezp(() => szukaj($('#mo-t').value, $('#mo-s').value));
     $('#mo-s').oninput = $('#mo-t').oninput = () => { mowaRob = {tytul: $('#mo-t').value, tekst: $('#mo-s').value}; };
