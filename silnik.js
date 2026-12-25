@@ -360,6 +360,15 @@ class Silnik {
     if (czas(ichMeta.baza_zm) > czas(this.meta('baza_zm'))) w = await this.zJW(ichBaza, zb, {brak: o.brak || 'zachowaj'});
     else if (inne) { const B = this.czytajBaze(await zPliku(zb.get('userData.db'))); for (const [g, r] of B.noty) if (!this.n.has(g) && !this.D.edycja.has(g)) { this.ust('edycja', g, {guid: g, tytul: r.t, tresc: r.c, zmieniono: r.zm, baza: null, utworzono: r.utw, ref: r.ref, usunieta: 0}); for (const t of r.tagi) this.ust('etyk', klucz(g, t), {guid: g, nazwa: t, dodana: true}); } }
     this.zbuduj();
+    // Strona tematu ułożona od nowa: przychodzi nowy układ, a własne dopiski z tutejszej strony dołoży ekran.
+    const uk = {...this.meta('uklady')};
+    for (const [gal, nr] of Object.entries(ichMeta.uklady || {})) {
+      const g = new Map(T('temat')).get(gal), my = this.D.temat.get(gal), n = this.n.get(my), e = new Map(T('edycja')).get(g), b = new Map(T('bogata')).get(g); if (!((uk[gal] || 0) < nr)) continue;
+      uk[gal] = nr; if (!n || !e || e.usunieta || b?.tekst !== e.tresc) continue;
+      if (n.tresc !== e.tresc) { this.doHistorii(my, n.tytul, n.tresc, 'przed nowym układem strony'); this.dziennik(my, {tytul: n.tytul, tresc: e.tresc, usunieta: 0}); }
+      this.ust('bogata', my, {...b}); for (const m of ['edycja', 'bogata', 'temat']) J.dane[m] = J.dane[m].filter(([k]) => k !== (m === 'temat' ? gal : g)); J.dane.etyk = (J.dane.etyk || []).filter(([, v]) => v.guid !== g);
+    }
+    if (ichMeta.uklady) { this.ust('meta', 'uklady', uk); this.zbuduj(); }
     for (const [g, e] of T('edycja')) {
       const n = this.n.get(g), r = this.raw.noty.get(g), my = this.D.edycja.get(g), wpis = {...e, baza: r?.zm ?? null};
       if (!n) { if (!e.usunieta && !(my?.usunieta && czas(my.zmieniono) >= czas(e.zmieniono))) { this.ust('edycja', g, wpis); this.ust('kosz', g); } continue; }

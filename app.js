@@ -185,16 +185,17 @@ function oczysc(html) {  // tylko dozwolone znaczniki i atrybuty
     for (const w of z.childNodes) {
       if (w.nodeType === 3) { d.append(w.data.replace(/\u200b/g, '')); continue; } if (w.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(w.nodeName)) continue;
       let n = ok[w.nodeName]; const tlo = w.nodeName === 'SPAN' && KOL[w.style.backgroundColor];
-      if (tlo) n = 'mark'; if (n === 'a' && !w.dataset.note) n = null; if (n === 'p' && [...w.children].some(c => BLOK.test(c.nodeName))) n = null;
+      if (tlo) n = 'mark'; if (n === 'a' && !w.dataset.note && !JWORG.test(w.getAttribute('href') || '')) n = null; if (n === 'p' && [...w.children].some(c => BLOK.test(c.nodeName))) n = null;
       const st = w.nodeName === 'SPAN' && !tlo ? [...w.classList].filter(c => STYL.test(c)) : []; if (st.length) n = 'span';
       if (!n) { idz(w, d); continue; }
       const e = document.createElement(n); if (st.length) e.className = st.join(' ');
-      if (n === 'mark') e.className = tlo || (/^c[1-4]$/.test(w.className) ? w.className : 'c1'); if (n === 'a') e.dataset.note = w.dataset.note;
+      if (n === 'mark') e.className = tlo || (/^c[1-4]$/.test(w.className) ? w.className : 'c1'); if (n === 'a') { if (w.dataset.note) e.dataset.note = w.dataset.note; else { e.href = w.getAttribute('href'); e.target = '_blank'; e.rel = 'noopener noreferrer'; } }
       if (n === 'ul' && w.className === 'zad') e.className = 'zad'; if (n === 'li' && w.className === 'ok') e.className = 'ok';
       d.append(e); idz(w, e);
     }
   })(zr, wy); for (const p of wy.querySelectorAll('p')) if (!p.firstChild) p.remove(); return wy.innerHTML;
 }
+const JWORG = /^https:\/\/(www\.|wol\.)?jw\.org\/[^\s"'<>]*$/;
 const STYL = /^(f-[a-z]{2}|r-[1-3]|k-[1-5])$/;
 const KOL = {'rgb(255, 226, 122)': 'c1', 'rgb(185, 232, 176)': 'c2', 'rgb(180, 220, 247)': 'c3', 'rgb(249, 193, 214)': 'c4'}, BARWA = Object.fromEntries(Object.entries(KOL).map(([a, b]) => [b, a]));
 
@@ -224,7 +225,7 @@ function podlaczEdytor() {
   $('#tytul').oninput = () => { wys(); zmiana(); }; $('#tytul').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#tresc').focus(); } };
   const t = $('#tresc'); t.oninput = e => { if (!$('#panel').hidden) panel(''); if (e.inputType === 'insertParagraph') bezZakreslacza(); else if (!e.isComposing) bezZnaku(); czyPusta(); zmiana(); }; t.onfocus = () => panel(''); document.execCommand('defaultParagraphSeparator', false, 'p');
   t.onpaste = e => { e.preventDefault(); const h = e.clipboardData.getData('text/html'), x = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, h ? oczysc(h) : x.includes('\n') ? naHtml(x) : esc(x)); };
-  t.onclick = bezp(async e => { const a = e.target.closest('a[data-note]'); if (a) { const m = akt.mowa; await otworz(a.dataset.note); if (m) powrot = 'mowa'; return; } const li = e.target.closest('ul.zad > li'); if (li && e.offsetX < 26 && e.target === li) { li.classList.toggle('ok'); if (!li.className) li.removeAttribute('class'); zmiana(); } });
+  t.onclick = bezp(async e => { const a = e.target.closest('a[data-note]'); if (a) { const m = akt.mowa; await otworz(a.dataset.note); if (m) powrot = 'mowa'; return; } const zew = e.target.closest('a[href]'); if (zew && JWORG.test(zew.getAttribute('href'))) { e.preventDefault(); window.open(zew.href, '_blank', 'noopener'); return; } const li = e.target.closest('ul.zad > li'); if (li && e.offsetX < 26 && e.target === li) { li.classList.toggle('ok'); if (!li.className) li.removeAttribute('class'); zmiana(); } });
   t.addEventListener('beforeinput', e => { if (/^history/.test(e.inputType)) { e.preventDefault(); cofnij(e.inputType === 'historyUndo' ? -1 : 1); } });
   t.onkeydown = e => { if (e.key === 'Tab' && document.queryCommandState('insertUnorderedList') | document.queryCommandState('insertOrderedList')) { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); } };
 }

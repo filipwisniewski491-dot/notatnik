@@ -86,7 +86,7 @@ Object.assign(Silnik.prototype, {
   sklejki() { const T = new Map([...this.D.temat].map(([a, b]) => [b, a])); return (this._sklej || []).filter(x => T.has(x.guid) && this.n.has(x.guid)).map(x => ({gal: T.get(x.guid), tresc: x.tresc, html: x.html})); },
   myslStrony(gal) { const st = this.stronaT(gal); return st ? this.n.get(st).tresc.split('\n').map(l => l.replace(/^[•☐☑\s]+/, '').trim()).filter(t => t && !SEKCJE.includes(t)).map(t => ({t, r: rdzenie(t)})) : []; },
   jestW(t, L, prog = .75) { const r = rdzenie(t), n = normS(t); return L.find(m => normS(m.t) === n || r.size >= 3 && this.podob(r, m.r) >= prog) || null; },
-  brakMysli(gal, M) { const L = this.myslStrony(gal); return M.filter(m => !this.jestW(m.tekst, L, .92)); },
+  brakMysli(gal, M) { const L = this.myslStrony(gal), goly = t => t.replace(/[↗•☐☑\s]+/g, ' ').trim(), S = new Set((this.n.get(this.stronaT(gal))?.tresc || '').split('\n').map(goly)); return M.filter(m => !S.has(goly(m.tekst)) && !this.jestW(m.tekst, L, .92)); },
   /* Plan dla nowych notatek z JW Library: temat z etykiety, potem z treści; powtórki i strzępy pomija. */
   planAuto(lista) {
     this.drzewo(); this.indeksMysli(); const wy = [], S = new Map(), T = new Map([...this.D.temat].map(([a, b]) => [b, a])), strona = g => { if (!S.has(g)) S.set(g, this.myslStrony(g)); return S.get(g); };
