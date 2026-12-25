@@ -163,7 +163,8 @@ Object.assign(Silnik.prototype, {
       for (const l of t.split('\n')) { const x = l.replace(/^[•☐☑\s]+/, '').trim(); if (!x) continue; if (SEKCJE.includes(x)) { sek = x; pod = ''; continue; } if (!/^\s*[•☐☑]/.test(l) && x.length < 90 && !/[.!?…]$/.test(x)) { pod = x; continue; } L.push({x, sek, pod, g, st, n: normS(x), w: new Set(slowa(x)), wp: new Set(slowa(pod))}); }
       C.set(g, {t, st, L});
     }
-    if (!zm) return this._sszI; const V = new Map(), W = []; for (const [g, c] of C) if (this.stronaT(g)) { const naz = new Set(slowa(this._gal.get(g)?.nazwa || '')); for (const l of c.L) { l.wt = naz; W.push(l); for (const w of l.w) { const y = V.get(w); if (y) y.push(l); else V.set(w, [l]); } } } return this._sszI = {V, W};
+    const zyje = [...C.keys()].filter(g => this._gal.has(g) && this.stronaT(g)), kl = zyje.join(); if (kl !== this._sszK) { zm = true; this._sszK = kl; }
+    if (!zm) return this._sszI; const V = new Map(), W = []; for (const g of zyje) { const c = C.get(g), naz = new Set(slowa(this._gal.get(g)?.nazwa || '')); for (const l of c.L) { l.wt = naz; W.push(l); for (const w of l.w) { const y = V.get(w); if (y) y.push(l); else V.set(w, [l]); } } } return this._sszI = {V, W};
   },
   /* Słowo wpisane → jego odmiany, wyrazy bliskie, a gdy nic nie pasuje, najbliższe słowo mimo literówki. */
   odmiany(w) {
@@ -172,6 +173,14 @@ Object.assign(Silnik.prototype, {
     const bl = BLISKIE.find(b => b.some(x => r.startsWith(x) || x.startsWith(r) && r.length > 4)), b = new Set(); if (bl) for (const x of bl) if (!r.startsWith(x)) for (const v of V.keys()) if (v.startsWith(x) && !S.has(v)) { S.set(v, .35); b.add(x); }
     return {w, r: popr ? pien(popr) : r, S, popr, b: [...b]};
   },
+  /* Myśli, przykłady i doświadczenia osobno. Ta sama rzecz zapisana w kilku tematach jest tu jeden raz, z listą tych tematów. */
+  zbiorR() {
+    const {W} = this.spisSlow(); if (this._zr?.W === W) return this._zr; const kol = new Map(this.drzewo().flatMap(p => p.g.map(g => [g.id, p.id])).map(([g, p], i) => [g, [g === 'w-ulubione' ? 1e4 : i, p]])), R = {m: new Map(), p: new Map(), d: new Map()};
+    W.forEach((l, i) => { l.i = i; }); for (const l of W) { if (!kol.has(l.g)) continue; const r = rodzajM(l), M = R[r === 'Doświadczenie' ? 'd' : r === 'Przykład' ? 'p' : 'm'], x = M.get(l.n); if (x) { if (!x.w.some(y => y.g === l.g)) x.w.push(l); } else M.set(l.n, {t: l.x, n: l.n, w: [l], bib: r === 'Przykład' && (l.pod === 'Z Biblii' || LUDZIE.test(l.n) || kol.get(l.g)[1] === 'postacie' || wersety(l.x).length > 0), por: /\b(jest|sa|to|bywa|dziala|bylo?|czuje sie|wyglada) jak\b|\b(niczym|wyobraz sobie|jak gdyby|przypomina|porownac)\b|\bjak [a-z]+,? (ktor|kt[oó]r)|\b(tak samo|podobnie)\b/.test(l.n)}); }
+    const w = {W, kol}; for (const k in R) { for (const x of R[k].values()) x.w.sort((a, b) => kol.get(a.g)[0] - kol.get(b.g)[0]); w[k] = [...R[k].values()].sort((a, b) => kol.get(a.w[0].g)[0] - kol.get(b.w[0].g)[0]); } return this._zr = w;
+  },
+  /* Ile czego jest w temacie albo dziale. */
+  ileR(gdzie) { const Z = this.zbiorR(), w = {}; for (const k of ['m', 'p', 'd']) w[k] = Z[k].filter(x => x.w.some(l => gdzie(l.g, Z.kol.get(l.g)[1]))).length; return w; },
   szukajMysli(q, gal) {
     const {V, W} = this.spisSlow(), cudz = /["„”]([^"„”]+)["„”]/g, frazy = [...q.matchAll(cudz)].map(x => normS(x[1])), wer = /^((?:[123] ?)?[^\d:]+?)\s*(\d{1,3})(?::(\d{1,3}))?$/.exec(q.trim()), b = wer && ksiega(wer[1]);
     const dolacz = L => { const M = new Map(); for (const [l, p] of L) { const x = M.get(l.n); if (x) { if (!x.tez.includes(l.g) && x.gal !== l.g) x.tez.push(l.g); } else M.set(l.n, {guid: l.st, gal: l.g, tekst: l.x, sekcja: l.sek, pod: l.pod, p, tez: []}); } const naz = g => ({id: g, nazwa: this._gal.get(g)?.nazwa || '', strona: this.stronaT(g)}); return [...M.values()].map(x => ({...x, temat: naz(x.gal), tez: x.tez.map(naz)})); };
