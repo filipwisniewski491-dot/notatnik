@@ -41,7 +41,8 @@ Object.assign(Silnik.prototype, {
   Silnik.prototype.start = async function () { const o = this.mag.otworz.bind(this.mag); this.mag.otworz = async () => { const W = await o(); this.zgod = W.find(x => x[0] === 'zgod/stan')?.[1] || null; return W; }; try { await start.call(this); } finally { delete this.mag.otworz; } }; }
 const pamB = new WeakMap(), bazaH = u => { if (!u) return ''; let h = pamB.get(u); if (!h) pamB.set(u, h = crc32(u).toString(36) + '.' + u.length); return h; };
 
-let laczy = null, stanLacza = '', bladL = '', ostWpis = 0, ostL = 0, czekaL = 0;
+let laczy = null, stanLacza = '', bladL = '', ostWpis = 0, ostL = 0, czekaL = 0, ostZg = 0, ostRuch = Date.now();
+for (const z of ['pointerdown', 'wheel', 'touchmove']) addEventListener(z, () => { ostRuch = Date.now(); }, {capture: true, passive: true});
 addEventListener('input', () => { ostWpis = Date.now(); }, true);
 const zajetyL = () => Date.now() - ostWpis < 6000 || $('#okno').open && !$('#lacze-okno') || !!$('#mownica') || !!akt?.brudna || idzie;
 
@@ -113,15 +114,22 @@ async function poPobraniu() {
   if (akt?.guid && !akt.mowa && $('#tresc')) { const n = silnik.n.get(akt.guid), y = $('#edytor').scrollTop; if (!n) { if (filtr.widok === 'pisz') await czysta(true); else { akt = null; await drzewoEkran(); } } else if (n.tresc !== akt.tresc && n.tresc !== naTekst($('#tresc')) || n.tytul !== $('#tytul').value) { await otworz(akt.guid, true, filtr.widok === 'pisz'); $('#edytor').scrollTop = y; } }
   else if (!akt && !document.body.classList.contains('ekran')) await drzewoEkran(); else if (filtr.widok === 'drzewo') { const y = $('#edytor').scrollTop; await drzewoEkran(); $('#edytor').scrollTop = y; } else if (!akt && filtr.widok === 'wyklady') await wykladyEkran();
 }
-/* Kiedy: po otwarciu, po powrocie do Notatnika, chwilę po zmianie i co kilka minut. */
+/* Kiedy: po otwarciu, po powrocie do Notatnika i parę sekund po każdej zmianie. Do tego co chwilę zaglądam, czy drugie urządzenie czegoś nie dołożyło.
+   To jedno małe pytanie o numer ostatniego zapisu, więc nic nie pobieram, dopóki nie ma nic nowego. */
+let odczekajL = 0, ostP = 0;
+async function zajrzyjL() {
+  const c = czytajL(), t = Date.now(); if (!c || !silnik?.zgod || laczy || !navigator.onLine || t < odczekajL) return;
+  if (t - ostP < (document.hidden || t - Math.max(ostWpis, ostRuch) > 6e5 ? 60000 : 11000)) return; ostP = t;
+  try { const g = (await gh(c, `/repos/${c.repo}/git/ref/heads/${c.galaz}`)).object.sha; ostZg = Date.now(); if (g !== silnik?.zgod?.glowa) zarazL(100); } catch (e) { if (e.kod === 403 || e.kod === 429) odczekajL = Date.now() + 3e5; }
+}
 function zarazL(ms = 1500) { if (!czytajL()) return; clearTimeout(czekaL); czekaL = setTimeout(async () => {
-  if (!navigator.onLine || !silnik) return; if (zajetyL()) return zarazL(8000);
-  try { const w = await zgodz(); if (w === 'zajete') return zarazL(8000); stanLacza = ''; } catch (e) { stanLacza = ''; if (e.kod !== 'SIEC') { console.warn(e.message); if (bladL !== zarazL.b) { zarazL.b = bladL; dymek(e.message); } } } pokazL();
+  if (!navigator.onLine || !silnik) return; if (Date.now() < odczekajL) return zarazL(odczekajL - Date.now() + 1000); if (zajetyL()) return zarazL(4000);
+  try { const w = await zgodz(); if (w === 'zajete') return zarazL(4000); stanLacza = ''; } catch (e) { stanLacza = ''; if (e.kod === 'SIEC') zarazL(30000); if (e.kod === 403 || e.kod === 429) { odczekajL = Date.now() + 3e5; zarazL(3e5); } if (e.kod !== 'SIEC') { console.warn(e.message); if (bladL !== zarazL.b) { zarazL.b = bladL; dymek(e.message); } } } pokazL();
 }, ms); }
-{ const u = Silnik.prototype.utrwal; Silnik.prototype.utrwal = async function () { const bylo = [...this.op.keys()].some(k => !k.startsWith('zgod/')); await u.call(this); if (bylo && this === silnik) { folderZmiana(); zarazL(Math.max(25000, 90000 - (Date.now() - ostL))); } }; }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { if (czytajL() && silnik && !laczy && !$('#okno').open) zapisz().then(() => zgodz()).catch(() => {}); } else if (Date.now() - ostL > 20000) zarazL(600); });
-addEventListener('online', () => zarazL()); setInterval(() => { if (!document.hidden && Date.now() - ostL > 240000) zarazL(100); }, 60000);
-const opisL = () => { const c = czytajL(); return !c ? 'Wyłączone. Każde urządzenie ma osobne notatki' : bladL || stanLacza || (silnik.zgod?.glowa && ostL ? 'Włączone. Ostatnio o ' + new Date(ostL).toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'}) : 'Włączone'); };
+{ const u = Silnik.prototype.utrwal; Silnik.prototype.utrwal = async function () { const bylo = [...this.op.keys()].some(k => !k.startsWith('zgod/')); await u.call(this); if (bylo && this === silnik) { folderZmiana(); zarazL(Math.max(4000, 20000 - (Date.now() - ostL))); } }; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (czytajL() && silnik && !$('#okno').open) zapisz().then(() => laczy?.catch(() => {})).then(() => zgodz()).catch(() => {}); } else { ostRuch = Date.now(); zarazL(300); } });
+addEventListener('online', () => zarazL()); setInterval(() => { if (!document.hidden && Date.now() - ostL > 240000) zarazL(100); }, 60000); setInterval(zajrzyjL, 3000);
+const opisL = () => { const c = czytajL(); return !c ? 'Wyłączone. Każde urządzenie ma osobne notatki' : bladL || stanLacza || (silnik.zgod?.glowa && ostL ? 'Włączone. Zmiany wysyłają się i przychodzą same. Ostatnio o ' + new Date(Math.max(ostL, ostZg)).toLocaleTimeString('pl-PL', {hour: '2-digit', minute: '2-digit'}) : 'Włączone'); };
 const pokazL = () => { const e = $('#lacze-stan'); if (e) e.textContent = opisL(); };
 
 /* ---- okno ---- */
