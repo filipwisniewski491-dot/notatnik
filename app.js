@@ -86,7 +86,9 @@ $('#menu').onclick = e => { e.stopPropagation(); if (document.body.classList.tog
 document.addEventListener('click', e => { if (!e.composedPath().includes($('#bok'))) document.body.classList.remove('menu'); });
 
 /* ---- lista ---- */
-function param(od = 0, guidy) { const p = new URLSearchParams({q: $('#szukaj').value, sort: $('#sort').value, od}); for (const k of ['widok', 'gal', 'tag', 'dzial', 'ks', 'roz', 'pub']) if (filtr[k] !== undefined) p.set(k, filtr[k]); if (guidy) p.set('guidy', 1); if (zeStarymi && $('#szukaj').value.trim()) p.set('stare', 1); if (myslowe()) p.set('bezstron', 1); return p; }
+function param(od = 0, guidy) { const p = new URLSearchParams({q: $('#szukaj').value, sort: $('#sort').value, od}); for (const k of ['widok', 'gal', 'tag', 'dzial', 'ks', 'roz', 'pub']) if (filtr[k] !== undefined) p.set(k, filtr[k]); if (guidy) p.set('guidy', 1); if (zeStarymi && $('#szukaj').value.trim()) p.set('stare', 1); if (myslowe()) p.set('bezstron', 1);
+  if (filtr.widok === 'wszystkie' && !p.get('q').trim() && !p.get('sort')) { p.set('sort', 'zmienione'); p.set('bezstron', 1); }  // w Notatkach najpierw ostatnie, bez stron tematów
+  return p; }
 /* Szukanie po myślach działa wszędzie poza etykietami, księgami i koszem. */
 const myslowe = () => !!$('#szukaj').value.trim() && !zazn && (filtr.widok === 'wszystkie' || EKRANY[filtr.widok] || filtr.gal && filtr.gal !== '?' && temat(filtr.gal));
 let wynM = null, ileM = 12, ostS = '';
