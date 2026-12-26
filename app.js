@@ -271,7 +271,7 @@ async function otworz(g, zeSladem, kartka) {
 }
 /* Na szerokim ekranie obok strony tematu stoją tematy z tego działu i działy otwartej strony. */
 function spisLewy(n) {
-  const g = n.stronaTematu && stan.drzewo?.flatMap(p => p.g.map(g => ({...g, pien: p}))).find(x => x.strona === n.guid), el = $('#spisl'); document.body.classList.toggle('spisT', !!g); if (!g) { el.innerHTML = ''; return; }
+  const g = n.stronaTematu && stan.drzewo?.flatMap(p => p.g.map(g => ({...g, pien: p}))).find(x => x.strona === n.guid), el = $('#spisl'); document.body.classList.toggle('spisT', !!g); if (!g) { el.innerHTML = ''; return; } pamietajTemat(g.id);
   el.innerHTML = `<button class="link" data-s="tematy">‹ Tematy</button><h2>${esc(g.pien.nazwa)}</h2>` + g.pien.g.map(x => x.id !== g.id ? `<button data-s="t" data-id="${x.id}">${esc(x.nazwa)}</button>` : `<button class="on" aria-current="page" data-s="gora">${esc(x.nazwa)}</button><div class="spisy">${g.spis.map(([p, t], i) => `<button class="p${p}" data-s="n" data-nr="${i}">${esc(t)}</button>`).join('')}</div>`).join('') + `<button class="link" data-s="notatki" data-id="${g.id}">Notatki z tego tematu</button>`;
   el.querySelector('.on').scrollIntoView({block: 'nearest'});
 }
@@ -708,7 +708,7 @@ const RODZ_T = {m: ['Myśli', 'myśl', 'myśli', 'myśli'], p: ['Przykłady', 'p
 let rodzT = 'm', zbT = null; const ileT = (k, n) => odm(n, ...RODZ_T[k].slice(1));
 const segT = ile => `<div class="segT" role="group" aria-label="Co pokazać">${Object.entries(RODZ_T).map(([k, r]) => `<button data-ro="${k}" aria-pressed="${rodzT === k}" class="${rodzT === k ? 'on' : ''}">${r[0]}${ile ? `<small>${ile[k].toLocaleString('pl-PL')}</small>` : ''}</button>`).join('')}</div>`;
 async function tematEkran(nowe) {
-  if (nowe) zbT = {q: '', b: '', ile: 60, y: 0, ...nowe}; const z = zbT, g = z.gal && temat(z.gal), p = z.pien && stan.drzewo.find(p => p.id === z.pien); if (!z || z.gal && !g) return drzewoEkran(); if (!z.gal && rodzT === 'm') rodzT = 'p';
+  if (nowe) zbT = {q: '', b: '', ile: 60, y: 0, ...nowe}; const z = zbT, g = z.gal && temat(z.gal), p = z.pien && stan.drzewo.find(p => p.id === z.pien); if (!z || z.gal && !g) return drzewoEkran(); if (g) pamietajTemat(g.id); if (!z.gal && rodzT === 'm') rodzT = 'p';
   const Z = silnik.zbiorR(), tu = x => z.gal ? x.w.find(l => l.g === z.gal) : z.pien ? x.w.find(l => Z.kol.get(l.g)[1] === z.pien) : x.w[0];
   await ekran('temat', `<div class="por tmt"><button class="link" data-c="wroc">‹ ${esc(dzialO && z.gal ? g.pien.nazwa : p ? p.nazwa : 'Tematy')}</button><h1>${esc(g ? g.nazwa : p ? RODZ_T[rodzT][0] + ': ' + p.nazwa : 'Wszystkie ' + RODZ_T[rodzT][0].toLowerCase())}</h1>${g ? segT(silnik.ileR(x => x === z.gal)) : ''}
     <input id="tm-q" type="search" placeholder="Szukaj tutaj" aria-label="Szukaj tutaj" autocorrect="off" value="${esc(z.q)}"><div id="tm-l"></div>${g ? '<button class="zw szer" data-c="strona">Otwórz całą stronę tematu</button>' : ''}</div>`);
@@ -726,16 +726,23 @@ async function tematEkran(nowe) {
     if (x.i !== undefined) { const l = L[+x.i][1]; await otworz(l.st); wroc(); const c = znajdzWiersz(l.x); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); } }
   });
 }
+/* Ostatnio otwierane tematy, pamiętane na tym urządzeniu. */
+const ostatnie = () => { try { return JSON.parse(localStorage.getItem('ostTematy')) || []; } catch { return []; } };
+const pamietajTemat = id => localStorage.setItem('ostTematy', JSON.stringify([id, ...ostatnie().filter(x => x !== id)].slice(0, 6)));
+/* Drzewo myśli: w każdym dziale od razu widać trzy największe tematy. */
+const dzialyH = K => `<div class="dzialy">${stan.drzewo.map(p => { const G = p.g.filter(g => K[g.id]).sort((a, b) => K[b.id] - K[a.id]); return G.length ? `<section><button class="dnag" data-pien="${p.id}"><b>${esc(p.nazwa)}</b><small>${ileT(rodzT, G.reduce((s, g) => s + K[g.id], 0))}</small></button>${G.slice(0, 3).map(g => `<button class="dt" data-gal="${g.id}"><span>${esc(g.nazwa)}</span><i>${K[g.id].toLocaleString('pl-PL')}</i></button>`).join('')}<button class="link" data-pien="${p.id}">Wszystkie ${tematow(p.g.length)} ›</button></section>` : ''; }).join('')}</div>`;
 async function drzewoEkran() {
-  const ma = silnik.D.temat.size && silnik.zbiorR().W.length, inne = ma && rodzT !== 'm', K = {}; if (inne) for (const x of silnik.zbiorR()[rodzT]) { for (const g of new Set(x.w.map(l => l.g))) K[g] = (K[g] || 0) + 1; for (const d of new Set(x.w.map(l => silnik.zbiorR().kol.get(l.g)[1]))) K['#' + d] = (K['#' + d] || 0) + 1; }
+  const ma = silnik.D.temat.size && silnik.zbiorR().W.length, inne = ma && rodzT !== 'm', K = {}; if (ma) for (const x of silnik.zbiorR()[rodzT]) { for (const g of new Set(x.w.map(l => l.g))) K[g] = (K[g] || 0) + 1; for (const d of new Set(x.w.map(l => silnik.zbiorR().kol.get(l.g)[1]))) K['#' + d] = (K['#' + d] || 0) + 1; }
   const wszT = (n, t) => `<button class="wiersz" data-zb="1"><span><b>${t}</b><small>${ileT(rodzT, n || 0)}</small></span><i>›</i></button>`;
   const p = stan.drzewo.find(p => p.id === dzialO);
   if (p) await ekran('drzewo', `<div class="por drz"><button class="link" data-c="wroc">‹ Tematy</button><h1>${esc(p.nazwa)}</h1>${ma ? segT() : ''}${inne ? wszT(K['#' + p.id], 'Wszystkie z tego działu') + p.g.filter(g => K[g.id]).map(g => `<button class="wiersz" data-gal="${g.id}"><span><b>${esc(g.nazwa)}</b><small>${ileT(rodzT, K[g.id])}</small></span><i>›</i></button>`).join('') : p.g.map(galazW).join('')}<div class="pcz"><button class="zw" data-nowa="${p.id}">Nowy temat</button><button class="zw" data-prz="${p.id}">Przejrzyj notatki z tego działu</button></div></div>`);
   else {
     const O = (await api('/api/lista?' + new URLSearchParams({widok: 'wszystkie', sort: 'zmienione', bezstron: 1}))).notatki.slice(0, 3);
-    await ekran('drzewo', `<div class="por drz"><h1>Tematy</h1><button class="szukB" data-szuk="1">${LUPA}Szukaj myśli, tematu albo wersetu</button>${bezTematow()}${dzisH()}
-    ${O.length ? `<h2>Ostatnie notatki</h2>${O.map(n => `<button class="wiersz ost" data-ost="${esc(n.guid)}"><span><b>${esc(n.tytul || n.skrot.slice(0, 80) || 'Pusta notatka')}</b><small>${esc([data(n.zmieniono), n.tytul && n.skrot.slice(0, 90)].filter(Boolean).join(' · '))}</small></span><i>›</i></button>`).join('')}` : ''}<button class="link" data-c="wszystkie">Wszystkie notatki (${stan.licz.wszystkie.toLocaleString('pl-PL')})</button>
-    <h2>Drzewo myśli</h2>${ma ? segT() : ''}${inne ? wszT(silnik.zbiorR()[rodzT].length, 'Wszystkie ' + RODZ_T[rodzT][0].toLowerCase()) : ''}<div class="kaf dzi">${stan.drzewo.filter(p => !inne || K['#' + p.id]).map(p => `<button data-pien="${p.id}"><b>${esc(p.nazwa)}</b><small>${inne ? ileT(rodzT, K['#' + p.id]) : tematow(p.g.length)}</small></button>`).join('')}</div><div class="pcz"><button class="zw" data-mysl="1">Dopisz myśl do tematu</button><button class="zw" data-nowa="1">Nowy temat</button></div>
+    const R = ostatnie().map(temat).filter(Boolean), dol = `${dzisH()}
+    ${O.length ? `<h2>Ostatnie notatki</h2>${O.map(n => `<button class="wiersz ost" data-ost="${esc(n.guid)}"><span><b>${esc(n.tytul || n.skrot.slice(0, 80) || 'Pusta notatka')}</b><small>${esc([data(n.zmieniono), n.tytul && n.skrot.slice(0, 90)].filter(Boolean).join(' · '))}</small></span><i>›</i></button>`).join('')}` : ''}<button class="link" data-c="wszystkie">Wszystkie notatki (${stan.licz.wszystkie.toLocaleString('pl-PL')})</button>`;
+    await ekran('drzewo', `<div class="por drz"><h1>Drzewo myśli</h1><button class="szukB" data-szuk="1">${LUPA}Szukaj myśli, tematu albo wersetu</button>${bezTematow()}
+    ${R.length ? `<h2>Ostatnio otwierane</h2><div class="osttem">${R.map(g => `<button data-gal="${g.id}">${esc(g.nazwa)}</button>`).join('')}</div>` : ''}${ma ? segT() : ''}${inne ? wszT(silnik.zbiorR()[rodzT].length, 'Wszystkie ' + RODZ_T[rodzT][0].toLowerCase()) : ''}${ma ? dzialyH(K) : `<div class="kaf dzi">${stan.drzewo.filter(p => !inne || K['#' + p.id]).map(p => `<button data-pien="${p.id}"><b>${esc(p.nazwa)}</b><small>${inne ? ileT(rodzT, K['#' + p.id]) : tematow(p.g.length)}</small></button>`).join('')}</div>`}<div class="pcz"><button class="zw" data-mysl="1">Dopisz myśl do tematu</button><button class="zw" data-nowa="1">Nowy temat</button></div>
+    ${dol}
     <h2>Do studium</h2>${[['studium', 'Pomysły na studium', 'Tematy, o których masz najmniej myśli'], ['zebranie', 'Przygotuj się do zebrania', 'Myśli do materiału z zebrania'], ['sluzba', 'Pytania w służbie', 'Odpowiedzi z Twoich notatek']].map(([k, n, o]) => `<button class="wiersz" data-st="${k}"><span><b>${n}</b><small>${o}</small></span><i>›</i></button>`).join('')}
     ${stan.nieznane ? `<button class="link" data-gal="?" data-nz="Bez rozpoznanego tematu">Bez rozpoznanego tematu (${stan.nieznane.toLocaleString('pl-PL')})</button>` : ''}</div>`);
   }
