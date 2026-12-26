@@ -708,13 +708,16 @@ const galazW = g => { const n = g.spis.filter(s => s[0] === 3).length; return `<
 /* Drzewo w trzech odsłonach: myśli, przykłady i doświadczenia. Przykłady i doświadczenia można też przeglądać wszystkie naraz. */
 const RODZ_T = {m: ['Myśli', 'myśl', 'myśli', 'myśli'], p: ['Przykłady', 'przykład', 'przykłady', 'przykładów'], d: ['Doświadczenia', 'doświadczenie', 'doświadczenia', 'doświadczeń']};
 let rodzT = 'm', zbT = null; const ileT = (k, n) => odm(n, ...RODZ_T[k].slice(1));
-const segT = ile => `<div class="segT" role="group" aria-label="Co pokazać">${Object.entries(RODZ_T).map(([k, r]) => `<button data-ro="${k}" aria-pressed="${rodzT === k}" class="${rodzT === k ? 'on' : ''}">${r[0]}${ile ? `<small>${ile[k].toLocaleString('pl-PL')}</small>` : ''}</button>`).join('')}</div>`;
+const segT = (ile, ex = '') => `<div class="segT${ex ? ' cztery' : ''}" role="group" aria-label="Co pokazać">${Object.entries(RODZ_T).map(([k, r]) => `<button data-ro="${k}" aria-pressed="${rodzT === k}" class="${rodzT === k ? 'on' : ''}">${r[0]}${ile ? `<small>${ile[k].toLocaleString('pl-PL')}</small>` : ''}</button>`).join('')}${ex}</div>`;
 async function tematEkran(nowe) {
   if (nowe) zbT = {q: '', b: '', ile: 60, y: 0, ...nowe}; const z = zbT, g = z.gal && temat(z.gal), p = z.pien && stan.drzewo.find(p => p.id === z.pien); if (!z || z.gal && !g) return drzewoEkran(); if (g) pamietajTemat(g.id); if (!z.gal && rodzT === 'm') rodzT = 'p';
   const Z = silnik.zbiorR(), tu = x => z.gal ? x.w.find(l => l.g === z.gal) : z.pien ? x.w.find(l => Z.kol.get(l.g)[1] === z.pien) : x.w[0];
-  await ekran('temat', `<div class="por tmt"><button class="link" data-c="wroc">‹ ${esc(dzialO && z.gal ? g.pien.nazwa : p ? p.nazwa : 'Tematy')}</button><h1>${esc(g ? g.nazwa : p ? RODZ_T[rodzT][0] + ': ' + p.nazwa : 'Wszystkie ' + RODZ_T[rodzT][0].toLowerCase())}</h1>${g ? segT(silnik.ileR(x => x === z.gal)) : ''}
+  const artT = g ? artykuly().L.filter(a => ['m', 'p', 'd'].some(k => a.R[k].some(x => x.w.some(l => l.g === z.gal)))) : []; let AW = [];
+  await ekran('temat', `<div class="por tmt"><button class="link" data-c="wroc">‹ ${esc(dzialO && z.gal ? g.pien.nazwa : p ? p.nazwa : 'Tematy')}</button><h1>${esc(g ? g.nazwa : p ? RODZ_T[rodzT][0] + ': ' + p.nazwa : 'Wszystkie ' + RODZ_T[rodzT][0].toLowerCase())}</h1>${g ? segT(silnik.ileR(x => x === z.gal), `<button data-art="1" aria-pressed="${!!z.art}" class="${z.art ? 'on' : ''}">Artykuły<small>${artT.length.toLocaleString('pl-PL')}</small></button>`) : ''}
     <input id="tm-q" type="search" placeholder="Szukaj tutaj" aria-label="Szukaj tutaj" autocorrect="off" value="${esc(z.q)}"><div id="tm-l"></div>${g ? '<button class="zw szer" data-c="strona">Otwórz całą stronę tematu</button>' : ''}</div>`);
+  if (z.art) for (const b of document.querySelectorAll('.tmt [data-ro]')) { b.classList.remove('on'); b.setAttribute('aria-pressed', false); }
   let L = []; const rys = () => {
+    if (z.art) { const q = norm(z.q).split(/\s+/).filter(Boolean); AW = artT.filter(a => q.every(s => a.n.includes(s))); $('#tm-l').innerHTML = AW.length ? `<div class="kaf dzi">${AW.slice(0, z.ile).map(kafelA).join('')}</div>${AW.length > z.ile ? `<button class="zw szer" data-c="wiec">Pokaż więcej (${AW.length - z.ile})</button>` : ''}` : '<p class="male">Nie ma tu takiego artykułu.</p>'; return; }
     const q = norm(z.q).split(/\s+/).filter(Boolean), W = Z[rodzT].map(x => [x, tu(x)]).filter(([x, l]) => l && q.every(s => x.n.includes(s))).sort(([, a], [, b]) => Z.kol.get(a.g)[0] - Z.kol.get(b.g)[0] || a.i - b.i), pod = rodzT === 'p' && ['bib', 'por'].every(k => W.some(([x]) => x[k])); L = W.filter(([x]) => !pod || !z.b || x[z.b]);
     let gl = '', pg = ''; $('#tm-l').innerHTML = (pod ? `<div class="tw">${[['', 'Wszystkie'], ['bib', 'Z Biblii'], ['por', 'Porównania']].map(([k, n]) => `<button data-b="${k}" class="${z.b === k ? 'on' : ''}" aria-pressed="${z.b === k}">${n}</button>`).join('')}</div>` : '') + (L.length ? L.slice(0, z.ile).map(([x, l], i) => {
       const a = z.gal ? rodzT === 'm' ? l.sek === 'Perły' ? 'Główne myśli' : l.sek : '' : temat(l.g)?.nazwa || '', c = z.gal ? l.pod : '', inne = x.w.filter(y => y.g !== l.g).map(y => temat(y.g)?.nazwa).filter(Boolean); let h = ''; if (a !== gl) { h += `<h2>${esc(a)}</h2>`; gl = a; pg = ''; } if (c !== pg) { if (c) h += `<h3>${esc(c)}</h3>`; pg = c; }
@@ -723,7 +726,7 @@ async function tematEkran(nowe) {
   $('#tm-q').oninput = e => { z.q = e.target.value.trim(); z.ile = 60; rys(); };
   $('.tmt').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset, wroc = () => { powrot = 'temat'; $('#wroc').textContent = '‹ Wróć'; $('#wroc').classList.add('zawsze'); };
-    if (x.ro) { rodzT = x.ro; Object.assign(z, {b: '', ile: 60, y: 0}); return tematEkran(); } if (x.b !== undefined) { z.b = x.b; z.ile = 60; return rys(); } if (x.c === 'wiec') { z.ile += 100; return rys(); }
+    if (x.ro) { rodzT = x.ro; Object.assign(z, {b: '', ile: 60, y: 0, art: false}); return tematEkran(); } if (x.art) { Object.assign(z, {art: true, ile: 60, y: 0}); return tematEkran(); } if (x.a !== undefined) { z.y = $('#edytor').scrollTop; artA = AW[+x.a]; artA.y = 0; artZ.skad = 'temat'; return artykulEkran(); } if (x.b !== undefined) { z.b = x.b; z.ile = 60; return rys(); } if (x.c === 'wiec') { z.ile += 100; return rys(); }
     if (x.c === 'wroc') { await drzewoEkran(); if (!dzialO) $('#edytor').scrollTop = drzewoY; return; } z.y = $('#edytor').scrollTop; if (x.c === 'strona') { await doTematu(z.gal); return wroc(); }
     if (x.i !== undefined) { const l = L[+x.i][1]; await otworz(l.st); wroc(); const c = znajdzWiersz(l.x); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); } }
   });
@@ -746,6 +749,7 @@ function artykuly() {
   for (const a of L) { for (const k in a.R) a.R[k] = [...a.R[k].values()].sort((x, y) => x.ak - y.ak); a.ile = a.R.m.length + a.R.p.length + a.R.d.length; a.n = norm([a.tyt, a.pub, a.dz, ...['m', 'p', 'd'].flatMap(k => a.R[k].map(x => x.t))].join(' ')); a.nt = norm([a.tyt, a.pub, a.dz].join(' ')); }
   return artC = {W: Z.W, L};
 }
+const kafelA = (a, i) => `<button data-a="${i}"><b>${esc(a.tyt)}</b><small>${esc([a.pub === 'Strażnica' ? '' : a.pub, a.dz].filter(Boolean).join(' '))} · ${a.ile}</small></button>`;
 async function artykulyEkran() {
   const {L} = artykuly(), z = artZ, lata = [...new Set(L.map(a => a.rok))];
   await ekran('artykuly', `<div class="por art"><button class="link" data-c="wroc">‹ Tematy</button><h1>Artykuły</h1>
@@ -755,22 +759,22 @@ async function artykulyEkran() {
     const q = norm(z.q).split(/\s+/).filter(Boolean), R = L.filter(a => !z.rok || String(a.rok) === z.rok), wT = R.filter(a => q.every(s => a.nt.includes(s)));
     W = q.length ? [...wT, ...R.filter(a => !wT.includes(a) && q.every(s => a.n.includes(s)))] : R;
     let rok, h = '<p class="male">' + odm(W.length, 'artykuł', 'artykuły', 'artykułów') + '</p>';
-    W.slice(0, z.ile).forEach((a, i) => { if (!q.length && a.rok !== rok) { h += `${rok === undefined ? '' : '</div>'}<h2>${a.rok || 'Bez daty'}</h2><div class="kaf dzi">`; rok = a.rok; } else if (q.length && !i) h += '<div class="kaf dzi">'; h += `<button data-a="${i}"><b>${esc(a.tyt)}</b><small>${esc([a.pub === 'Strażnica' ? '' : a.pub, a.dz].filter(Boolean).join(' '))} · ${a.ile}</small></button>`; });
+    W.slice(0, z.ile).forEach((a, i) => { if (!q.length && a.rok !== rok) { h += `${rok === undefined ? '' : '</div>'}<h2>${a.rok || 'Bez daty'}</h2><div class="kaf dzi">`; rok = a.rok; } else if (q.length && !i) h += '<div class="kaf dzi">'; h += kafelA(a, i); });
     $('#ar-l').innerHTML = h + (W.length ? '</div>' : '') + (W.length > z.ile ? `<button class="zw szer" data-c="wiec">Pokaż więcej (${W.length - z.ile})</button>` : '');
   }; rys(); $('#edytor').scrollTop = z.y;
   $('#ar-q').oninput = e => { z.q = e.target.value.trim(); z.ile = 60; rys(); }; $('#ar-r').onchange = e => { z.rok = e.target.value; z.ile = 60; rys(); };
   $('.art').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
     if (x.c === 'wiec') { z.ile += 120; return rys(); } if (x.c === 'wroc') { await drzewoEkran(); if (!dzialO) $('#edytor').scrollTop = drzewoY; return; }
-    if (x.a !== undefined) { z.y = $('#edytor').scrollTop; artA = W[+x.a]; artA.y = 0; return artykulEkran(); }
+    if (x.a !== undefined) { z.y = $('#edytor').scrollTop; artA = W[+x.a]; artA.y = 0; z.skad = ''; return artykulEkran(); }
   });
 }
 async function artykulEkran() {
   const a = artA; if (!a) return artykulyEkran(); const L = [];
-  await ekran('artykul', `<div class="por art1"><button class="link" data-c="wroc">‹ Artykuły</button><h1>${esc(a.tyt)}</h1><p class="male">${esc(a.pub)}, ${esc(a.dz)}</p>${['m', 'p', 'd'].filter(k => a.R[k].length).map(k => `<h2>${RODZ_T[k][0]}</h2>${a.R[k].map(x => `<button class="mw" data-i="${L.push(x) - 1}"><span>${esc(x.t)}</span><small>${esc([x.ak < 999 ? 'ak. ' + x.ak : '', [...new Set(x.w.map(l => temat(l.g)?.nazwa).filter(Boolean))].slice(0, 3).join(', ')].filter(Boolean).join(' · '))}</small></button>`).join('')}`).join('')}</div>`);
+  await ekran('artykul', `<div class="por art1"><button class="link" data-c="wroc">‹ ${artZ.skad === 'temat' ? 'Temat' : 'Artykuły'}</button><h1>${esc(a.tyt)}</h1><p class="male">${esc(a.pub)}, ${esc(a.dz)}</p>${['m', 'p', 'd'].filter(k => a.R[k].length).map(k => `<h2>${RODZ_T[k][0]}</h2>${a.R[k].map(x => `<button class="mw" data-i="${L.push(x) - 1}"><span>${esc(x.t)}</span><small>${esc([x.ak < 999 ? 'ak. ' + x.ak : '', [...new Set(x.w.map(l => temat(l.g)?.nazwa).filter(Boolean))].slice(0, 3).join(', ')].filter(Boolean).join(' · '))}</small></button>`).join('')}`).join('')}</div>`);
   $('#edytor').scrollTop = a.y;
   $('.art1').onclick = bezp(async e => {
-    const b = e.target.closest('button'); if (!b) return; if (b.dataset.c === 'wroc') return artykulyEkran(); if (b.dataset.i === undefined) return;
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.c === 'wroc') return artZ.skad === 'temat' ? tematEkran() : artykulyEkran(); if (b.dataset.i === undefined) return;
     const l = L[+b.dataset.i].w[0]; a.y = $('#edytor').scrollTop; await otworz(l.st); powrot = 'artykul'; $('#wroc').textContent = '‹ Wróć'; $('#wroc').classList.add('zawsze');
     const c = znajdzWiersz(l.x); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); }
   });
