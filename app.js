@@ -1009,7 +1009,7 @@ async function pokazHaslo(h) {
 /* Znaczenia słów liczą się w tle, gdy nic innego się nie dzieje i nikt nie pisze. */
 let grzeje = 0; /* Gdy ktoś wejdzie w przemówienie, zanim to się skończy, ekran nie zamiera, tylko mówi, na co czeka. */
 async function przygotuj() { if (silnik._zn && silnik._zn.W === silnik.spisSlow().W) return; const e = $('#dymek'); dymek('Przygotowuję Twoje myśli. To potrwa kilka sekund.'); clearTimeout(e.t); document.body.inert = true; try { const c = new MessageChannel(); await silnik.znaczeniaWTle(() => new Promise(r => { c.port1.onmessage = r; c.port2.postMessage(0); }), 60); c.port1.close(); } finally { document.body.inert = false; e.className = ''; } }
-function grzejZnaczenia() { const ten = ++grzeje, s = silnik; setTimeout(() => s.znaczeniaWTle(() => new Promise((ok, zle) => { const c = () => ten !== grzeje || s !== silnik ? zle() : document.hidden || document.activeElement?.matches?.('input,textarea,[contenteditable]') ? setTimeout(c, 1500) : ok(); setTimeout(c, 14); })).catch(() => {}), 500); }
+function grzejZnaczenia() { if (matchMedia('(pointer: coarse)').matches) return; const ten = ++grzeje, s = silnik; setTimeout(() => s.znaczeniaWTle(() => new Promise((ok, zle) => { const c = () => ten !== grzeje || s !== silnik ? zle() : document.hidden || document.activeElement?.matches?.('input,textarea,[contenteditable]') ? setTimeout(c, 1500) : ok(); setTimeout(c, 14); })).catch(() => {}), 500); }
 let mowaRob = null;  // szkic wpisywany albo poprawiany, jeszcze nieprzeszukany
 async function mowaEkran() {
   if (!mowa) { let z = null; try { z = JSON.parse(localStorage.mowa || 'null'); } catch {} if (z) { await nowyMowa(z.tytul, z.tekst, z.wyb, z.id ? z : {}); return doMiejscaMowy(); } }
