@@ -13,6 +13,8 @@ const DODATKOWE = {mat: 40, mar: 41, luk: 42, ap: 66, dan: 27, przyp: 20, psalmu
 const NAZWY = {nwtsty: 'Biblia do studium', nwt: 'Biblia (Nowy Świat)', bi12: 'Biblia (starsze wydanie)', mwb: 'Program zebrań', w: 'Strażnica', wp: 'Strażnica (do rozpowszechniania)', g: 'Przebudźcie się!',
   pt14: 'Kurs pionierski (pt14)', lff: 'Ciesz się życiem na zawsze!', bt: 'Dokładne świadectwo (Dzieje)', lmd: 'Miłość do ludzi', od: 'Zorganizowani do spełniania woli Jehowy', scels: 'Kurs dla starszych (scels)',
   sfl: 'Podręcznik starszych (sfl)', it: 'Wnikliwe poznawanie Pism', jy: 'Jezus – droga, prawda i życie', th: 'Czytanie i nauczanie', be: 'Szkoła teokratyczna', km: 'Służba Królestwa', rr: 'Czyste wielbienie', lfb: 'Historie z Biblii', lvs: 'Miłość Boża'};
+/* Dawne osobne tematy „Filmy…”. Myśli z filmów leżą teraz w zwykłych tematach, więc tych nie ma w drzewie ani w podpowiedziach. */
+const FILMOWY = id => /^f-/.test(id);
 const MAGAZYNY = ['meta', 'edycja', 'etyk', 'etyk_usun', 'bogata', 'przypiete', 'dzial', 'historia', 'kosz', 'galaz', 'przejrzane', 'galezie', 'temat', 'etgal', 'szkice', 'wyklady'];
 
 const normS = s => (s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
@@ -164,6 +166,7 @@ class Silnik {
     if (this._dr) return this._dr; const D = DRZEWO.map(([id, nazwa, g]) => ({id, nazwa, g: g.map(([i, n, s]) => ({id: i, nazwa: n, s: s.split(' ')}))}));
     for (const [id, y] of this.D.galezie) { const pz = PRZENIES[id], x = pz && y.pien === pz[0] ? {...y, pien: 'grzechy', nazwa: pz[1] && y.nazwa === pz[1] ? pz[2] : y.nazwa} : y, st = D.flatMap(p => p.g).find(g => g.id === id); if (st) st.nazwa = x.nazwa; else { const naz = haslaGalezi(x.nazwa), sam = [...new Set((x.slowa || '').split(',').flatMap(s => { const h = haslaGalezi(s); return h.length === 1 ? h : []; }))]; D.find(p => p.id === x.pien)?.g.push({id, nazwa: x.nazwa, wlasna: true, moj: !!x.moj, slowa: x.slowa || '', sam: [...sam, ...naz.length === 1 ? naz : []].map(s => s.slice(1)), s: [...new Set([...naz, ...sam])]}); } }
     const lek = new Map(), cale = new Map(), dod = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
+    for (const p of D) p.g = p.g.filter(g => !FILMOWY(g.id));
     for (const p of D) for (const g of p.g) for (let r of g.s) { let w = 1; if (r[0] === '!') { w = 2; r = r.slice(1); } if (r[0] === '=') dod(cale, r.slice(1), [g.id, w]); else dod(lek, r.slice(0, 3), [r, g.id, w]); }
     this._gal = new Map(D.flatMap(p => p.g.map(g => [g.id, {...g, pien: p.id, pienNazwa: p.nazwa}]))); this._lek = lek; this._cale = cale; this._wer = (this._wer || 0) + 1; return this._dr = D;
   }
@@ -233,6 +236,7 @@ class Silnik {
     else {
       W = [...this.n.values()].filter(n => { const pusta = !n.nt && !n.nc; return widok === 'puste' ? pusta : !pusta || g('gal') || g('tag') && n.tagi.has(g('tag')); });
       if (g('stare') !== '1' && (g('gal') || ['wszystkie', 'bez', 'puste'].includes(widok))) { const ukr = this.ukryta(); W = W.filter(n => !ukr(n)); }
+      if (!szuk && !g('stare')) { const F = new Set([...this.D.temat].filter(([a]) => FILMOWY(a)).map(([, x]) => x)); if (F.size) W = W.filter(n => !F.has(n.guid)); }
       if (g('bezstron')) { const S = new Set(this.D.temat.values()); W = W.filter(n => !S.has(n.guid)); }
       if (widok === 'przypiete') W = W.filter(n => P.has(n.guid)); if (widok === 'bez') W = W.filter(n => !n.tagi.size); if (g('tag')) W = W.filter(n => n.tagi.has(g('tag')));
       if (g('dzial')) { const z = new Set([...this.tagi].filter(t => this.dzial(t) === g('dzial'))); W = W.filter(n => [...n.tagi].some(t => z.has(t))); }
@@ -264,7 +268,7 @@ class Silnik {
   /* Stare notatki: wszystko z ostatniej wczytanej kopii JW Library poza stronami tematów i przypiętymi. Nowsze zostają widoczne. */
   staraDo() { return Math.max(czas(this.meta('baza_zm')), czas(this.meta('kopia_z'))); }
   ktoraStara(doKiedy) { const S = new Set(this.D.temat.values()); return n => n.tu <= doKiedy && !S.has(n.guid) && !this.D.przypiete.has(n.guid); }
-  ukryta() { const d = this.meta('stare'); return d ? this.ktoraStara(d) : () => false; }
+  ukryta() { const d = this.meta('stare'), st = d ? this.ktoraStara(d) : () => false, F = new Set([...this.D.temat].filter(([a]) => FILMOWY(a)).map(([, g]) => g)); return F.size ? n => F.has(n.guid) || st(n) : st; }
   stare(co) {
     if (co === 'pokaz') return void this.ust('meta', 'stare'); if (![...this.D.temat.values()].some(g => this.n.has(g))) throw Error('Najpierw wczytaj plik z ułożonymi tematami.');
     if (co === 'schowaj') return void this.ust('meta', 'stare', this.staraDo());
@@ -369,6 +373,10 @@ class Silnik {
       this.ust('bogata', my, {...b}); for (const m of ['edycja', 'bogata', 'temat']) J.dane[m] = J.dane[m].filter(([k]) => k !== (m === 'temat' ? gal : g)); J.dane.etyk = (J.dane.etyk || []).filter(([, v]) => v.guid !== g);
     }
     if (ichMeta.uklady) { this.ust('meta', 'uklady', uk); this.zbuduj(); }
+    // Strony „Filmy…”, których myśli leżą już w zwykłych tematach, odchodzą do kosza. Własne dopiski z nich trafiają do osobnej notatki.
+    { const F = new Set([...this.D.temat].filter(([a]) => FILMOWY(a)).map(([, g]) => g)), ichK = new Map(T('kosz')), linie = t => (t || '').split('\n').map(l => l.replace(/^[•☐☑\s]+/, '').trim()).filter(Boolean), dop = [];
+      for (const [g, e] of T('edycja')) { const n = this.n.get(g); if (!e.usunieta || !n || !F.has(g)) continue; const byly = new Set(linie(ichK.get(g)?.n?.tresc).map(normS)); if (byly.size) dop.push(...linie(n.tresc).filter(l => !byly.has(normS(l)) && !SEKCJE.includes(l))); else continue; this.usun(g); }
+      if (dop.length) { const g = guid(), t = teraz(), tresc = [...new Set(dop)].join('\n'); this.wstaw(g, 'Moje dopiski ze stron z filmami', tresc, t, t, null, new Set()); this.dziennik(g, {}); } }
     for (const [g, e] of T('edycja')) {
       const n = this.n.get(g), r = this.raw.noty.get(g), my = this.D.edycja.get(g), wpis = {...e, baza: r?.zm ?? null};
       if (!n) { if (!e.usunieta && !(my?.usunieta && czas(my.zmieniono) >= czas(e.zmieniono))) { this.ust('edycja', g, wpis); this.ust('kosz', g); } continue; }

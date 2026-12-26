@@ -740,9 +740,12 @@ async function drzewoEkran() {
 let ostPien = 'cechy';
 function nowaGalaz(pien, po, nazwa = '') {
   if (!stan.drzewo.some(p => p.id === pien)) pien = ostPien;
-  okno(`<h2>Nowy temat</h2><label class="pole">Nazwa<input id="ng" value="${esc(nazwa)}" placeholder="Na przykład: Asertywność" autocomplete="off"></label><label class="pole">Dział<select id="ng-p">${stan.drzewo.map(p => `<option value="${p.id}" ${p.id === pien ? 'selected' : ''}>${esc(p.nazwa)}</option>`).join('')}</select></label><label class="pole">Słowa pokrewne (nie musisz)<input id="ng-s" placeholder="Na przykład: stanowczość, odmawianie" autocomplete="off"></label><p class="male">Myśli z nazwą tematu albo z tymi słowami będą się tu same dopisywać, gdy rozdzielisz notatkę.</p>`, 'Dodaj temat', async () => {
+  okno(`<h2>Nowy temat</h2><label class="pole">Nazwa<input id="ng" value="${esc(nazwa)}" placeholder="Na przykład: Asertywność" autocomplete="off"></label><div id="ng-juz" class="mo2"></div><label class="pole">Dział<select id="ng-p">${stan.drzewo.map(p => `<option value="${p.id}" ${p.id === pien ? 'selected' : ''}>${esc(p.nazwa)}</option>`).join('')}</select></label><label class="pole">Słowa pokrewne (nie musisz)<input id="ng-s" placeholder="Na przykład: stanowczość, odmawianie" autocomplete="off"></label><p class="male">Myśli z nazwą tematu albo z tymi słowami będą się tu same dopisywać, gdy rozdzielisz notatkę.</p>`, 'Dodaj temat', async () => {
     const p = $('#ng-p').value, w = await zrob('galaz_zapisz', {nazwa: $('#ng').value, pien: p, slowa: $('#ng-s').value}); ostPien = p; await odswiez(true); $('#okno').close(); await po(w.id);
   }, null, 1); if (!nazwa) $('#ng').focus();
+  // Zanim powstanie nowy temat, pokazuje podobne, które już są, żeby się nie dublowały.
+  const juz = () => { const P = silnik.podobneT($('#ng').value); $('#ng-juz').innerHTML = P.length ? `<p class="male">Masz już podobne. Dotknij, żeby użyć:</p>` + P.map(p => `<button type="button" class="prop" data-juz="${p.g}">${esc(nazwaGal(p.g))}${p.pod ? `<small> › ${esc(p.pod)}</small>` : ''}</button>`).join('') : ''; };
+  $('#ng').oninput = juz; juz(); $('#ng-juz').onclick = bezp(async e => { const b = e.target.closest('[data-juz]'); if (!b) return; e.preventDefault(); $('#okno').close(); await po(b.dataset.juz); });
 }
 function wybierzGalaz(f, zdejmij, pien) {
   const rys = () => {
@@ -809,11 +812,16 @@ for (const b of document.querySelectorAll('[data-ek]')) b.onclick = bezp(async (
 const zdanie = t => t.length > 420 ? t.slice(0, t.lastIndexOf(' ', 420)) + '…' : t;
 const tekstLi = m => m.link ? m.nazwa + (m.zrodlo ? ` (${m.zrodlo})` : '') : m.tekst + (m.zrodlo && !m.tekst.includes(m.zrodlo) ? ` (${m.zrodlo})` : '');
 /* Dopisuje myśli do działów strony i zostawia resztę tekstu bez zmian. Zwraca nowy HTML. */
-function wstawMysli(html, mysli) {
+function wstawMysli(html, mysli, gal) {
   const d = document.createElement('div'); d.innerHTML = html; const SL = t => new Set(norm(t).match(/[a-z0-9]{5,}/g)?.map(x => x.slice(0, 6)) || []);
   const zn = new WeakMap(), SE = e => { let x = zn.get(e); if (!x) zn.set(e, x = SL(e.textContent)); return x; }, linki = new Set([...d.querySelectorAll('a[data-note]')].map(e => e.dataset.note));
   const nagl = () => [...d.children].filter(e => SEKCJE.includes(e.textContent.trim()));
   for (const m of mysli) {
+    const podt = m.pody?.[gal], h3 = podt && [...d.children].find(e => e.nodeName === 'H3' && e.textContent.trim() === podt.pod && (() => { let x = e; while (x && !SEKCJE.includes(x.textContent.trim())) x = x.previousElementSibling; return !x || x.textContent.trim() === podt.sek; })());
+    if (h3) {
+      const w = []; for (let e = h3.nextElementSibling; e && !/^H[23]$/.test(e.nodeName) && !SEKCJE.includes(e.textContent.trim()); e = e.nextElementSibling) w.push(e);
+      const li = document.createElement('li'); li.textContent = tekstLi(m); let ul = w.filter(e => e.nodeName === 'UL' && e.className !== 'zad').at(-1); if (!ul) { ul = document.createElement('ul'); (w.at(-1) || h3).after(ul); } ul.append(li); continue;
+    }
     let h = nagl().find(e => e.textContent.trim() === m.sekcja);
     if (!h) { h = document.createElement('h2'); h.textContent = m.sekcja; const po = nagl().find(e => SEKCJE.indexOf(e.textContent.trim()) > SEKCJE.indexOf(m.sekcja)); po ? po.before(h) : d.append(h); }
     const w = []; for (let e = h.nextElementSibling; e && !SEKCJE.includes(e.textContent.trim()); e = e.nextElementSibling) w.push(e);
@@ -830,7 +838,7 @@ const nazwaGal = id => stan.drzewo.flatMap(p => p.g).find(g => g.id === id)?.naz
 /* ---- nowe z JW Library ---- */
 async function rozloz(lista) {
   if (ust.klucz) return aiPraca('nowe', lista.map(x => ({...x, nowa: 1}))); const wpisy = await api('/api/plan', {lista}), G = new Map(); for (const w of wpisy) if (w.stan === 'dopisz') for (const g of w.gale) { if (!G.has(g)) G.set(g, []); G.get(g).push(w); }
-  const strony = []; for (const [gal, M] of G) { const html = wstawMysli(await htmlStrony(gal), M); strony.push({gal, html, tresc: jakoTekst(html)}); }
+  const strony = []; for (const [gal, M] of G) { const html = wstawMysli(await htmlStrony(gal), M, gal); strony.push({gal, html, tresc: jakoTekst(html)}); }
   await zrob('auto_dopisz', {strony, wpisy}); await odswiez(true); await noweEkran('nowe'); if (strony.length) dymek('Dopisano: ' + wpisy.filter(w => w.stan === 'dopisz').length, 1);
 }
 /* Łączy różne wersje tej samej strony, żeby nie zginęła żadna myśl. */
@@ -1050,10 +1058,10 @@ async function rozdziel() {
 }
 async function noweEkran(kl = klNowe) {
   klNowe = kl; const zN = kl === 'rozdz', o = await api('/api/ostatnie?kl=' + kl); if (!o) return przeglad(); const W = o.wpisy, ile = s => W.filter(w => w.stan === s).length;
-  const poz = (w, i) => { const g = w.gale || [], T = [...new Set([...g, ...(w.prop || [])])]; return `<div class="mysl">${w.link ? '<small class="propoz">Dłuższa notatka, na stronie będzie odnośnik do całości</small>' : ''}<p class="nt">${esc(w.link ? w.nazwa : zdanie(w.tekst))}</p><small class="male">${esc([w.zrodlo, ...(w.etyk || [])].filter(Boolean).join(' · '))}</small>${w.pryw ? '<p class="propoz">Prywatna, nie wysłałem jej</p>' : ''}${w.stan === 'jest' ? `<p class="masz"><b>Już jest w „${esc(nazwaGal(w.byla))}”:</b> ${esc(zdanie(w.naj))}</p>` : ''}<div class="mo2">${T.map(x => `<button class="prop ${g.includes(x) ? 'on' : ''}" aria-pressed="${g.includes(x)}" data-t="${x}" data-i="${i}">${g.includes(x) ? '✓' : '+'} ${esc(nazwaGal(x))}</button>`).join('')}<button class="prop" data-inny="${i}">Inny temat</button></div><div class="mo2">${zN ? '' : `<button class="link" data-org="${esc(w.guid)}">Otwórz notatkę</button>`}${w.link ? `<button class="link" data-mysli="${esc(w.guid)}">Wybierz z niej myśli</button>` : ''}</div></div>`; };
+  const poz = (w, i) => { const g = w.gale || [], T = [...new Set([...g, ...(w.prop || [])])].filter(nazwaGal), pt = x => w.pody?.[x] ? `<small> › ${esc(w.pody[x].pod)}</small>` : ''; return `<div class="mysl">${w.link ? '<small class="propoz">Dłuższa notatka, na stronie będzie odnośnik do całości</small>' : ''}<p class="nt">${esc(w.link ? w.nazwa : zdanie(w.tekst))}</p><small class="male">${esc([w.zrodlo, ...(w.etyk || [])].filter(Boolean).join(' · '))}</small>${w.pryw ? '<p class="propoz">Prywatna, nie wysłałem jej</p>' : ''}${w.stan === 'jest' ? `<p class="masz"><b>Już jest w „${esc(nazwaGal(w.byla))}”:</b> ${esc(zdanie(w.naj))}</p>` : ''}<div class="mo2">${T.map(x => `<button class="prop ${g.includes(x) ? 'on' : ''}" aria-pressed="${g.includes(x)}" data-t="${x}" data-i="${i}">${g.includes(x) ? '✓' : '+'} ${esc(nazwaGal(x))}${pt(x)}</button>`).join('')}${w.stan === 'bez' && w.nowy ? `<button class="prop" data-nowy="${i}">+ Nowy temat: ${esc(w.nowy)}</button>` : ''}<button class="prop" data-inny="${i}">Inny temat</button></div><div class="mo2">${zN ? '' : `<button class="link" data-org="${esc(w.guid)}">Otwórz notatkę</button>`}${w.link ? `<button class="link" data-mysli="${esc(w.guid)}">Wybierz z niej myśli</button>` : ''}</div></div>`; };
   const gr = (s, n, op, zw) => ile(s) ? `<details data-gr="${s}" ${zw ? '' : 'open'}><summary><h2>${n} (${ile(s)})</h2></summary>${op ? `<p class="male">${op}</p>` : ''}${W.map((w, i) => w.stan === s ? poz(w, i) : '').join('')}</details>` : '', sc = $('.nowe') ? $('#edytor').scrollTop : 0, otw = $('.nowe') && new Set([...document.querySelectorAll('.nowe details[open]')].map(e => e.dataset.gr));
   await ekran('nowe', `<div class="por zb nowe"><button class="link" data-c="wroc">${zN ? '‹ Notatka' : '‹ Przegląd'}</button><h1>${zN ? 'Rozdzielone myśli' : o.ai ? 'Co dopisał Claude' : 'Nowe z JW Library'}</h1><p>${W.length ? `Dopisane do tematów: ${ile('dopisz')}. Powtórki: ${ile('jest')}. Bez tematu: ${ile('bez')}. Bez treści: ${ile('krotkie')}.${ile('slabe') ? ` Mniej ważne: ${ile('slabe')}.` : ''}${o.ai ? ` Koszt: ${dol(o.ai)}.` : ''}` : 'Nie ma nowych myśli.'} ${zN ? 'Twoja notatka została bez zmian.' : 'Notatki z JW Library zostały bez zmian.'}</p>
-  ${gr('bez', 'Wybierz temat', 'Tu nie mam pewności. Dotknij tematu, a dopiszę. Możesz wybrać kilka.')}${gr('dopisz', 'Dopisane', '')}${gr('slabe', 'Mniej ważne', 'Nie dopisałem ich do tematów.', 1)}${gr('jest', 'Powtórki', 'Nie dopisałem ich drugi raz.', 1)}${gr('krotkie', 'Bez treści', 'Pominąłem je.', 1)}</div>`);
+  ${gr('bez', 'Wybierz temat', 'Tu nie mam pewności. Dotknij tematu, a dopiszę pod wskazany podtytuł. Możesz wybrać kilka.')}${gr('dopisz', 'Dopisane', '')}${gr('slabe', 'Mniej ważne', 'Nie dopisałem ich do tematów.', 1)}${gr('jest', 'Powtórki', 'Nie dopisałem ich drugi raz.', 1)}${gr('krotkie', 'Bez treści', 'Pominąłem je.', 1)}</div>`);
   if (otw) for (const e of document.querySelectorAll('.nowe details')) e.open = otw.has(e.dataset.gr); $('#edytor').scrollTop = sc;
   /* Dodaje myśl do tematu albo ją zdejmuje. Jedna myśl może być w kilku tematach. */
   const przelacz = async (i, gal) => {
@@ -1061,12 +1069,12 @@ async function noweEkran(kl = klNowe) {
     if (ma) { const d = document.createElement('div'); d.innerHTML = html; const li = [...d.querySelectorAll('li,p')].find(e => e.textContent.trim() === tekstLi(w).trim());
       if (li) { const ul = li.closest('ul'); li.remove(); if (ul && !ul.children.length) { const h = ul.previousElementSibling; ul.remove(); if (h && SEKCJE.includes(h.textContent.trim()) && (!h.nextElementSibling || SEKCJE.includes(h.nextElementSibling.textContent.trim()))) h.remove(); } strony.push(d.textContent.trim() ? {gal, html: d.innerHTML, tresc: naTekst(d)} : {gal, pusta: 1}); } else if (d.textContent.trim()) throw Error('Ta myśl jest już zmieniona na stronie tematu. Popraw ją tam.'); }
     else if (w.stan !== 'jest' && !w.link && !(await api('/api/brak', {gal, mysli: [{tekst: w.tekst}]})).length) { await zrob('auto_dopisz', {kl, strony: [], kiedy: o.kiedy, wpisy: W.map((x, j) => j === i && !(w.gale || []).length ? {...x, stan: 'jest', naj: x.tekst, byla: gal} : x)}); await odswiez(true); await noweEkran(); return dymek('Ta myśl już jest w: ' + nazwaGal(gal)); }
-    else { html = wstawMysli(html, [{...w, sekcja: w.sekcja || 'Inne myśli'}]); strony.push({gal, html, tresc: jakoTekst(html)}); }
+    else { html = wstawMysli(html, [{...w, sekcja: w.sekcja || 'Inne myśli'}], gal); strony.push({gal, html, tresc: jakoTekst(html)}); }
     const gale = ma ? w.gale.filter(x => x !== gal) : [...(w.gale || []), gal], et = zN ? null : await api('/api/etucz', {guid: w.guid});
     await zrob('auto_dopisz', {kl, strony, kiedy: o.kiedy, ucz: et ? {et, gal, tak: !ma} : null, wpisy: W.map((x, j) => j === i ? {...x, sekcja: x.sekcja || 'Inne myśli', gale, stan: gale.length ? 'dopisz' : 'bez'} : x)});
     await odswiez(true); await noweEkran(); dymek((ma ? 'Zdjęto z: ' : 'Dopisano do: ') + nazwaGal(gal) + (et && !ma ? `. Zapamiętam to dla etykiety „${et.trim()}”` : ''), 1);
   };
-  $('.nowe').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; const x = b.dataset; if (x.c === 'wroc') return zN ? otworz(W[0].guid) : przeglad(); if (x.t) return przelacz(+x.i, x.t); if (x.inny !== undefined) return wybierzGalaz(async g => { if ((W[+x.inny].gale || []).includes(g)) return; await przelacz(+x.inny, g); }, null, temat((W[+x.inny].gale || [])[0] || (W[+x.inny].prop || [])[0])?.pien.id); if (x.mysli) return zbieraj({guid: x.mysli});
+  $('.nowe').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; const x = b.dataset; if (x.c === 'wroc') return zN ? otworz(W[0].guid) : przeglad(); if (x.t) return przelacz(+x.i, x.t); if (x.nowy !== undefined) return nowaGalaz(temat((W[+x.nowy].prop || [])[0])?.pien.id, g => (W[+x.nowy].gale || []).includes(g) ? null : przelacz(+x.nowy, g), W[+x.nowy].nowy); if (x.inny !== undefined) return wybierzGalaz(async g => { if ((W[+x.inny].gale || []).includes(g)) return; await przelacz(+x.inny, g); }, null, temat((W[+x.inny].gale || [])[0] || (W[+x.inny].prop || [])[0])?.pien.id); if (x.mysli) return zbieraj({guid: x.mysli});
     if (x.org) { await otworz(x.org); powrot = 'nowe'; } });
 }
 /* ---- Claude ---- */
@@ -1091,7 +1099,7 @@ async function aiRusz() {
   if (blad) { praca.blad = blad.kod === 'stop' ? naLimicie() ? 'Osiągnięto limit kosztów.' : 'Zatrzymano.' : blad.message; if (!blad.kod) console.error(blad); await zrob('ai_stan', {praca}); await odswiez(true); if (filtr.widok === 'praca') await pracaEkran(); else dymek(praca.blad + ' Dokończysz w Przeglądzie.'); return; }
   await aiKoniec(W, model);
 }
-async function stronyZ(wpisy) { const G = new Map(), strony = []; for (const w of wpisy) if (w.stan === 'dopisz') for (const g of w.gale) { if (!G.has(g)) G.set(g, []); G.get(g).push(w); } for (const [gal, M] of G) { const html = wstawMysli(await htmlStrony(gal), M); strony.push({gal, html, tresc: jakoTekst(html)}); await new Promise(r => setTimeout(r)); } return strony; }
+async function stronyZ(wpisy) { const G = new Map(), strony = []; for (const w of wpisy) if (w.stan === 'dopisz') for (const g of w.gale) { if (!G.has(g)) G.set(g, []); G.get(g).push(w); } for (const [gal, M] of G) { const html = wstawMysli(await htmlStrony(gal), M, gal); strony.push({gal, html, tresc: jakoTekst(html)}); await new Promise(r => setTimeout(r)); } return strony; }
 async function aiKoniec(W, model) {
   const p = praca, otwarta = akt?.guid, naPracy = filtr.widok === 'praca'; await zapisz(); if (p.znaki > 20000) zapiszAI({stawka: {...ust.stawka, [model]: p.koszt / p.znaki}});
   if ($('#ai-post')) $('#ai-post').textContent = 'Zapisuję na stronach tematów…'; const strony = await stronyZ(W), n = s => W.filter(w => w.stan === s).length; praca = null; await zrob('ai_stan', {praca: null}); await zrob('auto_dopisz', {strony, ai: p.koszt, ...(p.tryb === 'wszystko' ? {} : {wpisy: W})}); await odswiez(true);
