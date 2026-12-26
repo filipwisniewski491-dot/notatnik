@@ -359,6 +359,7 @@ class Silnik {
     if (!this.raw) { const zb = czytajZip(ichBaza); this.raw = this.czytajBaze(await zPliku(zb.get('userData.db'))); this.baza = ichBaza; this.pliki.baza = ichBaza; for (const m of MAGAZYNY) for (const [k, v] of T(m)) this.ust(m, k, v); return {}; }
     if (ichMeta.mowy) { const M = new Map((this.meta('mowy') || []).map(m => [m.id, m])); for (const m of ichMeta.mowy) if (!(czas(M.get(m.id)?.kiedy) >= czas(m.kiedy))) M.set(m.id, m); this.ust('meta', 'mowy', [...M.values()]); }
     if (ichMeta.wyglosz) { const M = new Map((this.meta('wyglosz') || []).map(m => [m.id, m])); for (const m of ichMeta.wyglosz) if (!(czas(M.get(m.id)?.zm) >= czas(m.zm))) M.set(m.id, m); this.ust('meta', 'wyglosz', [...M.values()]); }
+    if (ichMeta.przen) this.ust('meta', 'przen', [...new Set([...(this.meta('przen') || []), ...ichMeta.przen])]);
     if (ichMeta.studium) this.ust('meta', 'studium', {...ichMeta.studium, ...this.meta('studium')});
     // Starsza kopia nie przywraca dawnych stron „Filmy…”.
     if (this.meta('filmy') && !ichMeta.filmy) { const F = new Set(T('temat').filter(([a]) => FILMOWY(a)).map(([, g]) => g)); if (F.size) { for (const m of ['edycja', 'bogata', 'przypiete', 'historia']) if (J.dane[m]) J.dane[m] = J.dane[m].filter(([k, v]) => !F.has(m === 'historia' ? v.guid : k)); J.dane.etyk = (J.dane.etyk || []).filter(([, v]) => !F.has(v.guid)); for (const m of ['temat', 'galezie']) J.dane[m] = (J.dane[m] || []).filter(([a]) => !FILMOWY(a)); } }
