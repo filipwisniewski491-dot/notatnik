@@ -360,6 +360,9 @@ class Silnik {
     if (ichMeta.mowy) { const M = new Map((this.meta('mowy') || []).map(m => [m.id, m])); for (const m of ichMeta.mowy) if (!(czas(M.get(m.id)?.kiedy) >= czas(m.kiedy))) M.set(m.id, m); this.ust('meta', 'mowy', [...M.values()]); }
     if (ichMeta.wyglosz) { const M = new Map((this.meta('wyglosz') || []).map(m => [m.id, m])); for (const m of ichMeta.wyglosz) if (!(czas(M.get(m.id)?.zm) >= czas(m.zm))) M.set(m.id, m); this.ust('meta', 'wyglosz', [...M.values()]); }
     if (ichMeta.studium) this.ust('meta', 'studium', {...ichMeta.studium, ...this.meta('studium')});
+    // Starsza kopia nie przywraca dawnych stron „Filmy…”.
+    if (this.meta('filmy') && !ichMeta.filmy) { const F = new Set(T('temat').filter(([a]) => FILMOWY(a)).map(([, g]) => g)); if (F.size) { for (const m of ['edycja', 'bogata', 'przypiete', 'historia']) if (J.dane[m]) J.dane[m] = J.dane[m].filter(([k, v]) => !F.has(m === 'historia' ? v.guid : k)); J.dane.etyk = (J.dane.etyk || []).filter(([, v]) => !F.has(v.guid)); for (const m of ['temat', 'galezie']) J.dane[m] = (J.dane[m] || []).filter(([a]) => !FILMOWY(a)); } }
+    const sa = new Set(); if (ichMeta.filmy) { for (const l of [...ichMeta.filmy, ...SEKCJE]) sa.add(normS(l)); for (const [, e] of T('edycja')) if (!e.usunieta) for (const l of e.tresc.split('\n')) sa.add(normS(l.replace(/^[•☐☑\s]+/, '').trim())); }
     let w = {}, konf = 0; const zb = czytajZip(ichBaza), inne = ichMeta.urzadzenie !== this.meta('urzadzenie');
     if (czas(ichMeta.baza_zm) > czas(this.meta('baza_zm'))) w = await this.zJW(ichBaza, zb, {brak: o.brak || 'zachowaj'});
     else if (inne) { const B = this.czytajBaze(await zPliku(zb.get('userData.db'))); for (const [g, r] of B.noty) if (!this.n.has(g) && !this.D.edycja.has(g)) { this.ust('edycja', g, {guid: g, tytul: r.t, tresc: r.c, zmieniono: r.zm, baza: null, utworzono: r.utw, ref: r.ref, usunieta: 0}); for (const t of r.tagi) this.ust('etyk', klucz(g, t), {guid: g, nazwa: t, dodana: true}); } }
@@ -373,10 +376,12 @@ class Silnik {
       this.ust('bogata', my, {...b}); for (const m of ['edycja', 'bogata', 'temat']) J.dane[m] = J.dane[m].filter(([k]) => k !== (m === 'temat' ? gal : g)); J.dane.etyk = (J.dane.etyk || []).filter(([, v]) => v.guid !== g);
     }
     if (ichMeta.uklady) { this.ust('meta', 'uklady', uk); this.zbuduj(); }
-    // Strony „Filmy…”, których myśli leżą już w zwykłych tematach, odchodzą do kosza. Własne dopiski z nich trafiają do osobnej notatki.
-    { const F = new Set([...this.D.temat].filter(([a]) => FILMOWY(a)).map(([, g]) => g)), ichK = new Map(T('kosz')), linie = t => (t || '').split('\n').map(l => l.replace(/^[•☐☑\s]+/, '').trim()).filter(Boolean), dop = [];
-      for (const [g, e] of T('edycja')) { const n = this.n.get(g); if (!e.usunieta || !n || !F.has(g)) continue; const byly = new Set(linie(ichK.get(g)?.n?.tresc).map(normS)); if (byly.size) dop.push(...linie(n.tresc).filter(l => !byly.has(normS(l)) && !SEKCJE.includes(l))); else continue; this.usun(g); }
-      if (dop.length) { const g = guid(), t = teraz(), tresc = [...new Set(dop)].join('\n'); this.wstaw(g, 'Moje dopiski ze stron z filmami', tresc, t, t, null, new Set()); this.dziennik(g, {}); } }
+    // Myśli ze stron „Filmy…” leżą już w zwykłych tematach, więc te strony odchodzą do kosza. Własne dopiski z nich trafiają do osobnej notatki.
+    if (ichMeta.filmy) {
+      const dop = [];
+      for (const [gal, g] of [...this.D.temat]) if (FILMOWY(gal)) { const n = this.n.get(g); if (n) { dop.push(...n.tresc.split('\n').map(l => l.replace(/^[•☐☑\s]+/, '').trim()).filter(l => l && !sa.has(normS(l)))); this.usun(g); } this.ust('temat', gal); if (this.D.galezie.has(gal)) this.ust('galezie', gal); }
+      if (dop.length) { const g = guid(), t = teraz(); this.wstaw(g, 'Moje dopiski ze stron z filmami', [...new Set(dop)].join('\n'), t, t, null, new Set()); this.dziennik(g, {}); } this.ust('meta', 'filmy', ichMeta.filmy);
+    }
     for (const [g, e] of T('edycja')) {
       const n = this.n.get(g), r = this.raw.noty.get(g), my = this.D.edycja.get(g), wpis = {...e, baza: r?.zm ?? null};
       if (!n) { if (!e.usunieta && !(my?.usunieta && czas(my.zmieniono) >= czas(e.zmieniono))) { this.ust('edycja', g, wpis); this.ust('kosz', g); } continue; }
