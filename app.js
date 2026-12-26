@@ -61,7 +61,7 @@ function bok() {
     h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
   }
   if (!f) h += `<div class="inne">${widoki([['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']])}</div>`;
-  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (filtr.widok === 'pisz' ? 'lista' : ['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : filtr.widok === 'biblia' ? 'biblia' : 'drzewo'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : filtr.widok === 'biblia' ? 'biblia' : filtr.gal || filtr.widok !== 'pisz' && EKRANY[filtr.widok] ? 'drzewo' : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   document.body.classList.toggle('kopia', trzebaKopii()); document.body.classList.toggle('pisanie', filtr.widok === 'pisz'); document.body.dataset.ekr = filtr.widok || '';
 }
 const ZAKL = ['tematy', 'etykiety', 'zrodla'];
@@ -95,7 +95,7 @@ async function wczytaj(dalej) {
   if (!stan.gotowe || filtr.widok === 'pisz') return;
   const nr = ++nrListy, m = myslowe(), q = $('#szukaj').value.trim(), w = await api('/api/lista?' + param(dalej ? lista.length : 0)), wm = !m ? null : dalej ? wynM : await api('/api/szukaj?' + new URLSearchParams({q, gal: filtr.gal || ''})); if (nr !== nrListy) return;
   if (!dalej && q !== ostS) ileM = 12; ostS = q; wynM = wm;
-  lista = dalej ? lista.concat(w.notatki) : w.notatki; razem = w.razem;
+  w.notatki.forEach(n => n.skrot &&= n.skrot.replace(/ ?↗/g, '')); lista = dalej ? lista.concat(w.notatki) : w.notatki; razem = w.razem;
   const nad = temat(filtr.gal)?.pien.nazwa || filtr.tag && stan.tagi.find(t => t.nazwa === filtr.tag)?.dzial; $('#skad').textContent = nad || ''; $('#skad').hidden = !nad;
   $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie notatki', pisz: 'Wszystkie notatki', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie notatki', drzewo: 'Wszystkie notatki', przeglad: 'Wszystkie notatki', nowe: 'Wszystkie notatki', praca: 'Wszystkie notatki', ai: 'Wszystkie notatki'}[filtr.widok]; galazAkcje();
   if (wynM) { $('#ile').textContent = [wynM.mysli.length ? odm(wynM.mysli.length, 'myśl', 'myśli', 'myśli') : '', razem ? notatek(razem) : ''].filter(Boolean).join(' i ') || 'Brak wyników'; if (!filtr.gal) $('#gdzie').textContent = 'Wyniki'; }
@@ -240,7 +240,7 @@ async function czysta(swieza) {
 }
 /* Szukanie z każdego ekranu. Pole dostaje kursor od razu, bo inaczej iPhone nie wysunie klawiatury. */
 function szukajWszedzie() {
-  const z = zapisz(); document.body.classList.remove('nota', 'ekran', 'menu', 'skup', 'pisanie'); $('#szukaj').value = ''; $('#szukaj').focus();
+  const z = zapisz(); document.body.classList.remove('nota', 'ekran', 'menu', 'skup', 'pisanie', 'spisT'); $('#szukaj').value = ''; $('#szukaj').focus();
   return bezp(async () => { await z; powrot = ''; filtr = {widok: 'wszystkie'}; pusto(); await odswiez(); })();
 }
 function wiecejMenu() {
@@ -267,7 +267,19 @@ async function otworz(g, zeSladem, kartka) {
   $('#edytor').scrollTop = 0; if ($('#wroc')) $('#wroc').onclick = wroc; if (slad.length && $('#wroc')) { $('#wroc').textContent = '‹ Wróć'; $('#wroc').classList.add('zawsze'); }
   podlaczEdytor();
   for (const p of document.querySelectorAll('.poz')) p.classList.toggle('on', p.dataset.g === g);
+  spisLewy(n);
 }
+/* Na szerokim ekranie obok strony tematu stoją tematy z tego działu i działy otwartej strony. */
+function spisLewy(n) {
+  const g = n.stronaTematu && stan.drzewo?.flatMap(p => p.g.map(g => ({...g, pien: p}))).find(x => x.strona === n.guid), el = $('#spisl'); document.body.classList.toggle('spisT', !!g); if (!g) { el.innerHTML = ''; return; }
+  el.innerHTML = `<button class="link" data-s="tematy">‹ Tematy</button><h2>${esc(g.pien.nazwa)}</h2>` + g.pien.g.map(x => x.id !== g.id ? `<button data-s="t" data-id="${x.id}">${esc(x.nazwa)}</button>` : `<button class="on" aria-current="page" data-s="gora">${esc(x.nazwa)}</button><div class="spisy">${g.spis.map(([p, t], i) => `<button class="p${p}" data-s="n" data-nr="${i}">${esc(t)}</button>`).join('')}</div>`).join('') + `<button class="link" data-s="notatki" data-id="${g.id}">Notatki z tego tematu</button>`;
+  el.querySelector('.on').scrollIntoView({block: 'nearest'});
+}
+$('#spisl').onclick = bezp(async e => {
+  const x = e.target.closest('button')?.dataset; if (!x) return; if (x.s === 'tematy') { await zapisz(); dzialO = ''; return drzewoEkran(); } if (x.s === 't') return doTematu(x.id); if (x.s === 'gora') return $('#edytor').scrollTo({top: 0});
+  if (x.s === 'notatki') { document.body.classList.remove('spisT'); return doGalezi(x.id, temat(x.id).nazwa); }
+  const h = $('#tresc')?.querySelectorAll('h2,h3')[+x.nr]; if (h) $('#edytor').scrollTop += h.getBoundingClientRect().top - podSpisem() - 8;
+});
 /* ---- cofanie ----
    Przeglądarka gubi własne cofanie, gdy program zmienia tekst (zakreślacz, czcionki, odhaczanie), dlatego kroki pamięta Notatnik.
    Krok to cała notatka i miejsce kursora przed zmianą i po niej. Pisanie dzieli się na kroki po krótkiej przerwie albo po około dwóch sekundach. */
@@ -704,7 +716,7 @@ async function tematEkran(nowe) {
     const q = norm(z.q).split(/\s+/).filter(Boolean), W = Z[rodzT].map(x => [x, tu(x)]).filter(([x, l]) => l && q.every(s => x.n.includes(s))).sort(([, a], [, b]) => Z.kol.get(a.g)[0] - Z.kol.get(b.g)[0] || a.i - b.i), pod = rodzT === 'p' && ['bib', 'por'].every(k => W.some(([x]) => x[k])); L = W.filter(([x]) => !pod || !z.b || x[z.b]);
     let gl = '', pg = ''; $('#tm-l').innerHTML = (pod ? `<div class="tw">${[['', 'Wszystkie'], ['bib', 'Z Biblii'], ['por', 'Porównania']].map(([k, n]) => `<button data-b="${k}" class="${z.b === k ? 'on' : ''}" aria-pressed="${z.b === k}">${n}</button>`).join('')}</div>` : '') + (L.length ? L.slice(0, z.ile).map(([x, l], i) => {
       const a = z.gal ? rodzT === 'm' ? l.sek === 'Perły' ? 'Główne myśli' : l.sek : '' : temat(l.g)?.nazwa || '', c = z.gal ? l.pod : '', inne = x.w.filter(y => y.g !== l.g).map(y => temat(y.g)?.nazwa).filter(Boolean); let h = ''; if (a !== gl) { h += `<h2>${esc(a)}</h2>`; gl = a; pg = ''; } if (c !== pg) { if (c) h += `<h3>${esc(c)}</h3>`; pg = c; }
-      return h + `<button class="mw" data-i="${i}"><span>${esc(x.t)}</span>${inne.length ? `<small>też: ${esc(inne.slice(0, 2).join(', '))}${inne.length > 2 ? ` i ${inne.length - 2}` : ''}</small>` : ''}</button>`; }).join('') + (L.length > z.ile ? `<button class="zw szer" data-c="wiec">Pokaż więcej (${(L.length - z.ile).toLocaleString('pl-PL')})</button>` : '') : `<p class="male">${z.q ? 'Nic tu nie pasuje do tego słowa.' : `Nie ma tu jeszcze żadnych ${RODZ_T[rodzT][3]}.`}</p>`);
+      return h + `<button class="mw" data-i="${i}"><span>${esc(x.t.replace(/(\s*↗)+\s*$/, ''))}</span>${inne.length ? `<small>też: ${esc(inne.slice(0, 2).join(', '))}${inne.length > 2 ? ` i ${inne.length - 2}` : ''}</small>` : ''}</button>`; }).join('') + (L.length > z.ile ? `<button class="zw szer" data-c="wiec">Pokaż więcej (${(L.length - z.ile).toLocaleString('pl-PL')})</button>` : '') : `<p class="male">${z.q ? 'Nic tu nie pasuje do tego słowa.' : `Nie ma tu jeszcze żadnych ${RODZ_T[rodzT][3]}.`}</p>`);
   }; rys(); $('#edytor').scrollTop = z.y;
   $('#tm-q').oninput = e => { z.q = e.target.value.trim(); z.ile = 60; rys(); };
   $('.tmt').onclick = bezp(async e => {
@@ -805,8 +817,12 @@ async function karta() {
 }
 for (const b of document.querySelectorAll('[data-ek]')) b.onclick = bezp(async () => {
   if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') { dzialO = ''; return drzewoEkran(); } if (c === 'wyklady') return wykladyEkran(); if (c === 'biblia') { if (filtr.widok === 'biblia') bib = {}; return bibliaEkran(); }
-  return czysta(filtr.widok === 'pisz');
+  return listaNotatek();
 });
+/* Notatki to lista. Czysta kartka jest pod plusem i pod przyciskiem „Nowa notatka”. */
+async function listaNotatek() {
+  await zapisz(); slad = []; powrot = ''; document.body.classList.remove('menu', 'spisT'); filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj();
+}
 
 /* ---- strony tematów ---- */
 const zdanie = t => t.length > 420 ? t.slice(0, t.lastIndexOf(' ', 420)) + '…' : t;
@@ -1186,7 +1202,7 @@ if (vv) { let bylaW = 0; const dop = () => { if (vv.scale > 1.02) return; const 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 function start() {
   return (async () => {
-    try { const SQL = await initSqlJs({locateFile: f => f}); silnik = new Silnik(SQL, new MagazynIDB()); await silnik.start(); history.replaceState(null, ''); await odswiez(); grzejZnaczenia(); if (stan.gotowe) await czysta(true); else pusto(); praca = silnik.meta('ai_praca') || null; if (praca && ust.klucz && praca.tryb === 'nowe') aiRusz().catch(e => dymek(e.message)); }
+    try { const SQL = await initSqlJs({locateFile: f => f}); silnik = new Silnik(SQL, new MagazynIDB()); await silnik.start(); history.replaceState(null, ''); await odswiez(); grzejZnaczenia(); if (stan.gotowe) await listaNotatek(); else pusto(); praca = silnik.meta('ai_praca') || null; if (praca && ust.klucz && praca.tryb === 'nowe') aiRusz().catch(e => dymek(e.message)); }
     catch (e) { console.error(e); $('#edytor').innerHTML = `<div class="pusto"><h1>Nie udało się otworzyć notatek</h1><p>${esc(e.message)}</p><p>Zamknij Notatnik i otwórz go ponownie. Potrzebny jest iOS 16.4 lub nowszy.</p></div>`; }
   })();
 }
