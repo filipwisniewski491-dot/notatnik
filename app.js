@@ -264,7 +264,7 @@ async function otworz(g, zeSladem, kartka) {
   ${n.zrodlo ? `<div class="meta"><span>${esc(n.zrodlo)}</span>${n.url ? `<a href="${esc(n.app)}">Otwórz w JW Library</a><a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">jw.org</a>` : ''}</div>` : ''}
   <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść notatki" data-pusta="Zacznij pisać"></div></div>
   <div class="et${g ? '' : ' pust'}" id="et"></div><div class="boczne${g ? '' : ' pust'}" id="boczne"></div>${narzH(true)}`;
-  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); wys(); if (g) { etykiety(); boczne(); } czyPusta(); noweKroki(); $('#rozdziel')?.toggleAttribute('hidden', !g); if (kartka) { $('#nkart').hidden = !g; $('#nkart').onclick = bezp(() => czysta(true)); }
+  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); $('#tresc').classList.toggle('opow', !!n.stronaTematu && n.tytul === 'Życiorysy'); wys(); if (g) { etykiety(); boczne(); } czyPusta(); noweKroki(); $('#rozdziel')?.toggleAttribute('hidden', !g); if (kartka) { $('#nkart').hidden = !g; $('#nkart').onclick = bezp(() => czysta(true)); }
   $('#wnast').onclick = e => { const b = e.target.closest('button'); if (!b || !celW) return; if (b.dataset.wx) { celW = null; return zolte(); } const ile = trafW().length; celW.i = (celW.i + +b.dataset.wn + ile) % ile; doSzukanego(); };
   if ($('#rozdziel')) $('#rozdziel').onclick = bezp(rozdziel); $('#nmenu').onclick = notatkaMenu; $('#nmenu').classList.toggle('bezn', !g);
   $('#skup').onclick = () => skupienie(!document.body.classList.contains('skup')); skupienie(document.body.classList.contains('skup'));
