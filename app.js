@@ -1092,7 +1092,7 @@ async function sluchaj(nr, guid) {
 }
 /* ---- przemówienie ze szkicu ----
    Każde zaczęte przemówienie zapisuje się samo razem z wyborem i miejscem, więc można mieć ich kilka i wracać do nich. */
-let mowa = null; const RODZ = ['Przykład', 'Doświadczenie', 'Perełka', 'Werset', 'Myśl'];
+let mowa = null; const RODZ = ['Przykład', 'Doświadczenie', 'Perełka', 'Werset', 'Myśl', 'Humor'];
 let mowaKol = Promise.resolve();
 const daneMowy = kiedy => ({id: mowa.id, tytul: mowa.tytul, tekst: mowa.tekst, wyb: [...mowa.wyb], poz: mowa.poz || 0, otw: [...mowa.otw], wid: mowa.wid, notatki: mowa.notatki, wst: mowa.wst, zak: mowa.zak, ai: mowa.ai, html: mowa.html, przed: mowa.przed, nie: mowa.nie, ile: mowa.P.filter(p => !p.nag && !p.ogolny && !p.info).length, kiedy: kiedy || new Date().toISOString()});
 const mowaZap = () => {
@@ -1122,7 +1122,7 @@ async function nowyMowa(tytul, tekst, wyb = [], z = {}) {
 /* ---- hasła w szkicu ----
    Kafelek pod punktem otwiera stronę ze wszystkim na ten temat. Zaznaczona myśl trafia do punktu, z którego przyszło hasło. */
 const kafleH = p => { p.has ||= silnik.haslaMowy(p.t); return p.has.length ? `<div class="khs">${p.has.map((h, j) => `<button data-h="${p.i}|${j}">${esc(h.nazwa)} ›</button>`).join('')}</div>` : ''; };
-const DZIALY_H = [['Perełka', 'Główne myśli'], ['Przykład', 'Przykłady'], ['Doświadczenie', 'Doświadczenia'], ['Werset', 'Co mówi Biblia'], ['Myśl', 'Inne myśli']];
+const DZIALY_H = [['Perełka', 'Główne myśli'], ['Przykład', 'Przykłady'], ['Doświadczenie', 'Doświadczenia'], ['Werset', 'Co mówi Biblia'], ['Myśl', 'Inne myśli'], ['Humor', 'Poczucie humoru']];
 let haslo = null, hasloW = null;  // otwarta strona hasła i strona, do której wraca się po przeczytaniu tematu
 async function hasloEkran() { if (!haslo || !mowa) return mowaEkran(); return pokazHaslo(haslo); }
 async function pokazHaslo(h) {

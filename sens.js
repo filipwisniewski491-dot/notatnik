@@ -177,7 +177,7 @@ Object.assign(Silnik.prototype, {
     const U = {a: .7, w: .35, kot: .65, se: .35, cp: .3, ex: 1.1, ..._proba?.par}, Z = this.znaczenia(), {C, L} = Z, P = this.szkicMowy(tekst, tytul), nG = Z.G.length, waz = s => C.get(s)?.w || 0;
     const cos = (a, b) => { let s = 0; for (let i = 0; i < nG; i++) s += a[i] * b[i]; return s > 0 ? s : 0; }, wer = t => wersetyW(t).flatMap(x => x.W.map(w => [x.b, x.c, w].join()));
     if (!Z.wer) { Z.wer = new Map(); for (const x of L) if (x.l.x.includes(':')) for (const k of new Set(wer(x.l.x))) { const a = Z.wer.get(k); a ? a.push(x) : Z.wer.set(k, [x]); } }
-    if (!Z.ok) { Z.ok = L.filter(x => x.l.x.length <= 900 && x.T.length >= 3 && x.l.sek !== 'Wykłady i dłuższe notatki' && x.l.x !== x.l.x.toUpperCase()); for (const x of L) { x.ok = false; x.S = new Set(x.T); x.Sg = new Set([...x.Tp, ...Z.naz[x.g]]); } for (const x of Z.ok) x.ok = true; }
+    if (!Z.ok) { Z.ok = L.filter(x => x.l.x.length <= 900 && x.T.length >= 3 && x.l.sek !== 'Wykłady i dłuższe notatki' && x.l.sek !== 'Poczucie humoru' && x.l.x !== x.l.x.toUpperCase()); for (const x of L) { x.ok = false; x.S = new Set(x.T); x.Sg = new Set([...x.Tp, ...Z.naz[x.g]]); } for (const x of Z.ok) x.ok = true; }
     // Ile z podanych słów i pojęć jest w myśli. Nazwa tematu i podtytuł, pod którym myśl stoi, też o niej mówią.
     const pokr = (x, Q) => { let s = 0; for (const [q, k] of Q) s += x.S.has(q) ? k : x.Sg.has(q) ? k * .7 : 0; return s; };
     const slowaP = (t, k = 1, M = new Map()) => { for (const [s, c] of slowaT(t)) if (waz(s)) M.set(s, Math.max(M.get(s) || 0, k * c)); return M; };
@@ -242,6 +242,11 @@ Object.assign(Silnik.prototype, {
     if (zapas) for (const j of J) { const jest = new Set(j.p.prop.map(m => m.tekst)); (j.p.zapas ||= []).push(...j.O.filter(o => !jest.has(o.x.l.x)).slice(0, 12).map(o => ({guid: o.x.l.st, gal: o.x.l.g, temat: this._gal.get(o.x.l.g).nazwa, tekst: o.x.l.x, rodzaj: rodzajM(o.x.l), s: o.s}))); }
     // „Do całego przemówienia” tylko wtedy, gdy tytuł dotyczy tematu, który program rozpoznaje na pewno.
     const O0 = {t: OGOLNY, nag: false, ogolny: true, czesc: '', prop: []}; if (tytul && P.length > 1 && typeof doPytania === 'function') for (const x of doPytania(tytul)) { if (O0.prop.length >= 8) break; if (!zaj.has(x) && !wz.some(y => po(x, y))) dod(O0, {x, s: 1, traf: 1}); }
+    // Humor nie miesza się z myślami do punktów. Kilka zdań z najbliższych tematów stoi na początku, przy całym przemówieniu.
+    if (tytul && P.length > 1) {
+      const T = new Map(); for (const x of [...Z.ok].sort((a, b) => b.tal - a.tal).slice(0, 60)) T.set(x.g, (T.get(x.g) || 0) + x.tal); const naj3 = [...T].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
+      const H = L.filter(x => x.l.sek === 'Poczucie humoru' && !zaj.has(x)).map(x => ({x, s: .5 * cos(x.v, vT) + .5 * Math.min(1, pokr(x, Q0)) + (naj3.includes(x.g) ? .5 - naj3.indexOf(x.g) * .1 : 0)})).filter(o => o.s > .35).sort((a, b) => b.s - a.s).slice(0, 4); for (const o of H) dod(O0, {...o, traf: 1});
+    }
     if (O0.prop.length) wy.unshift(O0); wy.forEach((p, i) => p.i = i); return wy;
   },
   /* Kafelki mają nazwy Twoich tematów, podtytułów i etykiet, w mianowniku. Słowo ze szkicu, które nie prowadzi do żadnej z nich („czyichś”, „wiąże”), kafelka nie dostaje. */

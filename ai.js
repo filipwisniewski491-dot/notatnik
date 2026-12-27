@@ -26,6 +26,7 @@ Pole „dzial”:
 - Doświadczenia: prawdziwe przeżycie konkretnej osoby żyjącej współcześnie.
 - Próby: jak przetrwać trudność, pokusę lub prześladowanie.
 - Perły: zwięzła, świeża, wyjątkowo trafna myśl.
+- Poczucie humoru: ciepły, zabawny obraz albo sytuacja, którą można opowiedzieć w przemówieniu.
 - Inne myśli: wszystko inne, także praktyczne rady.
 
 Pole „ocena”: „perla” to myśl, do której warto wracać; „dobra” to myśl przydatna; „slaba” to podstawy, ogólniki, niezrozumiałe skróty albo zdania przepisane bez własnego wniosku.
