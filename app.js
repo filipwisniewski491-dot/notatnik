@@ -1352,8 +1352,8 @@ if (vv) { let bylaW = 0; const dop = () => { if (vv.scale > 1.02) return; const 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 function start() {
   return (async () => {
-    try { const SQL = await initSqlJs({locateFile: f => f}); silnik = new Silnik(SQL, new MagazynIDB()); await silnik.start(); history.replaceState(null, ''); await odswiez(); grzejZnaczenia(); if (stan.gotowe) await listaNotatek(); else pusto(); praca = silnik.meta('ai_praca') || null; if (praca && ust.klucz && praca.tryb === 'nowe') aiRusz().catch(e => dymek(e.message)); }
-    catch (e) { console.error(e); $('#edytor').innerHTML = `<div class="pusto"><h1>Nie udało się otworzyć notatek</h1><p>${esc(e.message)}</p><p>Zamknij Notatnik i otwórz go ponownie. Potrzebny jest iOS 16.4 lub nowszy.</p></div>`; }
+    try { const SQL = await initSqlJs({locateFile: f => f}); silnik = new Silnik(SQL, new MagazynIDB()); await silnik.start(); setTimeout(() => silnik.mag.archiwum().catch(e => console.error(e)), 8000); history.replaceState(null, ''); await odswiez(); grzejZnaczenia(); if (stan.gotowe) await listaNotatek(); else pusto(); praca = silnik.meta('ai_praca') || null; if (praca && ust.klucz && praca.tryb === 'nowe') aiRusz().catch(e => dymek(e.message)); }
+    catch (e) { console.error(e); $('#edytor').innerHTML = `<div class="pusto"><h1>Nie udało się otworzyć notatek</h1><p>${esc(e.message)}</p><p>Spróbuj jeszcze raz. Jeśli to nie pomoże, wyłącz i włącz telefon. <b>Nie usuwaj Notatnika z ekranu</b>, bo to skasowałoby notatki z tego urządzenia.</p><button class="gl" id="jeszcze">Spróbuj jeszcze raz</button></div>`; $('#jeszcze').onclick = () => location.reload(); }
   })();
 }
 // Dwie otwarte karty nadpisywałyby sobie zmiany.

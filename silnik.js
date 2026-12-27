@@ -95,35 +95,57 @@ function piszZip(W) {
 }
 
 /* ---------- pamięć urządzenia ---------- */
+/* Sformatowana strona trzymana jako bajty zajmuje w pamięci połowę miejsca, a rozpakowuje się dopiero przy odczycie. Na zewnątrz zachowuje się jak {html, tekst} w tej samej kolejności, więc zapis i skróty do łączenia urządzeń są te same. */
+const bogK = new TextEncoder(), bogD = new TextDecoder('utf-8', {ignoreBOM: true});
+class Bogata {
+  static z(v) { return v instanceof Bogata || !v || typeof v.html !== 'string' || !v.html.isWellFormed?.() ? v : new Bogata(v); }
+  #u; #k;
+  constructor(v) { this.#k = Object.keys(v); for (const k of this.#k) if (k !== 'html') this[k] = v[k]; this.#u = bogK.encode(v.html); Object.defineProperty(this, 'wsk', {value: [...new Set([...v.html.matchAll(/data-note="([^"]+)"/g)].map(m => m[1]))]}); }
+  get html() { return bogD.decode(this.#u); }
+  toJSON() { const o = {}; for (const k of this.#k) o[k] = k === 'html' ? this.html : this[k]; return o; }
+}
+const wskB = b => b.wsk || [...(b.html || '').matchAll(/data-note="([^"]+)"/g)].map(m => m[1]);
 class MagazynIDB {
-  async otworz() {
-    this.db = await new Promise((ok, zle) => { const r = indexedDB.open('notatnik', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('pliki'); }; r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); });
-    const z = r => new Promise((ok, zle) => { r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); }), sklep = () => this.db.transaction('kv').objectStore('kv'), zak = p => IDBKeyRange.bound(p + '/', p + '/\uffff');
-    try { await this.odchudz(z, sklep, zak); } catch (e) { console.error(e); }  // archiwum to tylko oszczędność pamięci, więc nie może zatrzymać startu
-    const K = await z(sklep().getAllKeys()), W = []; this.arch = new Set(K.filter(k => k.startsWith('arch/')).map(k => k.slice(5)));
-    for (const p of new Set(K.map(k => k.slice(0, k.indexOf('/'))))) { if (p === 'arch') continue; const s = sklep(), [k, w] = await Promise.all([z(s.getAllKeys(zak(p))), z(s.getAll(zak(p)))]); for (let i = 0; i < k.length; i++) W.push([k[i], w[i]]); }
-    return W;
+  /* iPhone potrafi zerwać połączenie z pamięcią albo odmówić zbyt dużego kawałka naraz. Wtedy łączę się od nowa i próbuję jeszcze raz, a czytam małymi porcjami. */
+  async polacz() { this.db = await new Promise((ok, zle) => { const r = indexedDB.open('notatnik', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('pliki'); }; r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); }); this.db.onclose = () => { this.db = null; }; return this.db; }
+  async uparcie(f, ile = 5) {
+    for (let i = 0; ; i++) try { if (!this.db) await this.polacz(); return await f(); }
+      catch (e) { if (i >= ile || e?.name === 'QuotaExceededError' || e?.name === 'DataCloneError') throw e; try { this.db?.close(); } catch {} this.db = null; await new Promise(r => setTimeout(r, 300 * 2 ** i)); }
   }
-  /* Każda wczytana kopia zostawia poprzednie wersje stron tematów i ich zbędne dublety. Przy starcie trafiałyby wszystkie do pamięci i telefon zamykał Notatnik.
-     Przenoszę je do „arch/…”: zostają na urządzeniu, ale start, kopie i łączenie urządzeń ich nie ruszają. Czytam po jednym wpisie, bo wszystkich naraz telefon nie udźwignie. */
-  async odchudz(z, sklep, zak) {
-    const idz = (p, f) => new Promise((ok, zle) => { const r = sklep().openCursor(zak(p)); r.onerror = () => zle(r.error); r.onsuccess = () => { const c = r.result; if (!c) return ok(); f(c.key.slice(p.length + 1), c.value); c.continue(); }; });
-    const H = new Map(), strony = new Set(), zywe = new Set(), znik = new Set(), nagrobki = new Set(), do_ = [];
-    await idz('historia', (k, h) => { if (/^przed nowym układem|^wersja z (tego|drugiego) urządzenia \(/.test(h.powod)) { if (!H.has(h.guid)) H.set(h.guid, []); H.get(h.guid).push([h.kiedy, k]); } });
-    for (const L of H.values()) for (const [, k] of L.sort((a, b) => a[0] < b[0] ? 1 : -1).slice(1)) do_.push('historia/' + k);
-    await idz('temat', (k, g) => strony.add(g)); await idz('edycja', (g, e) => { if (strony.has(g) && !e.usunieta) zywe.add(e.tytul); });
-    await idz('kosz', (g, x) => { if (!x.ref && !strony.has(g) && zywe.has(x.n?.tytul) && (x.n.tresc || '').length > 1500) { znik.add(g); do_.push('kosz/' + g); } });
-    if (znik.size) { await idz('edycja', (g, e) => { if (znik.has(g) && e.usunieta && e.tresc) nagrobki.add(g); }); for (const g of await z(sklep().getAllKeys(zak('bogata')))) if (znik.has(g.slice(7))) do_.push(g); }
-    const N = [...nagrobki].map(g => 'edycja/' + g), zapis = (L, f) => new Promise((ok, zle) => { const t = this.db.transaction('kv', 'readwrite'), s = t.objectStore('kv'); t.oncomplete = ok; t.onerror = t.onabort = () => zle(t.error); for (const k of L) { const r = s.get(k); r.onsuccess = () => { if (r.result !== undefined) f(s, k, r.result); }; } });
-    for (let i = 0; i < do_.length; i += 25) await zapis(do_.slice(i, i + 25), (s, k, v) => { s.put(v, 'arch/' + k); s.delete(k); });
-    for (let i = 0; i < N.length; i += 25) await zapis(N.slice(i, i + 25), (s, k, v) => { s.put({...v, tresc: ''}, k); });
+  async porcjami(p, f) {
+    const kon = p + '/\uffff', z = r => new Promise((ok, zle) => { r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); }); let od = p + '/', ile = 40, pierwszy = true;
+    for (;;) {
+      const r = IDBKeyRange.bound(od, kon, !pierwszy); let k, w;
+      try { [k, w] = await this.uparcie(() => { const s = this.db.transaction('kv').objectStore('kv'); return Promise.all([z(s.getAllKeys(r, ile)), z(s.getAll(r, ile))]); }, ile > 1 ? 2 : 5); } catch (e) { if (ile === 1) throw e; ile = ile > 5 ? 5 : 1; continue; }
+      for (let i = 0; i < k.length; i++) f(k[i], w[i], k[i].slice(p.length + 1)); if (k.length < ile) return; od = k[k.length - 1]; pierwszy = false;
+    }
+  }
+  /* Każda wczytana kopia zostawia poprzednie wersje stron tematów i ich zbędne dublety. Gdyby przy starcie trafiały wszystkie do pamięci, telefon zamykałby Notatnik.
+     Pomijam je już przy czytaniu, a chwilę po otwarciu przenoszę do „arch/…”: zostają na urządzeniu, ale start, kopie i łączenie urządzeń ich nie ruszają. */
+  async otworz() {
+    const K = await this.uparcie(() => new Promise((ok, zle) => { const r = this.db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); })), W = [], jest = new Set(K.map(k => k.slice(0, k.indexOf('/'))));
+    this.arch = new Set(K.filter(k => k.startsWith('arch/')).map(k => k.slice(5))); const strony = new Set(), zywe = new Set(), znik = new Set(), groby = new Map(), H = new Map(), A = this.doArch = [], dod = (k, v) => W.push([k, v]);
+    const F = {
+      temat: (k, v) => { strony.add(v); dod(k, v); },
+      edycja: (k, v, g) => { if (v.usunieta) { if (v.tresc) groby.set(g, v); } else if (strony.has(g)) zywe.add(v.tytul); dod(k, v); },
+      kosz: (k, v, g) => { if (!v.ref && !strony.has(g) && zywe.has(v.n?.tytul) && (v.n.tresc || '').length > 1500) { znik.add(g); A.push(k); const e = groby.get(g); if (e) { e.tresc = ''; A.push('edycja/' + g); } } else dod(k, v); },
+      historia: (k, h) => { if (!/^przed nowym układem|^wersja z (tego|drugiego) urządzenia \(/.test(h.powod)) return dod(k, h); const x = H.get(h.guid); if (!x) return H.set(h.guid, [k, h]); if (x[1].kiedy < h.kiedy) { A.push(x[0]); H.set(h.guid, [k, h]); } else A.push(k); },
+      bogata: (k, v, g) => { if (znik.has(g)) A.push(k); else dod(k, Bogata.z(v)); }
+    };
+    for (const p of [...Object.keys(F), ...[...jest].filter(p => p !== 'arch' && !F[p])]) if (jest.has(p)) await this.porcjami(p, F[p] || dod);
+    for (const [k, h] of H.values()) dod(k, h); for (const k of A) if (!k.startsWith('edycja/')) this.arch.add(k); return W;
+  }
+  async archiwum() {
+    const A = (this.doArch || []).reverse(); this.doArch = [];  // kosz na końcu: gdy ktoś zamknie Notatnik w połowie, następnym razem dokończę
+    for (let i = 0; i < A.length; i += 10) { await this.uparcie(() => new Promise((ok, zle) => { const t = this.db.transaction('kv', 'readwrite'), s = t.objectStore('kv'); t.oncomplete = () => ok(); t.onerror = t.onabort = () => zle(t.error);
+      for (const k of A.slice(i, i + 10)) { const r = s.get(k); r.onsuccess = () => { const v = r.result; if (v === undefined) return; if (k.startsWith('edycja/')) { if (v.usunieta) s.put({...v, tresc: ''}, k); } else { s.put(v, 'arch/' + k); s.delete(k); } }; } })); await new Promise(r => setTimeout(r, 60)); }
   }
   wyczysc() { return new Promise((ok, zle) => { const t = this.db.transaction(['kv', 'pliki'], 'readwrite'); t.objectStore('kv').clear(); t.objectStore('pliki').clear(); t.oncomplete = () => ok(); t.onerror = t.onabort = () => zle(t.error); }); }
-  plik(n) { return new Promise((ok, zle) => { const r = this.db.transaction('pliki').objectStore('pliki').get(n); r.onsuccess = () => ok(r.result && new Uint8Array(r.result)); r.onerror = () => zle(r.error); }); }
+  plik(n) { return this.uparcie(() => new Promise((ok, zle) => { const r = this.db.transaction('pliki').objectStore('pliki').get(n); r.onsuccess = () => ok(r.result && new Uint8Array(r.result)); r.onerror = () => zle(r.error); })); }
   pisz(op, pliki) {  // wszystko albo nic
-    return new Promise((ok, zle) => { const t = this.db.transaction(['kv', 'pliki'], 'readwrite'), s = t.objectStore('kv'), p = t.objectStore('pliki');
+    return this.uparcie(() => new Promise((ok, zle) => { const t = this.db.transaction(['kv', 'pliki'], 'readwrite'), s = t.objectStore('kv'), p = t.objectStore('pliki');
       t.oncomplete = () => ok(); t.onabort = t.onerror = () => zle(t.error || Error('Brak miejsca w pamięci urządzenia.'));
-      for (const [k, v] of op) v === undefined ? s.delete(k) : s.put(v, k); for (const [k, v] of Object.entries(pliki)) p.put(v.slice().buffer, k); });
+      for (const [k, v] of op) v === undefined ? s.delete(k) : s.put(v instanceof Bogata ? v.toJSON() : v, k); for (const [k, v] of Object.entries(pliki)) p.put(v.slice().buffer, k); }));
   }
 }
 
@@ -136,7 +158,7 @@ class Silnik {
     for (const [g, b] of this.D.bogata) { const e = this.D.edycja.get(g); if (e && b.tekst === e.tresc) b.tekst = e.tresc; }  // jeden napis w pamięci zamiast dwóch takich samych
     const b = await this.mag.plik('baza'); if (b) { this.baza = b; this.raw = this.czytajBaze(await zPliku(czytajZip(b).get('userData.db'))); this.zbuduj(); }
   }
-  ust(m, k, v) { v === undefined ? this.D[m].delete(k) : this.D[m].set(k, v); this.op.set(m + '/' + k, v); }
+  ust(m, k, v) { if (m === 'bogata') v = Bogata.z(v); v === undefined ? this.D[m].delete(k) : this.D[m].set(k, v); this.op.set(m + '/' + k, v); }
   meta(k) { return this.D.meta.get(k); }
   async utrwal() { const op = this.op, pl = this.pliki; if (!op.size && !Object.keys(pl).length) return; this.op = new Map(); this.pliki = {}; try { await this.mag.pisz(op, pl); } catch (e) { this.op = new Map([...op, ...this.op]); this.pliki = {...pl, ...this.pliki}; throw Error('Nie udało się zapisać w pamięci urządzenia: ' + (e?.message || e)); } }
 
@@ -294,16 +316,16 @@ class Silnik {
     const f = this.ktoraStara(this.meta('stare') || this.staraDo()), zl = this.podlaczone(), L = [...this.n.values()].filter(n => f(n) && !zl.has(n.guid)); for (const n of L) this.usun(n.guid); this.ust('meta', 'stare', this.meta('stare') || this.staraDo()); return {ile: L.length};
   }
   /* Długie notatki, do których prowadzą odnośniki ze stron tematów. */
-  podlaczone() { const w = new Set(); for (const g of this.D.temat.values()) for (const m of (this.D.bogata.get(g)?.html || '').matchAll(/data-note="([^"]+)"/g)) w.add(m[1]); return w; }
+  podlaczone() { const w = new Set(); for (const g of this.D.temat.values()) { const b = this.D.bogata.get(g); if (b) for (const m of wskB(b)) w.add(m); } return w; }
   notatka(g) {
     const n = this.n.get(g); if (!n) throw Error('Nie ma takiej notatki.'); const b = this.D.bogata.get(g), uz = this.uzycia(), tekst = ' ' + n.nt + ' ' + n.nc, N = this.n.size;
     const pomin = new Set('ktos jest kiedy jehowa ktory ktorzy przez bycia moze tych naszych'.split(' ')), prop = [], zb = new Set(tekst.match(/[a-z0-9]{3,}/g) || []), poczatki = new Set(); for (const w of zb) for (let i = 3; i <= w.length; i++) poczatki.add(w.slice(0, i));
     for (const t of this.tagi) { if (n.tagi.has(t) || !uz.get(t)) continue; const ws = slowa(t.includes(':') ? t.slice(t.indexOf(':') + 1) : t).filter(w => w.length >= 4 && !pomin.has(w)); if (ws.length && ws.every(w => poczatki.has(rdzen(w)))) prop.push([ws.length * 3 + Math.log(uz.get(t) + 1), t]); }
     const pkt = new Map(); for (const x of n.rdz) { const s = this.odwr.get(x); if (s.size > 1 && s.size < N / 8) for (const o of s) if (o !== g) pkt.set(o, (pkt.get(o) || 0) + Math.log(N / s.size)); }
-    const kr = o => { const m = this.n.get(o); return {guid: o, tytul: m.tytul.trim() || m.tresc.trim().slice(0, 70), zrodlo: m.zrodlo}; }, wsk = `data-note="${g}"`;
+    const kr = o => { const m = this.n.get(o); return {guid: o, tytul: m.tytul.trim() || m.tresc.trim().slice(0, 70), zrodlo: m.zrodlo}; };
     return {guid: g, tytul: n.tytul, tresc: n.tresc, tagi: [...n.tagi], zrodlo: n.zrodlo, ...(n.adr ? adres(n.adr) : {}), kolor: n.kolor, zmieniono: n.zmieniono, utworzono: n.utworzono, html: b && b.tekst === n.tresc ? b.html : null, przyp: this.D.przypiete.has(g), stronaTematu: [...this.D.temat.values()].includes(g), galaz: this.D.galaz.has(g) ? this.opisG(this.D.galaz.get(g)) : null, galProp: this.propozycje(n).slice(0, 3).map(x => this.opisG(x)), wersety: wersety(n.tytul + '\n' + n.tresc),
       propozycje: prop.sort((a, b) => b[0] - a[0]).slice(0, 8).map(x => x[1]), podobne: [...pkt].filter(x => x[1] > 9).map(([o, p]) => [o, p / Math.sqrt(8 + this.n.get(o).rdz.size)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => kr(x[0])),
-      wskazuja: [...this.D.bogata].filter(([o, x]) => o !== g && this.n.has(o) && x.html.includes(wsk)).map(x => kr(x[0])), historia: [...this.D.historia.values()].filter(h => h.guid === g).sort((a, b) => b.kiedy < a.kiedy ? -1 : 1).slice(0, 15)};
+      wskazuja: [...this.D.bogata].filter(([o, x]) => o !== g && this.n.has(o) && wskB(x).includes(g)).map(x => kr(x[0])), historia: [...this.D.historia.values()].filter(h => h.guid === g).sort((a, b) => b.kiedy < a.kiedy ? -1 : 1).slice(0, 15)};
   }
 
   /* ---- zapis ---- */
@@ -392,7 +414,7 @@ class Silnik {
       const g = new Map(T('temat')).get(gal), my = this.D.temat.get(gal), n = this.n.get(my), e = new Map(T('edycja')).get(g), b = new Map(T('bogata')).get(g); if (!((uk[gal] || 0) < nr)) continue;
       uk[gal] = nr; if (!n || !e || e.usunieta || b?.tekst !== e.tresc) continue;
       if (n.tresc !== e.tresc) { this.doHistorii(my, n.tytul, n.tresc, 'przed nowym układem strony'); this.dziennik(my, {tytul: n.tytul, tresc: e.tresc, usunieta: 0}); }
-      this.ust('bogata', my, {...b}); for (const m of ['edycja', 'bogata', 'temat']) J.dane[m] = J.dane[m].filter(([k]) => k !== (m === 'temat' ? gal : g)); J.dane.etyk = (J.dane.etyk || []).filter(([, v]) => v.guid !== g);
+      this.ust('bogata', my, b); for (const m of ['edycja', 'bogata', 'temat']) J.dane[m] = J.dane[m].filter(([k]) => k !== (m === 'temat' ? gal : g)); J.dane.etyk = (J.dane.etyk || []).filter(([, v]) => v.guid !== g);
     }
     if (ichMeta.uklady) { this.ust('meta', 'uklady', uk); this.zbuduj(); }
     // Myśli ze stron „Filmy…” leżą już w zwykłych tematach, więc te strony odchodzą do kosza. Własne dopiski z nich trafiają do osobnej notatki.

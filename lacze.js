@@ -89,6 +89,7 @@ async function _zgodz({sila, usun} = {}) {
       }
       await silnik.utrwal(); if (wziete) await poPobraniu();
     }
+    { let t0 = Date.now(); for (const v of silnik.plasko().values()) { hashL(v); if (Date.now() - t0 > 40) { await new Promise(r => { const k = new MessageChannel(); k.port1.onmessage = () => { k.port1.close(); r(); }; k.port2.postMessage(0); }); t0 = Date.now(); } } }  // skróty liczę z przerwami, żeby telefon nadążał zwalniać pamięć i ekran się nie zacinał
     // Wysyłam tylko paczki, w których coś się tu zmieniło.
     const L = silnik.plasko(), zmPacz = new Set(), nH = {}; let znika = 0; for (const [kl, v] of L) { const h = nH[kl] = hashL(v); if (h !== z.H[kl]) zmPacz.add(paczkaL(kl)); } for (const kl of Object.keys(z.H)) if (!L.has(kl)) { if (!silnik.mag.arch?.has(kl)) znika++; zmPacz.add(paczkaL(kl)); }
     const b = silnik.baza, bH = bazaH(b), wyslijB = b && bH !== z.baza; if (!zmPacz.size && !wyslijB) return wziete ? 'pobrane' : 'zgodne';

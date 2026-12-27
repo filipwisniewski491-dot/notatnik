@@ -58,9 +58,9 @@ Object.assign(Silnik.prototype, {
   },
   /* Nagłówki strony tematu: [poziom, tekst] w kolejności ze strony. */
   spisT(gal) {
-    const st = this.stronaT(gal), html = st && this.D.bogata.get(st)?.html; if (!html) return []; const C = this._spisy ||= new Map(), c = C.get(gal); if (c?.html === html) return c.w;
+    const st = this.stronaT(gal), b = st && this.D.bogata.get(st), C = this._spisy ||= new Map(), c = C.get(gal); if (b && c?.b === b) return c.w; const html = b?.html; if (!html) return [];
     const zn = {amp: '&', lt: '<', gt: '>', quot: '"', nbsp: ' '}, w = [...html.matchAll(/<h([23])\b[^>]*>(.*?)<\/h\1>/gs)].map(m => [+m[1], m[2].replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot|nbsp);/g, (_, x) => zn[x]).replace(/&#(\d+);/g, (_, x) => String.fromCodePoint(+x)).trim()]);
-    C.set(gal, {html, w}); return w;
+    C.set(gal, {b, w}); return w;
   },
   stronaT(gal) { const g = this.D.temat.get(gal); return g && this.n.has(g) ? g : null; },
   /* src: {gal} cała gałąź, {guid} jedna notatka, {tekst} świeżo wpisana myśl. */
