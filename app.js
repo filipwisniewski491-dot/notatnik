@@ -266,7 +266,7 @@ async function otworz(g, zeSladem, kartka) {
   ${n.zrodlo ? `<div class="meta"><span>${esc(n.zrodlo)}</span>${n.url ? `<a href="${esc(n.app)}">Otwórz w JW Library</a><a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">jw.org</a>` : ''}</div>` : ''}
   <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść notatki" data-pusta="Zacznij pisać"></div></div>
   <div class="et${g ? '' : ' pust'}" id="et"></div><div class="boczne${g ? '' : ' pust'}" id="boczne"></div>${narzH(true)}`;
-  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); $('#tresc').classList.toggle('opow', !!n.stronaTematu && !!stan.drzewo?.find(p => p.id === 'zyc')?.g.some(x => x.strona === n.guid)); razZrodlo(); wys(); if (g) { etykiety(); boczne(); } czyPusta(); noweKroki(); $('#rozdziel')?.toggleAttribute('hidden', !g); if (kartka) { $('#nkart').hidden = !g; $('#nkart').onclick = bezp(() => czysta(true)); }
+  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); $('#tresc').classList.toggle('opow', !!n.stronaTematu && !!stan.drzewo?.find(p => p.id === 'zyc')?.g.some(x => x.strona === n.guid)); razZrodlo(); if ($('#tresc').classList.contains('opow')) { const o = stan.drzewo.find(p => p.id === 'zyc').g.find(x => x.strona === n.guid).id; $('#tresc').insertAdjacentHTML('beforebegin', znakiH(o)); $('#tresc').insertAdjacentHTML('afterend', znakiH(o)); } wys(); if (g) { etykiety(); boczne(); } czyPusta(); noweKroki(); $('#rozdziel')?.toggleAttribute('hidden', !g); if (kartka) { $('#nkart').hidden = !g; $('#nkart').onclick = bezp(() => czysta(true)); }
   $('#wnast').onclick = e => { const b = e.target.closest('button'); if (!b || !celW) return; if (b.dataset.wx) { celW = null; return zolte(); } const ile = trafW().length; celW.i = (celW.i + +b.dataset.wn + ile) % ile; doSzukanego(); };
   if ($('#rozdziel')) $('#rozdziel').onclick = bezp(rozdziel); $('#nmenu').onclick = notatkaMenu; $('#nmenu').classList.toggle('bezn', !g);
   $('#skup').onclick = () => skupienie(!document.body.classList.contains('skup')); skupienie(document.body.classList.contains('skup'));
@@ -708,6 +708,21 @@ async function ekran(nazwa, html) {
 }
 const doGalezi = async (id, nazwa) => { filtr = {gal: id, nazwa}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj(); };
 let drzewoY = 0, dzialO = '';
+/* Życiorysy: przy każdej osobie można zaznaczyć, że jest przeczytana, i dodać ją do ulubionych. Znaki idą na inne urządzenia razem z notatkami. */
+const SERCE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 14.8 4 9.2A4.2 4.2 0 0 1 12 7.3 4.2 4.2 0 0 1 20 9.2C20 14.8 12 20 12 20z"/></svg>', PTASZEK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.8 2.7L16 9.5"/></svg>';
+let zycF = '';
+const znakB = (k, id, napis) => { const on = silnik.znak(k, id), n = k === 'ulub' ? 'Ulubione' : 'Przeczytane'; return `<button class="znak ${k}${on ? ' on' : ''}" data-znak="${k}" data-zid="${id}" aria-pressed="${on}" aria-label="${n}">${k === 'ulub' ? SERCE : PTASZEK}${napis ? `<span>${n}</span>` : ''}</button>`; };
+const zycH = G => {
+  const cz = G.filter(g => silnik.znak('czyt', g.id)).length, L = G.filter(g => zycF === 'ulub' ? silnik.znak('ulub', g.id) : zycF === 'nowe' ? !silnik.znak('czyt', g.id) : true);
+  return `<div class="segT" role="group" aria-label="Które życiorysy">${[['', 'Wszystkie', G.length], ['nowe', 'Nieczytane', G.length - cz], ['ulub', 'Ulubione', G.filter(g => silnik.znak('ulub', g.id)).length]].map(([k, n, i]) => `<button data-zf="${k}" class="${zycF === k ? 'on' : ''}" aria-pressed="${zycF === k}">${n}<small>${i}</small></button>`).join('')}</div>`
+    + (L.map(g => `<div class="zycW${silnik.znak('czyt', g.id) ? ' czyt' : ''}"><button class="wiersz" data-gal="${g.id}"><span><b>${esc(g.nazwa)}</b></span></button>${znakB('czyt', g.id)}${znakB('ulub', g.id)}</div>`).join('') || `<p class="male">${zycF === 'ulub' ? 'Dotknij serduszka przy osobie, a pojawi się tutaj.' : 'Wszystkie życiorysy są już przeczytane.'}</p>`);
+};
+const znakiH = id => `<div class="znaki">${znakB('czyt', id, 1)}${znakB('ulub', id, 1)}</div>`;
+document.addEventListener('click', bezp(async e => {
+  const b = e.target.closest?.('[data-znak]'); if (!b) return; const {znak: k, zid: id} = b.dataset, tak = !silnik.znak(k, id); await zrob('znak', {k, id, tak});
+  for (const x of document.querySelectorAll(`[data-znak="${k}"][data-zid="${id}"]`)) { x.classList.toggle('on', tak); x.setAttribute('aria-pressed', tak); }
+  if (b.closest('.drz')) { const y = $('#edytor').scrollTop; await drzewoEkran(); $('#edytor').scrollTop = y; }
+}));
 const galazW = g => { const n = g.spis.filter(s => s[0] === 3).length; return `<button class="wiersz" data-gal="${g.id}"><span><b>${esc(g.nazwa)}</b><small>${[ostTemat === g.id && 'ostatnio otwarty', g.strona ? n ? podtematow(n) : 'strona gotowa' : 'bez strony', notatek(g.pewne + g.prop)].filter(Boolean).join(', ')}</small></span><i>›</i></button>`; };
 /* Drzewo w trzech odsłonach: myśli, przykłady i doświadczenia. Przykłady i doświadczenia można też przeglądać wszystkie naraz. */
 const RODZ_T = {m: ['Myśli', 'myśl', 'myśli', 'myśli'], p: ['Przykłady', 'przykład', 'przykłady', 'przykładów'], d: ['Doświadczenia', 'doświadczenie', 'doświadczenia', 'doświadczeń']};
@@ -880,7 +895,7 @@ async function drzewoEkran() {
   const K = silnik.licznikT(), ma = Object.keys(K).length > 0, inne = ma && rodzT !== 'm'; if (inne) { for (const k in K) delete K[k]; const Z = silnik.zbiorR(); for (const k of ['m', 'p', 'd']) for (const x of Z[k]) { for (const g of new Set(x.w.map(l => l.g))) K[g] = (K[g] || 0) + 1; for (const d of new Set(x.w.map(l => Z.kol.get(l.g)[1]))) K['#' + d] = (K['#' + d] || 0) + 1; } }
   const wszT = (n, t) => `<button class="wiersz" data-zb="1"><span><b>${t}</b><small>${ileT(rodzT, n || 0)}</small></span><i>›</i></button>`;
   const p = stan.drzewo.find(p => p.id === dzialO);
-  if (p) await ekran('drzewo', `<div class="por drz"><button class="link" data-c="wroc">‹ Tematy</button><h1>${esc(p.nazwa)}</h1>${inne ? wszT(K['#' + p.id], 'Wszystkie z tego działu') + p.g.filter(g => K[g.id]).map(g => `<button class="wiersz" data-gal="${g.id}"><span><b>${esc(g.nazwa)}</b><small>${ileT(rodzT, K[g.id])}</small></span><i>›</i></button>`).join('') : p.g.map(galazW).join('')}<div class="pcz"><button class="zw" data-nowa="${p.id}">Nowy temat</button><button class="zw" data-prz="${p.id}">Przejrzyj notatki z tego działu</button></div></div>`);
+  if (p) await ekran('drzewo', `<div class="por drz"><button class="link" data-c="wroc">‹ Tematy</button><h1>${esc(p.nazwa)}</h1>${inne ? wszT(K['#' + p.id], 'Wszystkie z tego działu') + p.g.filter(g => K[g.id]).map(g => `<button class="wiersz" data-gal="${g.id}"><span><b>${esc(g.nazwa)}</b><small>${ileT(rodzT, K[g.id])}</small></span><i>›</i></button>`).join('') : p.id === 'zyc' ? zycH(p.g) : p.g.map(galazW).join('')}<div class="pcz"><button class="zw" data-nowa="${p.id}">Nowy temat</button><button class="zw" data-prz="${p.id}">Przejrzyj notatki z tego działu</button></div></div>`);
   else {
     const O = (await api('/api/lista?' + new URLSearchParams({widok: 'wszystkie', sort: 'zmienione', bezstron: 1}))).notatki.slice(0, 3);
     const R = ostatnie().map(temat).filter(Boolean), dol = `${dzisH()}
@@ -893,6 +908,7 @@ async function drzewoEkran() {
   }
   $('.drz').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
+    if (x.znak) return; if (x.zf !== undefined) { zycF = x.zf; return drzewoEkran(); }
     if (x.ro) { rodzT = x.ro; const y = $('#edytor').scrollTop; await drzewoEkran(); $('#edytor').scrollTop = y; return; } if (x.zb) { if (!dzialO) drzewoY = $('#edytor').scrollTop; return tematEkran({pien: dzialO}); }
     if (x.wk) return kopieOkno(); if (x.art) { drzewoY = $('#edytor').scrollTop; return artykulyEkran(); } if (x.os) { drzewoY = $('#edytor').scrollTop; return osEkran(); } if (x.md) { await dzisKlik(x.md); if (x.md === 'otworz') powrot = 'drzewo'; return; }
     if (x.pien) { drzewoY = $('#edytor').scrollTop; dzialO = x.pien; return drzewoEkran(); } if (x.c === 'wroc') { dzialO = ''; await drzewoEkran(); $('#edytor').scrollTop = drzewoY; return; } if (x.c === 'wszystkie') return doListy({widok: 'wszystkie'});

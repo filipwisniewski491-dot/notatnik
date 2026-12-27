@@ -160,6 +160,7 @@ class Silnik {
   }
   ust(m, k, v) { if (m === 'bogata') v = Bogata.z(v); v === undefined ? this.D[m].delete(k) : this.D[m].set(k, v); this.op.set(m + '/' + k, v); }
   meta(k) { return this.D.meta.get(k); }
+  znak(k, id) { return this.D.przejrzane.has(k + ':' + id); }
   async utrwal() { const op = this.op, pl = this.pliki; if (!op.size && !Object.keys(pl).length) return; this.op = new Map(); this.pliki = {}; try { await this.mag.pisz(op, pl); } catch (e) { this.op = new Map([...op, ...this.op]); this.pliki = {...pl, ...this.pliki}; throw Error('Nie udało się zapisać w pamięci urządzenia: ' + (e?.message || e)); } }
 
   /* ---- odczyt kopii JW Library ---- */
@@ -510,6 +511,7 @@ class Silnik {
       case 'nowa': { const x = guid(), t = teraz(); this.wstaw(x, d.tytul || '', d.tresc || '', t, t, null, new Set()); this.dziennik(x, {}); if (d.html) this.ust('bogata', x, {html: d.html, tekst: d.tresc}); for (const e of d.tagi || []) this.tag(x, e, true); return {guid: x}; }
       case 'tag': return void this.tag(g, d.dodaj ? d.nazwa.trim() : d.nazwa, d.dodaj);
       case 'tag_wielu': for (const x of d.guidy) this.tag(x, d.nazwa.trim(), true); return;
+      case 'znak': return void this.ust('przejrzane', d.k + ':' + d.id, d.tak ? 1 : undefined);  // czyt = przeczytany życiorys, ulub = ulubiony
       case 'przypnij': return void this.ust('przypiete', g, d.tak ? 1 : undefined);
       case 'stare': return this.stare(d.co);
       case 'usun_wiele': for (const x of d.guidy) this.usun(x); return;

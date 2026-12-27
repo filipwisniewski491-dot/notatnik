@@ -262,3 +262,7 @@ body.pisanie .boczne{display:none}.boczne summary{min-height:44px;display:flex;a
 @media(min-width:760px){.osR{font-size:84px}.osK{min-height:220px}}
 /* Życiorysy czyta się jak opowieść: akapity bez kropek, źródło w osobnym wierszu. */
 #tresc.opow ul{list-style:none;padding-left:0}#tresc.opow li{margin:0 0 14px;line-height:1.6}#tresc.opow li>span:last-child{display:block;margin-top:2px}#tresc.opow li.pow>span:last-child{display:none}#tresc.opow h2{margin-top:32px}#tresc.opow h2:first-child{margin-top:8px}
+.znak{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;padding:0;color:var(--sz);flex:none}.znak svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.znak.on{color:var(--akc)}.znak.ulub.on svg{fill:currentColor}
+.zycW{display:flex;align-items:center;border-bottom:1px solid var(--lin)}.zycW .wiersz{flex:1;min-width:0;width:auto;border:0}.zycW.czyt .wiersz b{font-weight:400;color:var(--sz)}
+.znaki{display:flex;gap:10px;margin:8px 0 14px;font-family:system-ui,sans-serif}#tresc+.znaki{margin:18px 0 24px}.znaki .znak{padding:0 14px;border-radius:12px;background:var(--lista);font-size:15px}
+.znak.czyt:not(.on) path{opacity:0}
