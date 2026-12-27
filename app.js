@@ -91,30 +91,32 @@ function param(od = 0, guidy) { const p = new URLSearchParams({q: $('#szukaj').v
   return p; }
 /* Szukanie po myślach działa wszędzie poza etykietami, księgami i koszem. */
 const myslowe = () => !!$('#szukaj').value.trim() && !zazn && (filtr.widok === 'wszystkie' || EKRANY[filtr.widok] || filtr.gal && filtr.gal !== '?' && temat(filtr.gal));
-let wynM = null, ileM = 12, ostS = '';
+let wynM = null, ileM = 12, ileSe = 8, ostS = '';
 let zeStarymi = false;
+let tSens;
+function ileWynikow() { $('#ile').textContent = [wynM.mysli.length + wynM.sens.length ? odm(wynM.mysli.length + wynM.sens.length, 'myśl', 'myśli', 'myśli') : '', razem ? notatek(razem) : ''].filter(Boolean).join(' i ') || 'Brak wyników'; if (!filtr.gal) $('#gdzie').textContent = 'Wyniki'; }
 async function wczytaj(dalej) {
   if (!stan.gotowe || filtr.widok === 'pisz') return;
   const nr = ++nrListy, m = myslowe(), q = $('#szukaj').value.trim(), w = await api('/api/lista?' + param(dalej ? lista.length : 0)), wm = !m ? null : dalej ? wynM : await api('/api/szukaj?' + new URLSearchParams({q, gal: filtr.gal || ''})); if (nr !== nrListy) return;
-  if (!dalej && q !== ostS) ileM = 12; ostS = q; wynM = wm;
+  if (!dalej && q !== ostS) { ileM = 12; ileSe = 8; } ostS = q; wynM = wm; if (wm) wm.sens ||= []; clearTimeout(tSens); if (wm && !dalej && q.length > 2) tSens = setTimeout(() => { if (nr !== nrListy || wynM !== wm) return; Object.assign(wm, silnik.szukajInaczej(q, filtr.gal || '', wm)); if (!wm.sens.length) return; const y = $('#wyniki').scrollTop; ileWynikow(); rysuj(); $('#wyniki').scrollTop = y; }, 350);
   w.notatki.forEach(n => n.skrot &&= n.skrot.replace(/ ?↗/g, '')); lista = dalej ? lista.concat(w.notatki) : w.notatki; razem = w.razem;
   const nad = temat(filtr.gal)?.pien.nazwa || filtr.tag && stan.tagi.find(t => t.nazwa === filtr.tag)?.dzial; $('#skad').textContent = nad || ''; $('#skad').hidden = !nad;
   $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie notatki', pisz: 'Wszystkie notatki', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie notatki', drzewo: 'Wszystkie notatki', przeglad: 'Wszystkie notatki', nowe: 'Wszystkie notatki', praca: 'Wszystkie notatki', ai: 'Wszystkie notatki'}[filtr.widok]; galazAkcje();
-  if (wynM) { $('#ile').textContent = [wynM.mysli.length ? odm(wynM.mysli.length, 'myśl', 'myśli', 'myśli') : '', razem ? notatek(razem) : ''].filter(Boolean).join(' i ') || 'Brak wyników'; if (!filtr.gal) $('#gdzie').textContent = 'Wyniki'; }
+  if (wynM) ileWynikow();
   else $('#ile').textContent = notatek(razem) + (w.luzne ? ' – nie ma notatki ze wszystkimi słowami, pokazuję najbliższe' : '');
   rysuj(); if (!dalej) $('#wyniki').scrollTop = 0;
 }
-function podsw(t) {
-  const sl = wynM?.pods?.length ? wynM.pods : (norm($('#szukaj').value).match(/[a-z0-9]{3,}/g) || []).map(s => s.length > 6 ? s.slice(0, -2) : s.length > 4 ? s.slice(0, -1) : s); if (!sl.length) return esc(t);
+function podsw(t, S) {
+  const sl = S || (wynM?.pods?.length ? wynM.pods : (norm($('#szukaj').value).match(/[a-z0-9]{3,}/g) || []).map(s => s.length > 6 ? s.slice(0, -2) : s.length > 4 ? s.slice(0, -1) : s)); if (!sl.length) return esc(t);
   return t.split(/([\p{L}\p{N}]+)/u).map(c => sl.some(s => norm(c).startsWith(s) && (s.length > 3 || norm(c).length <= s.length + 3)) ? `<mark>${esc(c)}</mark>` : esc(c)).join('');
 }
 /* Długą myśl pokazuje od miejsca, w którym jest szukane słowo. */
-const okolica = t => { if (t.length < 260) return podsw(t); const h = podsw(t), i = h.indexOf('<mark>'); if (i < 0) return esc(t.slice(0, 240)) + '…'; const ile = h.slice(0, i).replace(/&#\d+;/g, 'x').length, od = ile < 120 ? 0 : t.indexOf(' ', ile - 90) + 1; return (od ? '…' : '') + podsw(t.slice(od, od + 240)) + (od + 240 < t.length ? '…' : ''); };
+const okolica = (t, S) => { if (t.length < 260) return podsw(t, S); const h = podsw(t, S), i = h.indexOf('<mark>'); if (i < 0) return esc(t.slice(0, 240)) + '…'; const ile = h.slice(0, i).replace(/&#\d+;/g, 'x').length, od = ile < 120 ? 0 : t.indexOf(' ', ile - 90) + 1; return (od ? '…' : '') + podsw(t.slice(od, od + 240), S) + (od + 240 < t.length ? '…' : ''); };
 function wynikiMysli() {
   const w = wynM, g = filtr.gal && temat(filtr.gal), gdzie = m => [m.temat.nazwa, m.pod || (m.sekcja === 'Perły' ? '' : m.sekcja)].filter(Boolean).join(' › ');
-  return (g ? `<button class="zw szer" data-wsz="1">Szukaj we wszystkich tematach</button>` : '') + (w.popr ? `<p class="male inf">Nie ma takiego słowa. Pokazuję wyniki dla: <b>${esc(w.popr)}</b></p>` : w.luzne ? '<p class="male inf">Żadna myśl nie ma wszystkich tych słów. Pokazuję najbliższe.</p>' : '') +
+  return (g ? `<button class="zw szer" data-wsz="1">Szukaj we wszystkich tematach</button>` : '') + (w.popr ? `<p class="male inf">Nie ma takiego słowa. Pokazuję wyniki dla: <b>${esc(w.popr)}</b></p>` : w.luzne && !w.sens.length ? '<p class="male inf">Żadna myśl nie ma wszystkich tych słów. Pokazuję najbliższe.</p>' : '') +
     (w.tematy.length ? `<h2 class="gw">Tematy</h2><div class="tw">${w.tematy.map(t => `<button data-str="${esc(t.strona)}">${esc(t.nazwa)}</button>`).join('')}</div>` : '') +
-    (w.mysli.length ? `<h2 class="gw">Myśli</h2>${w.mysli.slice(0, ileM).map((m, i) => `<button class="mw" data-m="${i}"><span>${okolica(m.tekst)}</span><small>${esc(gdzie(m))}${m.tez.length ? ` · też: ${esc(m.tez.slice(0, 2).map(t => t.nazwa).join(', '))}${m.tez.length > 2 ? ` i ${m.tez.length - 2}` : ''}` : ''}</small></button>`).join('')}${w.mysli.length > ileM ? `<button class="zw szer" data-wm="1">Pokaż więcej myśli (${w.mysli.length - ileM})</button>` : ''}` : '') + (lista.length ? '<h2 class="gw">Notatki</h2>' : '');
+    ((M, S) => w.luzne ? S + M : M + S)((w.mysli.length ? `<h2 class="gw">${w.luzne ? 'Pasuje część słów' : 'Myśli'}</h2>${w.mysli.slice(0, ileM).map((m, i) => `<button class="mw" data-m="${i}"><span>${okolica(m.tekst)}</span><small>${esc(gdzie(m))}${m.tez.length ? ` · też: ${esc(m.tez.slice(0, 2).map(t => t.nazwa).join(', '))}${m.tez.length > 2 ? ` i ${m.tez.length - 2}` : ''}` : ''}</small></button>`).join('')}${w.mysli.length > ileM ? `<button class="zw szer" data-wm="1">Pokaż więcej myśli (${w.mysli.length - ileM})</button>` : ''}` : ''), (w.sens.length ? `<h2 class="gw">${w.mysli.length && !w.luzne ? 'To samo innymi słowami' : 'Najbliższe sensem'}</h2>${w.sens.slice(0, ileSe).map((m, i) => `<button class="mw" data-ms="${i}"><span>${okolica(m.tekst, w.podsS)}</span><small>${esc(gdzie(m))}${m.tez.length ? ` · też: ${esc(m.tez.slice(0, 2).map(t => t.nazwa).join(', '))}${m.tez.length > 2 ? ` i ${m.tez.length - 2}` : ''}` : ''}</small></button>`).join('')}${w.sens.length > ileSe ? `<button class="zw szer" data-wse="1">Pokaż więcej (${w.sens.length - ileSe})</button>` : ''}` : '')) + (lista.length ? '<h2 class="gw">Notatki</h2>' : '');
 }
 const ostatnieS = () => { try { return JSON.parse(localStorage.szukane || '[]'); } catch { return []; } };
 function pamietaj() { const q = $('#szukaj').value.trim(); if (q.length < 3) return; try { localStorage.szukane = JSON.stringify([q, ...ostatnieS().filter(x => norm(x) !== norm(q))].slice(0, 8)); } catch {} }
@@ -137,8 +139,8 @@ function rysuj() {
 }
 $('#wyniki').onclick = bezp(async e => {
   if (e.target.closest('[data-stare]')) { zeStarymi = true; return wczytaj(); }
-  if (e.target.closest('[data-wsz]')) { filtr = {widok: 'wszystkie'}; bok(); return wczytaj(); } if (e.target.closest('[data-wm]')) { ileM += 30; const y = $('#wyniki').scrollTop; rysuj(); $('#wyniki').scrollTop = y; return; }
-  if (wynM) pamietaj(); const str = e.target.closest('[data-str]'); if (str) return otworz(str.dataset.str); const mw = e.target.closest('[data-m]'); if (mw) { const m = wynM.mysli[+mw.dataset.m]; return doMysli(m.guid, m.tekst); }
+  if (e.target.closest('[data-wsz]')) { filtr = {widok: 'wszystkie'}; bok(); return wczytaj(); } if (e.target.closest('[data-wm], [data-wse]')) { if (e.target.closest('[data-wm]')) ileM += 30; else ileSe += 20; const y = $('#wyniki').scrollTop; rysuj(); $('#wyniki').scrollTop = y; return; }
+  if (wynM) pamietaj(); const str = e.target.closest('[data-str]'); if (str) return otworz(str.dataset.str); const mw = e.target.closest('[data-m], [data-ms]'); if (mw) { const m = mw.dataset.ms ? wynM.sens[+mw.dataset.ms] : wynM.mysli[+mw.dataset.m]; return doMysli(m.guid, m.tekst); }
   const g = e.target.closest('.poz')?.dataset.g; if (!g) return;
   if (zazn) { zazn.has(g) ? zazn.delete(g) : zazn.add(g); return rysuj(); }
   if (filtr.widok === 'kosz') return okno('<h2>Przywrócić notatkę?</h2><p>Wróci na swoje miejsce razem z etykietami.</p>', 'Przywróć', async () => { await zrob('przywroc', {guid: g}); await odswiez(); await otworz(g); });
