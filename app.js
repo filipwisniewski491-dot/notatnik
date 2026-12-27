@@ -61,7 +61,7 @@ function bok() {
     h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
   }
   if (!f) h += `<div class="inne">${widoki([['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']])}</div>`;
-  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : ['biblia', 'zmiany', 'potrzeby'].includes(filtr.widok) ? (b.dataset.ek === 'zbor' && filtr.widok !== 'biblia' ? 'zbor' : filtr.widok) : filtr.gal || filtr.widok !== 'pisz' && EKRANY[filtr.widok] ? 'drzewo' : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : ['biblia', 'zmiany', 'potrzeby', 'sprawy'].includes(filtr.widok) ? (b.dataset.ek === 'zbor' && filtr.widok !== 'biblia' ? 'zbor' : filtr.widok) : filtr.gal || filtr.widok !== 'pisz' && EKRANY[filtr.widok] ? 'drzewo' : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   document.body.classList.toggle('kopia', trzebaKopii()); document.body.classList.toggle('pisanie', filtr.widok === 'pisz'); document.body.dataset.ekr = filtr.widok || '';
 }
 const ZAKL = ['tematy', 'etykiety', 'zrodla'];
@@ -696,11 +696,11 @@ async function porzadki() {
 
 /* ---- drzewo myśli ---- */
 let powrot = '', sesja = null;
-const EKRANY = {pisz: () => czysta(), porzadki: () => porzadki(), drzewo: () => drzewoEkran(), temat: () => tematEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), biblia: () => bibliaEkran(), haslo: () => hasloEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran(), artykuly: () => artykulyEkran(), artykul: () => artykulEkran(), zmiany: () => zmianyEkran(), potrzeby: () => potrzebyEkran(), pytania: () => pytaniaEkran()};
+const EKRANY = {pisz: () => czysta(), porzadki: () => porzadki(), drzewo: () => drzewoEkran(), temat: () => tematEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), biblia: () => bibliaEkran(), haslo: () => hasloEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran(), artykuly: () => artykulyEkran(), artykul: () => artykulEkran(), zmiany: () => zmianyEkran(), potrzeby: () => potrzebyEkran(), sprawy: () => sprawyEkran(), pytania: () => pytaniaEkran()};
 async function ekran(nazwa, html) {
   await zapisz(); akt = null; powrot = ''; filtr = {widok: nazwa}; bok(); document.body.classList.remove('menu', 'skup'); document.body.classList.add('nota', 'ekran');
   $('#edytor').innerHTML = html; $('#edytor').scrollTop = 0;
-  if (['drzewo', 'wyklady', 'biblia', 'zmiany', 'potrzeby'].includes(nazwa)) $('#edytor .por>h1:first-child')?.insertAdjacentHTML('afterend', KROPKI('kr'));
+  if (['drzewo', 'wyklady', 'biblia', 'zmiany', 'potrzeby', 'sprawy'].includes(nazwa)) $('#edytor .por>h1:first-child')?.insertAdjacentHTML('afterend', KROPKI('kr'));
 }
 const doGalezi = async (id, nazwa) => { filtr = {gal: id, nazwa}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj(); };
 let drzewoY = 0, dzialO = '';
@@ -812,7 +812,7 @@ async function zmianyEkran() {
   });
 }
 /* Potrzeby zboru: gotowe pomysły na dodatek do przemówienia, ułożone według kategorii. Treść jest w temacie „potrzeby”, czyli tylko w notatkach. */
-const ZBOR = [['potrzeby', 'Potrzeby'], ['zmiany', 'Zmiany']], ZBOR_S = k => `<div class="segT zbs" role="group" aria-label="Zbór">${ZBOR.map(([i, n]) => `<button data-ek="${i}" class="${i === k ? 'on' : ''}"${i === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</div>`;
+const ZBOR = [['potrzeby', 'Potrzeby'], ['sprawy', 'Trudne sprawy'], ['zmiany', 'Zmiany']], ZBOR_S = k => `<div class="segT zbs" role="group" aria-label="Zbór">${ZBOR.map(([i, n]) => `<button data-ek="${i}" class="${i === k ? 'on' : ''}"${i === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</div>`;
 let potZ = {q: '', id: '', y: 0};
 /* Waga spraw według Biblii: od tego, co zagraża przyjaźni z Jehową, do dobrych zwyczajów. */
 const WAGI = [['Zagraża przyjaźni z Jehową i czystości zboru', 'Biblia mówi o tym najostrzej. Nie warto z tym czekać.'], ['Może osłabić wiarę', 'Tu ktoś może powoli odpłynąć (Hebrajczyków 2:1).'], ['Miłość i opieka nad braćmi', 'Po miłości poznaje się uczniów Jezusa (Jana 13:35).'], ['Głoszenie, usługiwanie i dojrzałość', 'Zadania, które dał nam Jezus (Mateusza 28:19, 20).'], ['Dobre zwyczaje i porządek', 'Też potrzebne, ale nie kosztem ważniejszych spraw (Mateusza 23:23).']];
@@ -963,7 +963,7 @@ async function karta() {
   k.onpointerup = bezp(async () => { const d = dx; x0 = null; dx = 0; if (Math.abs(d) >= 100) return dec(d < 0 ? 'kosz' : 'zostaw'); k.style.transform = ''; k.dataset.ruch = ''; }); k.onpointercancel = () => { x0 = null; dx = 0; k.style.transform = ''; k.dataset.ruch = ''; };
 }
 document.addEventListener('click', bezp(async e => {
-  const b = e.target.closest?.('[data-ek]'); if (!b) return; if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') { dzialO = ''; return drzewoEkran(); } if (c === 'wyklady') return wykladyEkran(); if (c === 'zbor' || c === 'potrzeby') { if (filtr.widok === 'potrzeby') potZ = {q: '', id: '', y: 0, u: potZ.u}; return potrzebyEkran(); } if (c === 'zmiany') { if (filtr.widok === 'zmiany') zmZ = {q: '', k: '', y: 0}; return zmianyEkran(); } if (c === 'biblia') { if (filtr.widok === 'biblia') bib = {}; return bibliaEkran(); }
+  const b = e.target.closest?.('[data-ek]'); if (!b) return; if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') { dzialO = ''; return drzewoEkran(); } if (c === 'wyklady') return wykladyEkran(); if (c === 'zbor' || c === 'potrzeby') { if (filtr.widok === 'potrzeby') potZ = {q: '', id: '', y: 0, u: potZ.u}; return potrzebyEkran(); } if (c === 'sprawy') { if (filtr.widok === 'sprawy') sprZ = {opis: '', wyb: null, y: 0, wynik: null, nowe: ''}; else sprZ.y = 0; return sprawyEkran(); } if (c === 'zmiany') { if (filtr.widok === 'zmiany') zmZ = {q: '', k: '', y: 0}; return zmianyEkran(); } if (c === 'biblia') { if (filtr.widok === 'biblia') bib = {}; return bibliaEkran(); }
   return listaNotatek();
 }));
 /* Notatki to lista. Czysta kartka jest pod plusem i pod przyciskiem „Nowa notatka”. */

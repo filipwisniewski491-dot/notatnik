@@ -175,8 +175,9 @@ Object.assign(Silnik.prototype, {
   spisSlow() {
     const C = this._ssz ||= new Map(); let zm = !this._sszI; this.drzewo();
     for (const [g] of this.D.temat) {
+      if (g === 'sprawy') continue; // karty trudnych spraw mają własny ekran i nie mieszają się z myślami do przemówień
       const st = this.stronaT(g), t = st ? this.n.get(st).tresc : '', c = C.get(g); if (c?.t === t && c.st === st) continue; zm = true; const L = []; let sek = '', pod = '';
-      for (const l of t.split('\n')) { const x = l.replace(/^[•☐☑\s]+/, '').trim(); if (!x) continue; if (SEKCJE.includes(x)) { sek = x; pod = ''; continue; } if (!/^\s*[•☐☑]/.test(l) && x.length < 90 && !/[.!?…]$/.test(x)) { pod = x; continue; } L.push({x, sek, pod, g, st, n: normS(x), w: new Set(slowa(x)), wp: new Set(slowa(pod))}); }
+      for (const l of t.split('\n')) { const x = l.replace(/^[•☐☑\s]+/, '').trim(); if (!x || g === 'potrzeby' && x.startsWith('Waga: ')) continue; if (SEKCJE.includes(x)) { sek = x; pod = ''; continue; } if (!/^\s*[•☐☑]/.test(l) && x.length < 90 && !/[.!?…]$/.test(x)) { pod = x; continue; } L.push({x, sek, pod, g, st, n: normS(x), w: new Set(slowa(x)), wp: new Set(slowa(pod))}); }
       C.set(g, {t, st, L});
     }
     const zyje = [...C.keys()].filter(g => this._gal.has(g) && this.stronaT(g)), kl = zyje.join(); if (kl !== this._sszK) { zm = true; this._sszK = kl; }
