@@ -1,7 +1,7 @@
 'use strict';
 /* Lupka „Trudne sprawy”: pomaga dobrze zbadać sprawę, zanim ktoś ją oceni. Pytania, wydarzenia z Biblii i wskazówki są w temacie „sprawy”,
    czyli tylko w notatkach. Claude dostaje opis i ponumerowane myśli, a odsyła numery, więc źródła są zawsze prawdziwe. Opis nie jest nigdzie zapisywany. */
-const sprPuste = () => ({opis: '', wyb: null, y: 0, wynik: null, nowe: '', krok: 0, kto: '', zagr: '', odp: {}, wn: {}, lista: false, karta: '', szuk: '', waga: null, wg: {}, ns: null});
+const sprPuste = () => ({opis: '', wyb: null, y: 0, wynik: null, krok: 1, pi: 0, wi: 0, otw: [], kto: '', zagr: '', odp: {}, wn: {}, lista: false, karta: '', szuk: '', wg: {}, ns: null});
 let sprZ = sprPuste();
 const SPR_S = ['Zawsze najpierw', 'Czy jest skrucha', 'Gdy sprawa trafia do Ciebie jako nadzorcy obwodu'];
 const SPR_PILNE = [[/^Krzywda dziecka/, 'Najpierw bezpieczeństwo dziecka. W nagłym zagrożeniu dzwoń pod 112. Rodzice mają pełne prawo zawiadomić policję. Grono od razu dzwoni do Działu Służby.'], [/^Depresja/, 'Jeśli życie tej osoby jest zagrożone, nie zostawiaj jej samej i dzwoń pod 112. Reszta poczeka.'], [/^Przemoc/, 'Najpierw bezpieczeństwo. W zagrożeniu 112, a po poradę Niebieska Linia 800 120 002.']];
@@ -39,7 +39,9 @@ function sprTrafia(o, s) {
 /* Rodzaj sprawy: najpierw charakterystyczne słowa, a gdy żadne nie pasuje, podobieństwo opisu do pytań i przykładów na karcie. */
 function sprRodzaje(opis, L, odp = '') {
   const o2 = sprPlaski(odp), A = sprRodzajeO(opis, L), B = odp.trim() ? L.filter(p => p.szukaj.some(s => sprTrafia(o2, s))).map(p => p.nazwa) : [];
-  return [...new Set([...A, ...B])].slice(0, Math.max(4, A.length));
+  const R = [...new Set([...A, ...B])].slice(0, Math.max(4, A.length)), dz = R.find(n => /^Krzywda dziecka/.test(n));
+  /* Przy krzywdzie dziecka liczy się tylko ona i inne pilne sprawy. Resztę można dodać ręcznie. */
+  return dz ? R.filter(n => SPR_PILNE.some(([r]) => r.test(n))) : R;
 }
 function sprRodzajeO(opis, L) {
   const o = sprPlaski(opis), T = L.map(p => [p, p.szukaj.filter(s => o.includes(' ' + norm(s) + (s.endsWith(' ') ? ' ' : ''))).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0].nazwa); if (T.length) return T;
@@ -66,10 +68,10 @@ function sprMysli(opis, K, ile, jawne, tylko = '') {
   return o;
 }
 /* Kiedy zadzwonić do Biura Oddziału: zawsze na samej górze wyniku. Reguły są z „Paście”, a ocena Claude może je tylko uzupełnić, nigdy schować. */
-function sprTelefonH(K, Z, ai) {
+function sprTelefonH(K, Z, ai, otw) {
   const L = K.flatMap(p => p.w.filter(w => w.r === 'Telefon').map(w => { const [k, kto, ...t] = w.t.split(' · '); return {...w, k, kto, t: t.join(' · '), ogolna: SPR_S.includes(p.nazwa)}; })), pilne = L.filter(x => x.k === 'od razu'), zal = L.filter(x => x.k !== 'od razu' && !x.ogolna), og = L.filter(x => x.ogolna);
   const w = x => `<li><b>${esc(x.kto)}</b>, ${x.k === 'od razu' ? '' : 'gdy '}${zPrzyciskami(x.t, Z)} ${sprZr(x)}</li>`, teraz = ai?.kiedy === 'od_razu' || pilne.some(x => x.t.startsWith('zawsze'));
-  return `<section class="tel${teraz || pilne.length ? ' pil' : ''}" aria-label="Biuro Oddziału"><h2>${teraz ? 'Zadzwońcie od razu do Biura Oddziału' : pilne.length ? 'Tu może być potrzebny pilny telefon do Biura Oddziału' : ai?.kiedy === 'gdy' || zal.length ? 'Kiedy zadzwonić do Biura Oddziału' : 'Biuro Oddziału: tylko w razie wątpliwości'}</h2>${ai ? `<p>${zPrzyciskami(ai.tekst, Z)}</p>` : ''}${pilne.length ? `<h3>Od razu</h3><ul>${pilne.map(w).join('')}</ul>` : ''}${zal.length ? `<h3>Zależnie od sytuacji</h3><ul>${zal.map(w).join('')}</ul>` : ''}${!pilne.length && !zal.length ? '<p class="male">Dla tego rodzaju sprawy nie mam osobnej reguły.</p>' : ''}<details class="zrd"${pilne.length || zal.length ? '' : ' open'}><summary>W każdej sprawie</summary><ul>${og.map(w).join('')}</ul></details></section>`;
+  return `<details class="tel${teraz || pilne.length ? ' pil' : ''}"${otw && (teraz || pilne.length || ai) ? ' open' : ''}><summary>${teraz ? 'Zadzwońcie od razu do Biura Oddziału' : pilne.length ? 'Tu może być potrzebny pilny telefon do Biura Oddziału' : ai?.kiedy === 'gdy' || zal.length ? 'Kiedy zadzwonić do Biura Oddziału' : 'Biuro Oddziału: tylko w razie wątpliwości'}</summary>${ai ? `<p>${zPrzyciskami(ai.tekst, Z)}</p>` : ''}${pilne.length ? `<h3>Od razu</h3><ul>${pilne.map(w).join('')}</ul>` : ''}${zal.length ? `<h3>Zależnie od sytuacji</h3><ul>${zal.map(w).join('')}</ul>` : ''}${!pilne.length && !zal.length ? '<p class="male">Dla tego rodzaju sprawy nie mam osobnej reguły.</p>' : ''}<details class="zrd"${pilne.length || zal.length ? '' : ' open'}><summary>W każdej sprawie</summary><ul>${og.map(w).join('')}</ul></details></details>`;
 }
 /* Imiona, telefony i adresy, które lepiej usunąć przed wysłaniem. */
 const SPR_IMIONA = /^(adam|ada|agat|agnieszk|aleksand|alicj|andrzej|ann|anet|anton|artur|barbar|bartek|bartosz|bart|beat|bogdan|bozen|cezar|dajan|damian|daniel|danut|darek|dariusz|dawid|dominik|dorot|edyt|elzbiet|emil|ew|filip|franc|gosi|grazyn|grzegorz|grzes|halin|hann|henryk|iren|iwon|izabel|jacek|jack|jadwig|jakub|jan|jank|janusz|jarek|jaroslaw|jerz|joann|jol|jozef|juli|justyn|kamil|karolin|kasi|katarzyn|kinga|konrad|krystyn|krzysiek|krzysztof|kub|leszek|lukasz|maciej|maciek|magd|malgorzat|marcin|mare?k|mari|mariusz|mart|mateusz|michal|monik|natali|nin|ol|oliwi|patryk|patrycj|pawel|pawl|piotr|piotrek|przemek|radek|rafal|renat|robert|roman|ryszard|sebastian|slawek|stanislaw|sylwi|szymon|teres|tom|tomasz|tomek|urszul|wiktor|wiktori|wojciech|wojtek|zbigniew|zbyszek|zofi|zosi|zuzann)(a|y|i|e|ie|owi|em|iem|a|u|o|ia|ii|ią|e)?$/;
@@ -184,17 +186,15 @@ function sprCzasH(K, Z, z, bezTyt) {
 /* Zaznaczenie wątpliwości i kopiowanie wersetów działa tak samo na każdym ekranie lupki. */
 async function sprCzasKlik(b, K) {
   const z = sprZ;
-  if (b.dataset.ns) { const i = +b.dataset.ns, L = sprOznaki(K, z), y = $('#edytor').scrollTop; z.ns = L.includes(i) ? L.filter(x => x !== i) : [...L, i]; z[z.waga ? 'yw' : 'y'] = y; await sprawyEkran(); $(`.roz [data-ns="${i}"]`)?.focus({preventScroll: true}); return true; }
+  if (b.dataset.ns) { const i = +b.dataset.ns, L = sprOznaki(K, z), y = $('#edytor').scrollTop; z.ns = L.includes(i) ? L.filter(x => x !== i) : [...L, i]; z.y = y; await sprawyEkran(); $(`.roz [data-ns="${i}"]`)?.focus({preventScroll: true}); return true; }
   if (b.dataset.c === 'wersety') { const C = sprCzas(K, z); await navigator.clipboard.writeText(['Do spokojnego przeczytania:', ...[...C.spr, ...C.ozn].map(([w]) => '• ' + w), '', 'Do przemyślenia:', ...[...C.pyt, SPR_DALEJ[1][0]].map(p => '• ' + p)].join('\n')); dymek('Skopiowano. Możesz to wkleić do wiadomości'); return true; }
   return false;
 }
-const sprResztaH = (K, opis, Z) => sprCz('Wydarzenia i zasady z Biblii', sprGrupa(K, 'Biblia', Z)) + sprCz('Na co uważać', sprGrupa(K, 'Uwaga', Z)) + sprCz(SPR_PAS[0], sprGrupa(K, SPR_PAS[1], Z)) + sprCz('Więcej z Twoich tematów', sprMysli(opis, K, 8, false, 'inne').map(x => sprKarta(x, Z)).join('')) + sprCz('Moje dopiski', sprGrupa(K, 'Moje', Z));
-function sprKartyH(K, opis, Z, O, lista) {
-  return sprCz('Co mówią publikacje', sprPublikacjeH(K, opis, Z, lista), true) + (lista ? '' : sprStronyH(K, opis, Z) + sprWagaG(K)) + (lista ? '' : sprCz('Pytania, które pomogą wydobyć fakty', sprFaktyH(K))) + sprCz(SPR_SZ, sprSzansaH(K, Z)) + (lista ? '' : sprCz('Wersety do przeczytania i kolejne spotkanie', sprCzasH(K, Z, null, true))) + sprCz('Co zmienia ocenę', sprOcenyH(sprOceny(opis, O), Z)) + sprCz('Pytania prosto ze źródeł', sprGrupa(K, 'Ze źródeł', Z)) + sprCz(lista ? 'Wnikliwe pytania' : 'Wnikliwe pytania do tej sytuacji', sprPytaniaH(K, opis, Z)) + sprCz('Pytania pomocnicze', SPR_POM + sprGrupa(K, 'Pytanie', Z, sprLista(Z))) + sprCz('Co doradzić', sprGrupa(K, 'Doradź', Z, sprLista(Z))) + sprCz('Twoja rola jako nadzorcy obwodu', sprGrupa(K, 'Rola', Z)) + sprResztaH(K, opis, Z);
+/* Karta sprawy z listy: wszystko zwinięte, każda część otwiera się po stuknięciu. */
+function sprKartyH(K, Z, O, stale, z, wina) {
+  const W = stale ? [...K, ...stale] : K, l = r => sprGrupa(K, r, Z, sprLista(Z)), g = r => sprGrupa(K, r, Z);
+  return sprCz('Co doradzić', l('Doradź')) + sprCz('Co mówią publikacje', sprPublikacjeH(K, '', Z, true)) + sprCz('Pytania prosto ze źródeł', g('Ze źródeł')) + sprCz('Wnikliwe pytania', sprPytaniaH(K, '', Z)) + (stale ? sprCz('Pytania, które pomogą wydobyć fakty', sprFaktyH(W)) : '') + sprCz('Pytania pomocnicze', SPR_POM + l('Pytanie')) + sprCz('Wydarzenia i zasady z Biblii', g('Biblia')) + (stale ? sprCz('Spojrzenie z dwóch stron', sprStronyH(W, null, Z).replace(/<h2>.*?<\/h2>/, '')) + (wina ? sprCz(SPR_SZ, sprSzansaH(W, Z)) : '') + sprCz('Wersety do przeczytania i kolejne spotkanie', sprCzasH(W, Z, z, true)) : '') + sprCz('Na co uważać', g('Uwaga')) + sprCz('Twoja rola jako nadzorcy obwodu', g('Rola')) + sprCz(SPR_PAS[0], sprGrupa(K, SPR_PAS[1], Z)) + sprCz('Więcej z Twoich tematów', sprMysli('', K, 8, false, 'inne').map(x => sprKarta(x, Z)).join('')) + sprCz('Moje dopiski', g('Moje'));
 }
-/* Rozmowa krok po kroku: ktoś dzwoni albo o czymś mówi, a ekran podpowiada, co powiedzieć, o co zapytać i co doradzić. */
-const SPR_KTO = [['starszy', 'Starszy pyta, co robić'], ['ktoś o innym', 'Ktoś mówi o kimś innym'], ['ktoś o sobie', 'Ktoś mówi o sobie'], ['skrzywdzona osoba', 'Skrzywdzona osoba']];
-const SPR_KROKI = ['Wysłuchaj', 'Sprawdź bezpieczeństwo', 'Ustal fakty', 'Biuro Oddziału i ocena', 'Co mówią publikacje', 'Co doradzić', 'Po rozmowie'];
 /* Odpowiedzi z rozmowy: same do rozpoznawania sprawy, a z pytaniami dla Claude. */
 const sprOdp = (z, zPyt) => [...Object.entries(z.odp), ...(zPyt ? Object.entries(z.wn) : [])].filter(([, o]) => o.trim()).map(([p, o]) => zPyt ? `${p} ${o.trim()}` : o.trim()).join('\n');
 const sprPelny = (z, zPyt) => [z.opis.trim(), zPyt && z.zagr ? `Czy ktoś jest w niebezpieczeństwie? ${z.zagr}` : '', sprOdp(z, zPyt)].filter(Boolean).join('\n');
@@ -216,47 +216,6 @@ function sprNota(w, z) {
   okno('<h2>Zapisać jako notatkę?</h2><p>Notatka z opisem trafi do Twoich notatek i kopii. Nie zapisuj szczegółów, po których można kogoś rozpoznać.</p>', 'Zapisz', async () => {
     const li = L => `<ul>${L.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`, zr = x => x.t + (x.src ? ` (${x.src})` : ''), odp = sprUst(z), h = `<h2>Opis</h2><p>${esc(z.opis || 'Bez opisu')}</p>` + (odp.length ? `<h2>Ustalenia</h2>${li(odp.map(([p, o]) => `${p} ${o.trim()}`))}` : '') + sprWagaNota(z, li) + sprCzasNota(w.K, z, li) + (w.ai ? `<h2>Biuro Oddziału</h2><p>${esc(w.ai.biuro.tekst)}</p><h2>Sedno sprawy</h2><p>${esc(w.ai.sedno)}</p>` + SPR_POLA.filter(([k]) => w.ai[k].length).map(([k, n]) => `<h2>${n}</h2>${li(w.ai[k].map(x => x.tekst + (x.zr.length ? ` (${[...new Set(x.zr.map(y => y.src).filter(Boolean))].join('; ') || 'karta tej sprawy'})` : ' (wniosek Claude)')))}`).join('') : w.K.map(p => `<h2>${esc(p.nazwa)}</h2>${li(p.w.filter(x => !['Z tematów', 'Wnikliwe', 'Znak', 'Brak', 'Spotkanie', 'Paście', 'Ważenie'].includes(x.r)).map(zr))}`).join('')), d = document.createElement('div'); d.innerHTML = h;
     const r = await zrob('nowa', {tytul: 'Trudna sprawa', tresc: naTekst(d), html: h}); await odswiez(true); await otworz(r.guid, true); powrot = 'sprawy'; $('#wroc').textContent = '‹ Trudne sprawy'; $('#wroc').classList.add('zawsze');
-  });
-}
-async function sprRozmowaEkran(D, stale, inne, wybrane) {
-  const z = sprZ, Z = [], n = z.krok, K = () => [...sprKolej(inne, wybrane()), ...stale], kw = K(), glowne = kw.filter(p => !SPR_S.includes(p.nazwa)), kto = z.kto || 'starszy', linie = D.rozmowa.filter(x => x.k === n && (x.kto === 'każdy' || x.kto === kto)), sam = linie.filter(x => x.kto !== 'każdy').concat(linie.filter(x => x.kto === 'każdy'));
-  const powiedz = L => L.map(x => `<article class="mow"><p>${zPrzyciskami(x.t, Z)}</p></article>`).join(''), punkty = L => L.length ? `<article><ol>${L.map(x => `<li>${zPrzyciskami(x.t, Z)}</li>`).join('')}</ol></article>` : '';
-  const pyt = L => L.map(x => `<label class="pyt"><span>${esc(x.t)}</span><textarea rows="1" data-p="${esc(x.t)}" placeholder="Odpowiedź">${esc(z.odp[x.t] || '')}</textarea></label>`).join('');
-  const pilne = () => SPR_PILNE.filter(([r]) => wybrane().some(w => r.test(w))).map(([, t]) => `<p class="pilne" role="alert">${t}</p>`).join('');
-  const chipy = () => { const W = wybrane(), c = p => `<button data-r="${esc(p.nazwa)}" class="${W.includes(p.nazwa) ? 'on' : ''}" aria-pressed="${W.includes(p.nazwa)}">${esc(p.nazwa)}</button>`; return `${W.length ? `<div class="chp">${inne.filter(p => W.includes(p.nazwa)).map(c).join('')}</div>` : ''}<details class="spr-d"><summary>${W.length ? 'Zmień rodzaj sprawy' : 'Wybierz rodzaj sprawy'}</summary><div class="chp">${inne.filter(p => !W.includes(p.nazwa)).map(c).join('')}</div></details>`; };
-  let h = '';
-  if (n === 1) h = `<h2>Kto do Ciebie mówi?</h2><div class="chp">${SPR_KTO.map(([k, t]) => `<button data-k="${k}" class="${z.kto === k ? 'on' : ''}" aria-pressed="${z.kto === k}">${t}</button>`).join('')}</div><h2>Możesz powiedzieć</h2>${powiedz(linie.sort((a, b) => (b.kto === 'każdy') - (a.kto === 'każdy')))}<h2>Zapisz, co się stało</h2><textarea id="sp-o" rows="5" aria-label="Co się stało" placeholder="Zapisz w kilku słowach, bez imion.">${esc(z.opis)}</textarea><p class="male">Nie jest to nigdzie zapisywane, dopóki nie utworzysz notatki.</p>`;
-  if (n === 2) h = `${pilne()}<h2>Zapytaj najpierw</h2>${powiedz(sam)}<h2>Czy ktoś jest w niebezpieczeństwie?</h2><div class="chp">${['Tak', 'Nie', 'Nie wiadomo'].map(t => `<button data-z="${t}" class="${z.zagr === t ? 'on' : ''}" aria-pressed="${z.zagr === t}">${t}</button>`).join('')}</div>${z.zagr === 'Tak' ? '<p class="pilne" role="alert">Przerwijcie rozmowę o reszcie. Niech ktoś zadzwoni pod 112 i zostanie z tą osobą. Do sprawy wrócicie, gdy wszyscy będą bezpieczni.</p>' : z.zagr === 'Nie wiadomo' ? '<p class="pilne">Ustalcie to, zanim przejdziecie dalej: kto może tam teraz zadzwonić albo pojechać?</p>' : ''}`;
-  if (n === 3) { const G = glowne.slice(0, 3), P = p => p.w.filter(w => w.r === 'Pytanie'); h = `<h2>Czego dotyczy sprawa</h2>${chipy()}${G.length ? '' : `<p class="pilne">Nie rozpoznaję rodzaju tej sprawy, więc pokazuję zasady na każdą sprawę. Dopisz szczegóły w kroku 1 albo wybierz rodzaj powyżej.</p>`}<h2>Najpierw</h2>${pyt(sam)}${sprCz('Pytania, które pomogą wydobyć fakty', sprFaktyH([...G, ...stale]), true)}<h2>Pytania prosto ze źródeł</h2>${sprGrupa([...G, ...stale], 'Ze źródeł', Z)}<h2>Wnikliwe pytania do tej sytuacji</h2><p class="male">Zapytaj, a potem stuknij odpowiedź najbliższą temu, co usłyszysz. Podpowiem, o co dopytać.</p>${sprPytaniaH(kw, z.opis, Z, z)}<h2>Pytania pomocnicze</h2>${SPR_POM}${[...G, ...stale.filter(p => p.nazwa !== SPR_S[2] || kto === 'starszy')].map(p => sprCz(esc(p.nazwa), pyt(P(p)), P(p).some(w => z.odp[w.t]))).join('')}`; }
-  if (n === 4) { const O = sprOceny(sprPelny(z), D.oceny); h = pilne() + sprTelefonH(kw, Z, z.wynik?.ai?.biuro) + (O.length ? `<h2>Co zmienia ocenę</h2>${sprOcenyH(O, Z)}` : '<p class="male">Gdy zapiszesz więcej szczegółów w kroku 1 i 3, pokażę tu, co zmieniają w ocenie.</p>') + sprStronyH(kw, sprPelny(z) + ' ' + Object.values(z.wn).join(' '), Z) + sprWagaG(kw) + sprCz(SPR_SZ, sprSzansaH(kw, Z), true) + sprCzasH(kw, Z, z) + sprCz('Na co uważać', sprGrupa(kw, 'Uwaga', Z), true); }
-  if (n === 5) h = sprPublikacjeH(kw, sprPelny(z), Z) + `<h2>Zajrzyj też tutaj</h2>` + sprCz('Wydarzenia i zasady z Biblii', sprGrupa(kw, 'Biblia', Z), true) + sprCz(SPR_PAS[0], sprGrupa(kw, SPR_PAS[1], Z)) + sprCz('Więcej z Twoich tematów', sprMysli(sprPelny(z), kw, 8, false, 'inne').map(x => sprKarta(x, Z)).join(''));
-  if (n === 6) h = `<h2>Zanim doradzisz</h2>${punkty(linie.filter(x => x.kto === 'każdy').slice(0, 1))}<h2>Co doradzić w tej sprawie</h2>${sprGrupa(glowne.length ? glowne : stale.slice(0, 1), 'Doradź', Z, sprLista(Z))}${glowne.length ? sprCz('W każdej sprawie', sprGrupa(stale, 'Doradź', Z, sprLista(Z))) : ''}<h2>Jak zakończyć rozmowę</h2>${punkty(sam.filter(x => x !== linie.find(y => y.kto === 'każdy')))}${kto === 'starszy' ? sprCz('Twoja rola jako nadzorcy obwodu', sprGrupa(stale, 'Rola', Z) + sprGrupa(glowne, 'Rola', Z)) : ''}${ust.klucz ? `<button class="gl szer" data-c="claude">Ułóż kroki dla tej sprawy z Claude</button><p class="male">Opis, odpowiedzi i pasujące myśli zostaną wysłane przez internet do Claude. Kosztuje to kilka centów.</p>` : ''}<div id="sp-w" aria-live="polite">${z.wynik?.ai ? sprWynikH(z.wynik.ai, Z) : ''}</div>`;
-  if (n === 7) { const odp = sprUst(z); h = `<h2>Teraz</h2>${punkty(sam)}<h2>Podsumowanie</h2><article><p>${esc(z.opis.trim() || 'Bez opisu')}</p>${z.zagr ? `<p>Niebezpieczeństwo: ${z.zagr.toLowerCase()}</p>` : ''}${odp.length ? `<ul>${odp.map(([p, o]) => `<li><small>${esc(p)}</small><br>${esc(o.trim())}</li>`).join('')}</ul>` : ''}</article><button class="zw szer" data-c="nota">Zapisz jako notatkę</button><button class="zw szer" data-c="od-nowa">Wyczyść i zacznij nową rozmowę</button>`; }
-  await ekran('sprawy', `<div class="por pot spr roz"><button class="lk" data-c="wyjdz">‹ Trudne sprawy</button><p class="male">Krok ${n} z ${SPR_KROKI.length}</p><h1>${SPR_KROKI[n - 1]}</h1><div class="kro" role="group" aria-label="Kroki rozmowy">${SPR_KROKI.map((t, i) => `<button data-n="${i + 1}" class="${i + 1 === n ? 'on' : i + 1 < n ? 'by' : ''}" aria-label="Krok ${i + 1}: ${t}"${i + 1 === n ? ' aria-current="step"' : ''}>${i + 1}</button>`).join('')}</div>${h}<div class="daw">${n > 1 ? '<button class="zw" data-c="wstecz">Wstecz</button>' : ''}${n < SPR_KROKI.length ? `<button class="gl" data-c="dalej">Dalej: ${SPR_KROKI[n].toLowerCase().replace('biuro oddziału', 'Biuro Oddziału')}</button>` : '<button class="gl" data-c="wyjdz">Gotowe</button>'}</div></div>`);
-  $('#edytor').scrollTop = z.y; const idz = k => { z.krok = k; z.y = 0; return sprawyEkran(); }, tu = () => { z.y = $('#edytor').scrollTop; return sprawyEkran(); };
-  const rosnie = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }; for (const t of document.querySelectorAll('.roz .pyt textarea')) if (t.value) rosnie(t);
-  $('.roz').oninput = e => { const t = e.target; if (t.id === 'sp-o') z.opis = t.value; else if (t.dataset.p) { z.odp[t.dataset.p] = t.value; rosnie(t); } };
-  $('.roz').onclick = bezp(async e => {
-    const b = e.target.closest('button'); if (!b || b.dataset.ek) return; const c = b.dataset.c;
-    if (b.dataset.wi) return pokazWerset(Z[b.dataset.wi]);
-    if (await sprCzasKlik(b, kw)) return;
-    if (b.dataset.n) return idz(+b.dataset.n);
-    if (b.dataset.k) { z.kto = b.dataset.k; return tu(); }
-    if (b.dataset.wn) { const p = b.dataset.wn; if (z.wn[p] === b.dataset.g) delete z.wn[p]; else z.wn[p] = b.dataset.g; const O = [...document.querySelectorAll('.roz details[open] > summary')].map(s => s.textContent); await tu(); for (const s of document.querySelectorAll('.roz .spr-d > summary')) if (O.includes(s.textContent)) s.parentNode.open = true; $('#edytor').scrollTop = z.y; return; }
-    if (b.dataset.z) { z.zagr = b.dataset.z; return tu(); }
-    if (b.dataset.r) { const W = new Set(wybrane()); W.has(b.dataset.r) ? W.delete(b.dataset.r) : W.add(b.dataset.r); z.wyb = [...W]; return tu(); }
-    if (c === 'dalej' || c === 'wstecz') return idz(n + (c === 'dalej' ? 1 : -1));
-    if (c === 'wyjdz') { z.krok = 0; z.y = 0; return sprawyEkran(); }
-    if (c === 'od-nowa') { sprZ = sprPuste(); sprZ.krok = 1; return sprawyEkran(); }
-    if (c === 'waga') return sprWaz(glowne.map(p => p.nazwa));
-    if (c === 'nota') return sprNota(z.wynik || {K: K(), opis: z.opis}, z);
-    if (c === 'claude') {
-      if (sprPelny(z).length < 20) { dymek('Najpierw zapisz w kroku 1, co się stało'); return; }
-      return sprBezImion(z, () => {}, bezp(async () => {
-        const t = b.textContent; b.disabled = true; b.textContent = 'Układam kroki…'; const stan0 = sprPelny(z, true), k = K();
-        try { const ai = await sprClaude(stan0, k, kto); if (sprZ !== z || sprPelny(z, true) !== stan0) return; z.wynik = {ai, K: k, opis: z.opis}; if (filtr.widok === 'sprawy' && z.krok === 6 && $('.roz #sp-w')) { await tu(); $('#sp-w').scrollIntoView({block: 'start', behavior: 'smooth'}); } else dymek('Kroki dla tej sprawy są gotowe'); } finally { b.disabled = false; b.textContent = t; }
-      }));
-    }
   });
 }
 /* Rozważenie sprawy: pytania mają różną wagę, bo Jezus mówił, że są w Prawie rzeczy ważniejsze (Mateusza 23:23). Wagi są opracowaniem,
@@ -284,37 +243,17 @@ function sprWynikWagi(p, wg) {
   const st = r > 0 ? 0 : 1, moc = Math.abs(r) < .2 ? 0 : Math.abs(r) < .55 ? 1 : 2, sila = x => x.w.ile * x.o.pkt * (st ? -1 : 1), za = L.filter(x => sila(x) > 0).sort((a, b) => sila(b) - sila(a)).slice(0, 3), przeciw = L.filter(x => x.w.ile === 3 && sila(x) <= -1.5);
   return {L, A, B, r, ma3, st, moc, za, przeciw, dosc: L.length >= Math.min(3, p.waz.length) && ma3};
 }
-function sprWagaH(p, Z, z) {
+function sprWagaH(p, Z, z, nazwa) {
   const W = sprWynikWagi(p, z.wg), tyt = i => esc(p.strony[i]), odp = x => `<li>${esc(x.w.t)} <b>${esc(x.o.n)}</b><br>${zPrzyciskami(x.w.cz, Z)}</li>`, brak = p.waz.filter(w => z.wg[w.t] == null), alarm = [...new Set(W.L.map(x => x.o.al).filter(Boolean))], ile = W.A + W.B ? Math.round(100 * W.A / (W.A + W.B)) : 50;
   const wn = !W.moc ? 'Obie strony ważą podobnie. Potrzeba więcej faktów i spokojnej rozmowy.' : `${W.moc === 2 ? 'Odpowiedzi wyraźnie przechylają się w stronę' : 'Odpowiedzi lekko przechylają się w stronę'}: ${p.strony[W.st].toLowerCase()}.`, kier = p.kier.filter(k => k.str === SPR_AB[W.st]);
-  return `<section class="wag wyw" aria-live="polite"><h2>Na którą stronę to się przechyla</h2>${alarm.map(t => `<p class="pilne" role="alert">${esc(t)}</p>`).join('')}${W.L.length ? `<div class="szl" role="img" aria-label="${tyt(0)} ${ile} procent, ${tyt(1)} ${100 - ile} procent"><i style="left:${100 - ile}%"></i></div><div class="szo"><span>${tyt(0)}</span><span>${tyt(1)}</span></div>` : ''}${W.dosc ? `<p class="wni"><b>${esc(wn)}</b></p>${W.przeciw.length && W.moc ? `<h3>Nie pomińcie tego</h3><p class="male">To ważne odpowiedzi, które wskazują w drugą stronę. Wyjaśnijcie je, zanim cokolwiek uznacie.</p><article><ul>${W.przeciw.map(odp).join('')}</ul></article>` : ''}${W.za.length && W.moc ? `<h3>Co o tym najbardziej zdecydowało</h3><article><ul>${W.za.map(odp).join('')}</ul></article>` : ''}${W.moc && kier.length ? `<h3>Jak prowadzić dalej</h3>${kier.map(k => sprKarta(k, Z)).join('')}` : ''}` : `<p>Odpowiedz przynajmniej na ${Math.min(3, p.waz.length)} pytania, w tym na jedno z najważniejszych. Wtedy pokażę wynik.</p>`}${W.L.length && brak.length ? `<h3>Co jeszcze może to zmienić</h3><article><ul>${brak.slice(0, 3).map(w => `<li>${esc(w.t)}${SPR_PYT.has(w.t) ? ` Zapytaj: ${esc(sprPowiedz(w.t))}` : ''}</li>`).join('')}</ul></article>` : ''}<p class="male">To pomoc w myśleniu, a nie wyrok. Serce widzi tylko Jehowa (1 Samuela 16:7), a ocena należy do starszych po modlitwie i rozmowie. Wagi pytań to opracowanie na podstawie Biblii.</p></section>`;
+  return `<section class="wag wyw" aria-live="polite"><h2 class="co">Na którą stronę to się przechyla</h2>${nazwa ? `<p class="male">${esc(p.nazwa)}</p>` : ''}${alarm.map(t => `<p class="pilne" role="alert">${esc(t)}</p>`).join('')}${W.L.length ? `<div class="szl" role="img" aria-label="${tyt(0)} ${ile} procent, ${tyt(1)} ${100 - ile} procent"><i style="left:${100 - ile}%"></i></div><div class="szo"><span>${tyt(0)}</span><span>${tyt(1)}</span></div>` : ''}${W.dosc ? `<p class="wni"><b>${esc(wn)}</b></p>${W.przeciw.length && W.moc ? `<h3>Nie pomińcie tego</h3><p class="male">To ważne odpowiedzi, które wskazują w drugą stronę. Wyjaśnijcie je, zanim cokolwiek uznacie.</p><article><ul>${W.przeciw.map(odp).join('')}</ul></article>` : ''}${W.za.length && W.moc ? sprCz('Co o tym najbardziej zdecydowało', `<article><ul>${W.za.map(odp).join('')}</ul></article>`) : ''}${W.moc && kier.length ? sprCz('Jak prowadzić dalej', kier.map(k => sprKarta(k, Z)).join('')) : ''}` : `<p>Odpowiedz przynajmniej na ${Math.min(3, p.waz.length)} pytania, w tym na jedno z najważniejszych. Wtedy pokażę wynik.</p>`}${W.L.length && brak.length ? sprCz('Co jeszcze może to zmienić', `<article><ul>${brak.slice(0, 3).map(w => `<li>${esc(w.t)}${SPR_PYT.has(w.t) ? ` Zapytaj: ${esc(sprPowiedz(w.t))}` : ''}</li>`).join('')}</ul></article>`) : ''}<p class="male">To pomoc w myśleniu, a nie wyrok. Serce widzi tylko Jehowa (1 Samuela 16:7), a ocena należy do starszych po modlitwie i rozmowie. Wagi pytań to opracowanie na podstawie Biblii.</p></section>`;
 }
-async function sprWagaEkran(D, stale) {
-  const z = sprZ, Z = [], K = [...z.waga.map(n => D.L.find(p => p.nazwa === n)).filter(Boolean), ...stale], P = sprPary(K).filter(p => p.waz.length), pil = SPR_PILNE.filter(([r]) => z.waga.some(n => r.test(n))).map(([, t]) => `<p class="pilne" role="alert">${t}</p>`).join('');
-  const pyt = (w, p) => { const i = z.wg[w.t]; return `<article class="wnk"><p><b>${esc(w.t)}</b></p>${SPR_PYT.has(w.t) ? `<p class="male">Możesz zapytać: ${esc(sprPowiedz(w.t))}</p>` : ''}<div class="chp">${w.odp.map((o, n) => `<button data-wq="${esc(w.t)}" data-i="${n}" class="${n === i ? 'on' : ''}" aria-pressed="${n === i}">${esc(o.n)}</button>`).join('')}</div>${i != null && w.odp[i].al ? `<p class="pilne">${esc(w.odp[i].al)}</p>` : ''}<details class="zrd"${i != null ? ' open' : ''}><summary>Dlaczego to ważne</summary><div><p>${zPrzyciskami(w.cz, Z)}</p>${w.zr ? sprZr(w.zr) : ''}</div></details></article>`; };
-  const wych = () => `<h2>Wychowanie i środowisko <small class="male">waży najmniej</small></h2><p>To pomaga zrozumieć człowieka i dobrać pomoc. Nie usprawiedliwia złego czynu i samo nie przesądza o wyniku. Nie wypytuj, tylko słuchaj, co ta osoba powie sama.</p>${sprWychL(P).map(w => pyt({t: w.t, cz: w.cz, zr: {src: w.src, url: SPR_WOL + w.d}, odp: w.odp.map(([n]) => ({n}))})).join('')}`;
-  const rady = () => { const L = sprWychO(P, z.wg).filter(x => x.o[2]); return L.length ? `<section class="wag"><h2>Jak pomagać, znając to tło</h2>${L.map(x => `<article><small>${esc(x.w.t)} ${esc(x.o[0])}</small><p>${zPrzyciskami(x.o[2], Z)}</p></article>`).join('')}<p class="male">Te podpowiedzi to opracowanie na podstawie Biblii. Syn nie odpowiada za winę ojca, a każdy odpowiada za siebie ${zPrzyciskami('(Ezechiela 18:20)', Z)}.</p></section>` : ''; };
-  await ekran('sprawy', `<div class="por pot spr roz"><button class="lk" data-c="wroc">‹ Wróć</button><h1>Rozważ sprawę</h1>${pil}<p>Zaznacz, co już wiadomo. Pytania nie ważą tyle samo, bo Jezus mówił, że niektóre sprawy są ważniejsze: ${zPrzyciskami('sprawiedliwość, miłosierdzie i wierność (Mateusza 23:23)', Z)}. Gdy czegoś nie wiesz, zostaw puste.</p>${P.map(p => `${P.length > 1 ? `<h2>${esc(p.nazwa)}</h2>` : ''}${[3, 2, 1].map(i => { const L = p.waz.filter(w => w.ile === i); return L.length ? `<h3>${SPR_WAGI[i][0]} <small class="male">${SPR_WAGI[i][1]}</small></h3>${L.map(w => pyt(w, p)).join('')}` : ''; }).join('')}`).join('') + (P.length ? wych() + P.map(p => `<div>${sprWagaH(p, Z, z)}</div>`).join('') + rady() + sprCzasH(K, Z, z) : '') || '<p>Dla tej sprawy nie ma pytań do ważenia. Zajrzyj do wskazówek i zadzwoń tam, gdzie radzą.</p>'}<div class="daw">${Object.keys(z.wg).length ? '<button class="zw" data-c="nota">Zapisz jako notatkę</button><button class="zw" data-c="czysc">Zacznij od nowa</button>' : ''}</div></div>`);
-  $('#edytor').scrollTop = z.yw || 0;
-  $('.roz').onclick = bezp(async e => {
-    const b = e.target.closest('button'); if (!b || b.dataset.ek) return; const c = b.dataset.c;
-    if (b.dataset.wi) return pokazWerset(Z[b.dataset.wi]);
-    if (await sprCzasKlik(b, K)) return;
-    if (b.dataset.wq) { const q = b.dataset.wq, i = +b.dataset.i, y = b.getBoundingClientRect().top; if (z.wg[q] === i) delete z.wg[q]; else z.wg[q] = i; z.yw = $('#edytor').scrollTop; await sprawyEkran(); const n = [...document.querySelectorAll('.roz [data-wq]')].find(x => x.dataset.wq === q && +x.dataset.i === i); if (n) { $('#edytor').scrollTop += n.getBoundingClientRect().top - y; n.focus({preventScroll: true}); } return; }
-    if (c === 'nota') return sprNota({K: K.filter(p => !SPR_S.includes(p.nazwa))}, z);
-    if (c === 'czysc') { z.wg = {}; z.ns = null; z.yw = 0; return sprawyEkran(); }
-    if (c === 'wroc') { z.waga = null; z.yw = 0; return sprawyEkran(); }
-  });
-}
-const sprWagaG = K => sprPary(K).some(p => p.waz.length) ? '<button class="gl szer" data-c="waga">Rozważ sprawę: zaznacz odpowiedzi</button>' : '';
-/* Otwiera ważenie dla podanych spraw i pamięta miejsce, z którego się tu przyszło. */
-const sprWaz = N => { const z = sprZ, k = N.join('|'); if (z.wagaK !== k) { z.wagaK = k; z.wg = {}; z.ns = null; } z.y = $('#edytor').scrollTop; z.yw = 0; z.waga = N; return sprawyEkran(); };
 /* Lista wszystkich spraw: niezależna od opisu, każda z kompletem informacji. */
 async function sprListaEkran(D, stale) {
   const z = sprZ, Z = [], p = z.karta && D.L.find(x => x.nazwa === z.karta);
   if (p) {
     const S = SPR_S.includes(p.nazwa), pil = SPR_PILNE.filter(([r]) => r.test(p.nazwa)).map(([, t]) => `<p class="pilne" role="alert">${t}</p>`).join('');
-    await ekran('sprawy', `<div class="por pot spr roz"><button class="lk" data-c="lista">‹ Lista spraw</button><h1>${esc(p.nazwa)}</h1>${pil}${sprTelefonH(S ? [p] : [p, ...stale], Z)}${S ? '' : sprStronyH([p, ...stale], null, Z) + sprWagaG([p, ...stale])}${sprKartyH([p], '', Z, D.oceny, true)}${S ? '' : sprCz('Pytania, które pomogą wydobyć fakty', sprFaktyH([p, ...stale])) + (p.wina ? sprCz(SPR_SZ, sprSzansaH([p, ...stale], Z)) : '') + sprCz('Wersety do przeczytania i kolejne spotkanie', sprCzasH([p, ...stale], Z, z, true), !!z.ns)}${S ? '' : '<div class="daw"><button class="gl" data-c="uzyj">Prowadź mnie w tej sprawie</button></div>'}</div>`);
+    await ekran('sprawy', `<div class="por pot spr roz"><button class="lk" data-c="lista">‹ Lista spraw</button><h1>${esc(p.nazwa)}</h1>${pil}${sprTelefonH(S ? [p] : [p, ...stale], Z)}${S ? '' : '<button class="gl szer" data-c="uzyj">Prowadź mnie w tej sprawie</button>'}<h3 class="zaj">Zajrzyj, gdy potrzebujesz</h3>${sprKartyH([p], Z, D.oceny, S ? null : stale, z, p.wina)}</div>`);
   } else {
     const wiersz = x => `<button class="sp-l" data-karta="${esc(x.nazwa)}">${esc(x.nazwa)}</button>`, inne = D.L.filter(x => !SPR_S.includes(x.nazwa)), G = [...new Set(inne.map(x => x.grupa || 'Inne sprawy'))];
     await ekran('sprawy', `<div class="por pot spr roz"><button class="lk" data-c="wyjdz">‹ Trudne sprawy</button><h1>Lista spraw</h1><p class="male">Przy każdej sprawie są myśli z publikacji, wydarzenia z Biblii, pytania i to, kiedy zadzwonić do Biura Oddziału.</p><input id="sp-s" type="search" placeholder="Szukaj sprawy" aria-label="Szukaj sprawy" value="${esc(z.szuk)}"><div id="sp-lw"></div></div>`);
@@ -326,56 +265,107 @@ async function sprListaEkran(D, stale) {
     };
     rys(); $('#sp-s').oninput = e => { z.szuk = e.target.value; rys(); };
   }
-  $('#edytor').scrollTop = z.y;
+  sprOtwarte(z);
   $('.roz').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b || b.dataset.ek) return; const c = b.dataset.c;
     if (b.dataset.wi) return pokazWerset(Z[b.dataset.wi]);
     if (p && await sprCzasKlik(b, [p, ...stale])) return;
-    if (b.dataset.karta) { z.ns = null; z.yl = $('#edytor').scrollTop; z.y = 0; z.karta = b.dataset.karta; return sprawyEkran(); }
+    if (b.dataset.karta) { z.ns = null; z.yl = $('#edytor').scrollTop; z.y = 0; z.otw = []; z.karta = b.dataset.karta; return sprawyEkran(); }
     if (c === 'lista') { z.karta = ''; z.y = z.yl || 0; return sprawyEkran(); }
     if (c === 'wyjdz') { z.lista = false; z.karta = ''; z.y = 0; return sprawyEkran(); }
-    if (c === 'waga') return sprWaz([z.karta]);
-    if (c === 'uzyj') { const n = z.karta; sprZ = {...sprPuste(), wyb: [n], krok: 1}; return sprawyEkran(); }
+    if (c === 'uzyj') { const n = z.karta; sprZ = {...sprPuste(), wyb: [n], krok: 2}; return sprawyEkran(); }
   });
+}
+/* Prowadzenie przez sprawę: pięć kroków, na każdym jedna rzecz do zrobienia. U góry zawsze widać, który to krok.
+   Wszystko, co dodatkowe, jest zwinięte i otwiera się dopiero po stuknięciu. */
+const SPR_KTO = [['starszy', 'Starszy pyta, co robić'], ['ktoś o innym', 'Ktoś mówi o kimś innym'], ['ktoś o sobie', 'Ktoś mówi o sobie'], ['skrzywdzona osoba', 'Skrzywdzona osoba']];
+const SPR_KROKI = ['Opisz', 'Sprawdź', 'Zapytaj', 'Rozważ', 'Zrób'];
+const sprSciezka = n => `<nav class="kro" aria-label="Kroki">${SPR_KROKI.map((t, i) => `<button data-kr="${i + 1}" class="${i + 1 === n ? 'on' : i + 1 < n ? 'by' : ''}"${i + 1 === n ? ' aria-current="step"' : ''}><i>${i + 1}</i>${t}</button>`).join('')}</nav>`;
+/* Pytania do kroku „Zapytaj”: kilka najważniejszych, najpierw prosto ze źródeł. Pozostałe są zwinięte pod spodem. */
+function sprKolejka(gl, stale, sam, tekst) {
+  const zr = (L, n) => L.flatMap(p => p.w.filter(w => w.r === 'Ze źródeł')).slice(0, n), wina = !gl.length || gl.some(p => p.wina), kw = [...gl, ...stale];
+  const L = [...sam.slice(0, 1), ...zr(stale, wina ? 3 : 1), ...zr(gl, 2)]; return [...L, ...sprWnikliwe(kw, tekst).teraz.slice(0, Math.max(2, 7 - L.length))];
+}
+/* Pytania do kroku „Rozważ”: od najważniejszych, a na końcu wychowanie i środowisko. */
+function sprDoWagi(P) {
+  const byl = new Set(), L = P.flatMap(p => p.waz).filter(w => !byl.has(w.t) && byl.add(w.t)).sort((a, b) => b.ile - a.ile);
+  return L.length ? [...L, ...sprWychL(P).map(w => ({t: w.t, ile: 0, cz: w.cz, zr: {src: w.src, url: SPR_WOL + w.d}, odp: w.odp.map(([n]) => ({n}))}))] : [];
+}
+const sprLicznik = (i, n) => `<p class="licz" role="status">Pytanie ${i + 1} z ${n}</p><div class="pas" aria-hidden="true"><i style="width:${Math.round(100 * (i + 1) / n)}%"></i></div>`;
+/* Po każdym odświeżeniu ekranu zostają otwarte te części, które ktoś otworzył. */
+function sprOtwarte(z) {
+  const R = $('.roz'), n = d => d.querySelector('summary')?.textContent; for (const d of R.querySelectorAll('details')) if (z.otw.includes(n(d))) d.open = true;
+  R.addEventListener('toggle', e => { const t = n(e.target); if (!t) return; z.otw = z.otw.filter(x => x !== t); if (e.target.open) z.otw.push(t); }, true); $('#edytor').scrollTop = z.y;
 }
 async function sprawyEkran() {
   const D = sprawyDane(), z = sprZ;
   if (!D) return ekran('sprawy', `<div class="por pot"><h1>Trudne sprawy</h1>${ZBOR_S('sprawy')}<p>Tutaj pojawi się pomoc w badaniu trudnych spraw. Wczytaj najnowszą kopię notatek.</p></div>`);
-  const Z = [], stale = D.L.filter(p => SPR_S.includes(p.nazwa)), inne = D.L.filter(p => !SPR_S.includes(p.nazwa)), wybrane = () => z.wyb || sprRodzaje(z.opis, inne, sprOdp(z));
-  if (z.waga) return sprWagaEkran(D, stale); if (z.krok) return sprRozmowaEkran(D, stale, inne, wybrane); if (z.lista) return sprListaEkran(D, stale);
-  await ekran('sprawy', `<div class="por pot spr"><h1>Trudne sprawy</h1>${ZBOR_S('sprawy')}${D.rozmowa.length ? `<button class="gl szer" data-c="rozmowa">${z.kto || Object.keys(z.odp).length || Object.keys(z.wn).length ? 'Wróć do rozmowy krok po kroku' : 'Ktoś dzwoni: prowadź mnie krok po kroku'}</button>` : ''}<button class="zw szer" data-c="lista">Lista wszystkich spraw</button><p class="male">Albo opisz, co się stało. Dostaniesz myśli z publikacji, pytania i wydarzenia z Biblii, które pomogą wszystko zbadać.</p>
-    <textarea id="sp-o" rows="5" aria-label="Opis sprawy" placeholder="Na przykład: ktoś upił się na przyjęciu, widziało to 13 osób. Okazał skruchę, a po tygodniu stało się to znowu.">${esc(z.opis)}</textarea>
-    <p class="male">Bez imion, miejsc i nazw zborów. Opis nie jest zapisywany.</p><div id="sp-r"></div><div id="sp-p"></div>
-    ${ust.klucz ? '<button class="gl szer" data-c="claude">Zbadaj z Claude</button>' : ''}<button class="zw szer" data-c="karty">Pokaż źródła i pytania</button>
-    <p class="male">${ust.klucz ? 'Po stuknięciu „Zbadaj z Claude” opis i pasujące myśli, także z „Paście”, zostaną wysłane przez internet do Claude. Kosztuje to kilka centów. Drugi przycisk działa bez internetu.' : 'Działa bez internetu. Jeśli podłączysz Claude w ustawieniach, przeanalizuje też sam opis.'}</p><div id="sp-w" aria-live="polite"></div></div>`);
-  const K = () => [...sprKolej(inne, wybrane()), ...stale];
-  const chipy = () => {
-    const W = wybrane(), c = p => `<button data-r="${esc(p.nazwa)}" class="${W.includes(p.nazwa) ? 'on' : ''}" aria-pressed="${W.includes(p.nazwa)}">${esc(p.nazwa)}</button>`, otw = $('#sp-r details')?.open;
-    $('#sp-r').innerHTML = `${W.length ? `<p class="male">Rodzaj sprawy</p><div class="chp">${inne.filter(p => W.includes(p.nazwa)).map(c).join('')}</div>` : ''}<details class="spr-d"${otw ? ' open' : ''}><summary>${W.length ? 'Zmień rodzaj sprawy' : 'Wybierz rodzaj sprawy'}</summary><div class="chp">${inne.filter(p => !W.includes(p.nazwa)).map(c).join('')}</div></details>`;
-    $('#sp-p').innerHTML = SPR_PILNE.filter(([r]) => W.some(n => r.test(n))).map(([, t]) => `<p class="pilne" role="alert">${t}</p>`).join('');
-  };
-  const rys = () => {
-    const w = z.wynik; Z.length = 0; $('#sp-w').innerHTML = !w ? '' : sprTelefonH(w.K, Z, w.ai?.biuro) + (w.ai ? sprWynikH(w.ai, Z) + `<h2>Dopisz nowe fakty</h2><textarea id="sp-n" rows="3" aria-label="Nowe fakty" placeholder="Czego udało się dowiedzieć?">${esc(z.nowe)}</textarea><button class="gl szer" data-c="jeszcze">Zbadaj jeszcze raz</button><h2>Pytania i źródła</h2>` : '') + sprKartyH(w.K, w.opis, Z, D.oceny) + '<p class="male">To pomoc w badaniu sprawy, a nie jej ocena. Decyzję podejmuje grono starszych po modlitwie, rozmowie i sprawdzeniu aktualnych wskazówek.</p><button class="zw szer" data-c="nota">Zapisz jako notatkę</button>';
-    if ($('#sp-n')) $('#sp-n').oninput = e => { z.nowe = e.target.value; };
-  };
-  const badaj = async b => {
-    const n = b.textContent; b.disabled = true; b.textContent = 'Badam sprawę…'; const opis = z.opis, k = K();
-    try { const ai = await sprClaude(sprPelny(z, true), k, z.kto); if (sprZ !== z || z.opis !== opis) return; z.wynik = {ai, K: k, opis}; if (filtr.widok === 'sprawy' && $('#sp-w')) { rys(); $('#sp-w').scrollIntoView({block: 'start', behavior: 'smooth'}); } else dymek('Trudna sprawa jest już zbadana'); } finally { b.disabled = false; b.textContent = n; }
-  };
-  const zClaude = b => sprBezImion(z, () => { if ($('#sp-o')) $('#sp-o').value = z.opis; }, () => bezp(badaj)(b));
-  chipy(); rys(); $('#edytor').scrollTop = z.y;
-  $('#sp-o').oninput = e => { z.opis = e.target.value; chipy(); };
-  $('.spr').onclick = bezp(async e => {
-    const b = e.target.closest('button'); if (!b || b.dataset.ek) return; const c = b.dataset.c;
-    if (b.dataset.wi) return pokazWerset(Z[b.dataset.wi]);
-    if (b.dataset.r) { const W = new Set(wybrane()); W.has(b.dataset.r) ? W.delete(b.dataset.r) : W.add(b.dataset.r); z.wyb = [...W]; return chipy(); }
-    if ((c === 'claude' || c === 'karty') && !z.opis.trim() && !wybrane().length) { $('#sp-o').focus(); return dymek('Opisz sprawę albo wybierz jej rodzaj'); }
-    if (c === 'claude') { if (z.opis.trim().length < 20) { $('#sp-o').focus(); return dymek('Napisz o tej sprawie trochę więcej'); } return zClaude(b); }
-    if (c === 'rozmowa') { z.krok ||= 1; z.y = 0; return sprawyEkran(); }
-    if (c === 'lista') { z.lista = true; z.karta = ''; z.y = 0; return sprawyEkran(); }
-    if (c === 'karty') { z.wynik = {K: K(), opis: sprPelny(z)}; rys(); return $('#sp-w').scrollIntoView({block: 'start', behavior: 'smooth'}); }
-    if (c === 'jeszcze') { if (!z.nowe.trim()) { $('#sp-n').focus(); return dymek('Najpierw dopisz, co nowego wiadomo'); } z.opis = z.opis.trim() + '\nNowe fakty: ' + z.nowe.trim(); z.nowe = ''; $('#sp-o').value = z.opis; $('#sp-n').value = ''; chipy(); return zClaude(b); }
-    if (c === 'waga') return sprWaz(z.wynik.K.filter(p => !SPR_S.includes(p.nazwa)).map(p => p.nazwa));
-    if (c === 'nota') sprNota(z.wynik, z);
+  const stale = D.L.filter(p => SPR_S.includes(p.nazwa)), inne = D.L.filter(p => !SPR_S.includes(p.nazwa)), wybrane = () => z.wyb || sprRodzaje(z.opis, inne, sprOdp(z));
+  if (z.lista) return sprListaEkran(D, stale);
+  const Z = [], n = z.krok, gl = sprKolej(inne, wybrane()), kw = [...gl, ...stale], kto = z.kto || 'starszy', linie = k => { const L = D.rozmowa.filter(x => x.k === k && (x.kto === 'każdy' || x.kto === kto)); return [...L.filter(x => x.kto !== 'każdy'), ...L.filter(x => x.kto === 'każdy')]; };
+  const mow = L => L.map(x => `<article class="mow"><p>${zPrzyciskami(x.t, Z)}</p></article>`).join(''), chip = (a, w, on, t = w) => `<button data-${a}="${esc(w)}" class="${on ? 'on' : ''}" aria-pressed="${!!on}">${esc(t)}</button>`, pole = t => `<textarea rows="1" data-p="${esc(t)}" aria-label="Odpowiedź" placeholder="Zapisz odpowiedź">${esc(z.odp[t] || '')}</textarea>`;
+  const pilne = SPR_PILNE.filter(([r]) => gl.some(p => r.test(p.nazwa))).map(([, t]) => `<p class="pilne" role="alert">${t}</p>`).join(''), tel = otw => sprTelefonH(kw, Z, z.wynik?.ai?.biuro, otw), pelny = sprPelny(z);
+  let h = '', dalej = '', wstecz = n > 1, ile = 0;
+  if (n === 1) {
+    h = `<h2 class="co">Opisz, co się stało</h2><textarea id="sp-o" rows="4" aria-label="Co się stało" placeholder="Na przykład: ktoś upił się na przyjęciu, widziało to 13 osób. Okazał skruchę, a po tygodniu stało się to znowu.">${esc(z.opis)}</textarea><p class="male">Bez imion i nazw zborów. Opis nie jest zapisywany.</p><h3>Kto Ci o tym mówi?</h3><div class="chp">${SPR_KTO.map(([k, t]) => chip('k', k, z.kto === k, t)).join('')}</div>${sprCz('Co powiedzieć na początku rozmowy', mow([...linie(1)].reverse()))}`;
+    dalej = 'Dalej';
+  }
+  if (n === 2) {
+    const W = gl.map(p => p.nazwa);
+    h = `<h2 class="co">Czy ktoś jest w niebezpieczeństwie?</h2><div class="chp">${['Tak', 'Nie', 'Nie wiadomo'].map(t => chip('z', t, z.zagr === t)).join('')}</div>${z.zagr === 'Tak' ? '<p class="pilne" role="alert">Przerwijcie rozmowę o reszcie. Niech ktoś zadzwoni pod 112 i zostanie z tą osobą. Do sprawy wrócicie, gdy wszyscy będą bezpieczni.</p>' : z.zagr === 'Nie wiadomo' ? '<p class="pilne">Ustalcie to, zanim przejdziecie dalej: kto może tam teraz zadzwonić albo pojechać?</p>' : ''}${pilne}${tel()}<h3>Czy dobrze rozumiem, czego to dotyczy?</h3>${W.length ? `<div class="chp">${W.map(t => chip('r', t, 1)).join('')}</div>` : '<p>Nie rozpoznaję rodzaju tej sprawy. Wybierz go z listy albo idź dalej, a pokażę zasady na każdą sprawę.</p>'}${sprCz(W.length ? 'Zmień rodzaj sprawy' : 'Wybierz rodzaj sprawy', `<div class="chp">${inne.filter(p => !W.includes(p.nazwa)).map(p => chip('r', p.nazwa)).join('')}</div>`)}${sprCz('Jak o to zapytać', mow(linie(2)))}`;
+    dalej = 'Dalej: pytania';
+  }
+  if (n === 3) {
+    const Q = sprKolejka(gl.slice(0, 3), stale, linie(3), z.opis), i = z.pi = Math.min(z.pi, Q.length - 1), w = Q[i], G = [...gl.slice(0, 3), ...stale]; ile = Q.length;
+    h = `<h2 class="co">Zapytaj o to</h2>${sprLicznik(i, ile)}${w.r === 'Wnikliwe' ? sprWnikH(w, Z, z) : `<article class="wnk"><p><b>${zPrzyciskami(w.t, Z)}</b></p>${pole(w.t)}${sprZr(w)}</article>`}${pilne}${tel()}${sprCz('Zobacz wszystkie pytania', sprCz('Pytania, które pomogą wydobyć fakty', sprFaktyH(G)) + sprCz('Pytania prosto ze źródeł', sprGrupa(G, 'Ze źródeł', Z)) + sprCz('Wnikliwe pytania', sprPytaniaH(kw, z.opis, Z, z)) + sprCz('Pytania pomocnicze', SPR_POM + sprGrupa(kto === 'starszy' ? G : G.filter(p => p.nazwa !== SPR_S[2]), 'Pytanie', Z, L => L.map(x => `<label class="pyt"><span>${esc(x.t)}</span>${pole(x.t)}</label>`).join(''))))}${i < ile - 1 ? '<button class="lk" data-kr="4">Wystarczy pytań, przejdź do kroku 4</button>' : ''}`;
+    dalej = i < ile - 1 ? 'Następne pytanie' : 'Dalej: rozważ';
+  }
+  if (n === 4) {
+    const P = sprPary(kw).filter(p => p.waz.length), Q = sprDoWagi(P), wazne = Q.filter(w => w.ile === 3).length || Math.min(4, Q.length), i = z.wi, w = Q[i], odp = Q.filter(x => z.wg[x.t] != null).length; z.wagaK = gl.map(p => p.nazwa).join('|');
+    const O = sprOceny(pelny, D.oceny), wiecej = sprCz('Co zmieniają szczegóły z opisu', sprOcenyH(O, Z)) + sprCz('Dwa wydarzenia z Biblii i co widać w opisie', sprStronyH(kw, pelny + ' ' + Object.values(z.wn).join(' '), Z).replace(/<h2>.*?<\/h2>/, '')) + sprCz(SPR_SZ, sprSzansaH(kw, Z));
+    if (!Q.length) { h = `<h2 class="co">Na co uważać</h2>${pilne}${tel()}${sprGrupa(gl.length ? gl : stale, 'Uwaga', Z)}${wiecej}`; dalej = 'Dalej: co zrobić'; }
+    else if (i >= 0 && w) {
+      const a = z.wg[w.t], m = i < wazne; ile = Q.length;
+      h = `<h2 class="co">Zaznacz, co już wiadomo</h2>${m ? sprLicznik(i, wazne) : `<p class="licz">Dodatkowe pytanie ${i - wazne + 1} z ${Q.length - wazne}</p>`}<article class="wnk"><small>${w.ile ? `${SPR_WAGI[w.ile][0]}, ${SPR_WAGI[w.ile][1]}` : 'Wychowanie i środowisko, waży najmniej'}</small><p><b>${esc(w.t)}</b></p><div class="chp">${w.odp.map((o, k) => `<button data-wq="${esc(w.t)}" data-i="${k}" class="${k === a ? 'on' : ''}" aria-pressed="${k === a}">${esc(o.n)}</button>`).join('')}</div>${a != null && w.odp[a].al ? `<p class="pilne" role="alert">${esc(w.odp[a].al)}</p>` : ''}<details class="zrd"><summary>Dlaczego to ważne i jak o to zapytać</summary><div>${SPR_PYT.has(w.t) ? `<p>Możesz zapytać: ${esc(sprPowiedz(w.t))}</p>` : ''}<p>${zPrzyciskami(w.cz, Z)}</p>${w.ile ? '' : '<p>To pomaga zrozumieć człowieka, ale nie usprawiedliwia złego czynu. Nie wypytuj, tylko słuchaj.</p>'}${w.zr ? sprZr(w.zr) : ''}</div></details></article><p class="male">Nie wiesz? Zostaw puste i idź dalej.</p>${pilne}${tel()}${odp && i !== wazne - 1 ? '<button class="lk" data-c="wynik">Pokaż wynik teraz</button>' : ''}`;
+      dalej = i === wazne - 1 || i === Q.length - 1 ? 'Pokaż wynik' : 'Następne pytanie';
+    } else {
+      const R = sprWychO(P, z.wg).filter(x => x.o[2]), dal = Q.findIndex((x, k) => k >= wazne && z.wg[x.t] == null);
+      h = `${P.map(p => sprWagaH(p, Z, z, P.length > 1)).join('')}${dal >= 0 ? `<button class="zw szer" data-wi2="${dal}">Odpowiedz na więcej pytań</button>` : ''}${pilne}${tel()}<h3 class="zaj">Zajrzyj, gdy potrzebujesz</h3>${sprCz('Jak pomagać, znając wychowanie i środowisko', R.length ? R.map(x => `<article><small>${esc(x.w.t)} ${esc(x.o[0])}</small><p>${zPrzyciskami(x.o[2], Z)}</p></article>`).join('') + `<p class="male">Te podpowiedzi to opracowanie na podstawie Biblii. Syn nie odpowiada za winę ojca, a każdy odpowiada za siebie ${zPrzyciskami('(Ezechiela 18:20)', Z)}.</p>` : '')}${wiecej}${odp ? '<button class="lk" data-c="czysc">Wyczyść zaznaczone odpowiedzi</button>' : ''}`;
+      dalej = 'Dalej: co zrobić';
+    }
+  }
+  if (n === 5) {
+    const R = linie(6), moje = R.filter(x => x.kto !== 'każdy'), kazdy = R.filter(x => x.kto === 'każdy'), odp = sprUst(z), C = sprCzas(kw, z), G = gl.length ? gl : stale.slice(0, 1);
+    h = `<h2 class="co">Co teraz zrobić</h2>${pilne}${tel(true)}${sprGrupa(G.slice(0, 2), 'Doradź', Z, sprLista(Z))}<h3 class="zaj">Zajrzyj, gdy potrzebujesz</h3>${C ? sprCz(C.wina ? 'Nie ma pewności co do skruchy? Kolejne spotkanie i wersety' : 'Wersety i kolejne spotkanie', sprCzasH(kw, Z, z, true)) : ''}${sprCz('Jak zakończyć rozmowę', sprLista(Z)([...kazdy.slice(0, 1), ...moje, ...kazdy.slice(1)]))}${sprCz('Co zrobić po rozmowie', sprLista(Z)(linie(7)))}${sprCz('Co doradzić w każdej sprawie', (G.length > 2 ? sprGrupa(G.slice(2), 'Doradź', Z, sprLista(Z)) : '') + (gl.length ? sprGrupa(stale, 'Doradź', Z, sprLista(Z)) : ''))}${sprCz('Na co uważać', sprGrupa(kw, 'Uwaga', Z))}${sprCz('Co mówią publikacje', sprPublikacjeH(kw, pelny, Z))}${sprCz('Wydarzenia i zasady z Biblii', sprGrupa(kw, 'Biblia', Z))}${sprCz(SPR_PAS[0], sprGrupa(kw, SPR_PAS[1], Z))}${kto === 'starszy' ? sprCz('Twoja rola jako nadzorcy obwodu', sprGrupa(kw, 'Rola', Z)) : ''}${sprCz('Więcej z Twoich tematów', sprMysli(pelny, kw, 8, false, 'inne').map(x => sprKarta(x, Z)).join(''))}${sprCz('Moje dopiski', sprGrupa(kw, 'Moje', Z))}${sprCz('Podsumowanie tego, co zapisano', `<article><p>${esc(z.opis.trim() || 'Bez opisu')}</p>${z.zagr ? `<p>Niebezpieczeństwo: ${z.zagr.toLowerCase()}</p>` : ''}${odp.length ? `<ul>${odp.map(([p, o]) => `<li><small>${esc(p)}</small><br>${esc(o.trim())}</li>`).join('')}</ul>` : ''}</article>`)}${ust.klucz ? `<button class="gl szer" data-c="claude">Ułóż kroki dla tej sprawy z Claude</button><p class="male">Opis, odpowiedzi i pasujące myśli zostaną wysłane przez internet do Claude. Kosztuje to kilka centów.</p>` : ''}<div id="sp-w" aria-live="polite">${z.wynik?.ai ? sprWynikH(z.wynik.ai, Z) : ''}</div><p class="male">To pomoc w badaniu sprawy, a nie jej ocena. Decyzję podejmuje grono starszych po modlitwie, rozmowie i sprawdzeniu aktualnych wskazówek.</p><button class="zw szer" data-c="nota">Zapisz jako notatkę</button><button class="zw szer" data-c="od-nowa">Wyczyść i zacznij nową sprawę</button>`;
+  }
+  await ekran('sprawy', `<div class="por pot spr roz"><h1>Trudne sprawy</h1>${n === 1 ? ZBOR_S('sprawy') : ''}${sprSciezka(n)}${h}<div class="daw">${wstecz ? '<button class="zw" data-c="wstecz">Wstecz</button>' : ''}${dalej ? `<button class="gl" data-c="dalej">${dalej}</button>` : ''}</div>${n === 1 ? '<button class="zw szer" data-c="lista">Lista wszystkich spraw</button>' : ''}</div>`);
+  sprOtwarte(z); const idz = (k, zm = {}) => { if (k > 1 && !z.opis.trim() && !wybrane().length) { if (z.krok !== 1) { z.krok = 1; z.y = 0; return sprawyEkran(); } $('#sp-o').focus(); return dymek('Najpierw opisz sprawę albo wybierz ją z listy'); } Object.assign(z, {krok: k, y: 0, otw: []}, zm); return sprawyEkran(); }, tu = () => { z.y = $('#edytor').scrollTop; return sprawyEkran(); };
+  const rosnie = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }; for (const t of document.querySelectorAll('.roz textarea[data-p]')) if (t.value) rosnie(t);
+  $('.roz').oninput = e => { const t = e.target; if (t.id === 'sp-o') z.opis = t.value; else if (t.dataset.p) { z.odp[t.dataset.p] = t.value; rosnie(t); } };
+  $('.roz').onclick = bezp(async e => {
+    const b = e.target.closest('button'); if (!b || b.dataset.ek) return; const c = b.dataset.c, d = b.dataset;
+    if (d.wi) return pokazWerset(Z[d.wi]);
+    if (await sprCzasKlik(b, kw)) return;
+    if (d.kr) return idz(+d.kr);
+    if (d.k) { z.kto = z.kto === d.k ? '' : d.k; return tu(); }
+    if (d.wn) { if (z.wn[d.wn] === d.g) delete z.wn[d.wn]; else z.wn[d.wn] = d.g; return tu(); }
+    if (d.z) { z.zagr = d.z; return tu(); }
+    if (d.r) { const W = new Set(gl.map(p => p.nazwa)); W.has(d.r) ? W.delete(d.r) : W.add(d.r); z.wyb = [...W]; z.pi = z.wi = 0; return tu(); }
+    if (d.wq) { const i = +d.i; if (z.wg[d.wq] === i) delete z.wg[d.wq]; else z.wg[d.wq] = i; return tu(); }
+    if (d.wi2) return idz(4, {wi: +d.wi2});
+    if (c === 'wynik') return idz(4, {wi: -1});
+    if (c === 'dalej') { if (n === 3 && z.pi < ile - 1) return idz(3, {pi: z.pi + 1}); if (n === 4 && dalej === 'Następne pytanie') return idz(4, {wi: z.wi + 1}); if (dalej === 'Pokaż wynik') return idz(4, {wi: -1}); return idz(n + 1); }
+    if (c === 'wstecz') { if (n === 3 && z.pi) return idz(3, {pi: z.pi - 1}); if (n === 4 && z.wi) return idz(4, {wi: z.wi > 0 ? z.wi - 1 : 0}); return idz(n - 1); }
+    if (c === 'czysc') { z.wg = {}; z.ns = null; return idz(4, {wi: 0}); }
+    if (c === 'od-nowa') { sprZ = sprPuste(); return sprawyEkran(); }
+    if (c === 'lista') { Object.assign(z, {lista: true, karta: '', y: 0, otw: []}); return sprawyEkran(); }
+    if (c === 'nota') return sprNota(z.wynik || {K: kw, opis: z.opis}, z);
+    if (c === 'claude') {
+      if (sprPelny(z).length < 20) return dymek('Najpierw zapisz w kroku 1, co się stało');
+      return sprBezImion(z, () => {}, bezp(async () => {
+        const t = b.textContent; b.disabled = true; b.textContent = 'Układam kroki…'; const stan0 = sprPelny(z, true);
+        try { const ai = await sprClaude(stan0, kw, kto); if (sprZ !== z || sprPelny(z, true) !== stan0) return; z.wynik = {ai, K: kw, opis: z.opis}; if (filtr.widok === 'sprawy' && z.krok === 5 && $('.roz #sp-w')) { await tu(); $('#sp-w').scrollIntoView({block: 'start', behavior: 'smooth'}); } else dymek('Kroki dla tej sprawy są gotowe'); } finally { b.disabled = false; b.textContent = t; }
+      }));
+    }
   });
 }
