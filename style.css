@@ -217,7 +217,7 @@ body.pisanie .boczne{display:none}.boczne summary{min-height:44px;display:flex;a
 #edytor:not(:has([contenteditable]:focus,#tytul:focus,.narz:focus-within,#panel:not([hidden]))) .guz{display:none}
 #edytor:has([contenteditable]:focus,#tytul:focus) .narz{background:var(--tlo)}#edytor{scroll-padding-bottom:84px}
 /* odnośniki do źródeł na stronach tematów nie przeszkadzają w czytaniu */
-#tresc li a[data-note]{color:var(--sz);opacity:.5;text-decoration:none;font-size:.85em;padding:0 3px}
+#tresc li a[data-note]{color:var(--sz);opacity:.85;text-decoration:none;font-size:1em;padding:0 5px;cursor:pointer}
 @media(min-width:1051px){#lista .lw{display:none}}
 /* spis obok strony tematu */
 #spisl{display:none}

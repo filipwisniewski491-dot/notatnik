@@ -411,6 +411,8 @@ class Silnik {
     this.zbuduj();
     // Strona tematu ułożona od nowa: przychodzi nowy układ, a własne dopiski z tutejszej strony dołoży ekran.
     const uk = {...this.meta('uklady')};
+    // Ta sama strona tematu może mieć tu inny numer niż w kopii: odnośniki idą do tutejszej.
+    { const tu = new Map(T('temat').filter(([k, g]) => { const m = this.D.temat.get(k); return m && m !== g && this.n.has(m); }).map(([k, g]) => [g, this.D.temat.get(k)])); if (tu.size) for (const x of J.dane.bogata || []) if (x[1]?.html?.includes('data-note')) x[1] = {...x[1], html: x[1].html.replace(/data-note="([^"]+)"/g, (m, g) => tu.has(g) ? `data-note="${tu.get(g)}"` : m)}; }
     for (const [gal, nr] of Object.entries(ichMeta.uklady || {})) {
       const g = new Map(T('temat')).get(gal), my = this.D.temat.get(gal), n = this.n.get(my), e = new Map(T('edycja')).get(g), b = new Map(T('bogata')).get(g); if (!((uk[gal] || 0) < nr)) continue;
       uk[gal] = nr; if (!n || !e || e.usunieta || b?.tekst !== e.tresc) continue;
