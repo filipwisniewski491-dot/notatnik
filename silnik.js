@@ -98,8 +98,25 @@ function piszZip(W) {
 class MagazynIDB {
   async otworz() {
     this.db = await new Promise((ok, zle) => { const r = indexedDB.open('notatnik', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('pliki'); }; r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); });
-    const t = this.db.transaction('kv'), s = t.objectStore('kv'), z = r => new Promise((ok, zle) => { r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); });
-    const [k, w] = await Promise.all([z(s.getAllKeys()), z(s.getAll())]); return k.map((x, i) => [x, w[i]]);
+    const z = r => new Promise((ok, zle) => { r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); }), sklep = () => this.db.transaction('kv').objectStore('kv'), zak = p => IDBKeyRange.bound(p + '/', p + '/\uffff');
+    try { await this.odchudz(z, sklep, zak); } catch (e) { console.error(e); }  // archiwum to tylko oszczędność pamięci, więc nie może zatrzymać startu
+    const K = await z(sklep().getAllKeys()), W = []; this.arch = new Set(K.filter(k => k.startsWith('arch/')).map(k => k.slice(5)));
+    for (const p of new Set(K.map(k => k.slice(0, k.indexOf('/'))))) { if (p === 'arch') continue; const s = sklep(), [k, w] = await Promise.all([z(s.getAllKeys(zak(p))), z(s.getAll(zak(p)))]); for (let i = 0; i < k.length; i++) W.push([k[i], w[i]]); }
+    return W;
+  }
+  /* Każda wczytana kopia zostawia poprzednie wersje stron tematów i ich zbędne dublety. Przy starcie trafiałyby wszystkie do pamięci i telefon zamykał Notatnik.
+     Przenoszę je do „arch/…”: zostają na urządzeniu, ale start, kopie i łączenie urządzeń ich nie ruszają. Czytam po jednym wpisie, bo wszystkich naraz telefon nie udźwignie. */
+  async odchudz(z, sklep, zak) {
+    const idz = (p, f) => new Promise((ok, zle) => { const r = sklep().openCursor(zak(p)); r.onerror = () => zle(r.error); r.onsuccess = () => { const c = r.result; if (!c) return ok(); f(c.key.slice(p.length + 1), c.value); c.continue(); }; });
+    const H = new Map(), strony = new Set(), zywe = new Set(), znik = new Set(), nagrobki = new Set(), do_ = [];
+    await idz('historia', (k, h) => { if (/^przed nowym układem|^wersja z (tego|drugiego) urządzenia \(/.test(h.powod)) { if (!H.has(h.guid)) H.set(h.guid, []); H.get(h.guid).push([h.kiedy, k]); } });
+    for (const L of H.values()) for (const [, k] of L.sort((a, b) => a[0] < b[0] ? 1 : -1).slice(1)) do_.push('historia/' + k);
+    await idz('temat', (k, g) => strony.add(g)); await idz('edycja', (g, e) => { if (strony.has(g) && !e.usunieta) zywe.add(e.tytul); });
+    await idz('kosz', (g, x) => { if (!x.ref && !strony.has(g) && zywe.has(x.n?.tytul) && (x.n.tresc || '').length > 1500) { znik.add(g); do_.push('kosz/' + g); } });
+    if (znik.size) { await idz('edycja', (g, e) => { if (znik.has(g) && e.usunieta && e.tresc) nagrobki.add(g); }); for (const g of await z(sklep().getAllKeys(zak('bogata')))) if (znik.has(g.slice(7))) do_.push(g); }
+    const N = [...nagrobki].map(g => 'edycja/' + g), zapis = (L, f) => new Promise((ok, zle) => { const t = this.db.transaction('kv', 'readwrite'), s = t.objectStore('kv'); t.oncomplete = ok; t.onerror = t.onabort = () => zle(t.error); for (const k of L) { const r = s.get(k); r.onsuccess = () => { if (r.result !== undefined) f(s, k, r.result); }; } });
+    for (let i = 0; i < do_.length; i += 25) await zapis(do_.slice(i, i + 25), (s, k, v) => { s.put(v, 'arch/' + k); s.delete(k); });
+    for (let i = 0; i < N.length; i += 25) await zapis(N.slice(i, i + 25), (s, k, v) => { s.put({...v, tresc: ''}, k); });
   }
   wyczysc() { return new Promise((ok, zle) => { const t = this.db.transaction(['kv', 'pliki'], 'readwrite'); t.objectStore('kv').clear(); t.objectStore('pliki').clear(); t.oncomplete = () => ok(); t.onerror = t.onabort = () => zle(t.error); }); }
   plik(n) { return new Promise((ok, zle) => { const r = this.db.transaction('pliki').objectStore('pliki').get(n); r.onsuccess = () => ok(r.result && new Uint8Array(r.result)); r.onerror = () => zle(r.error); }); }
@@ -116,6 +133,7 @@ class Silnik {
   constructor(SQL, mag) { this.SQL = SQL; this.mag = mag; this.op = new Map(); this.pliki = {}; this.D = Object.fromEntries(MAGAZYNY.map(m => [m, new Map()])); this.n = new Map(); this.tagi = new Set(); this.raw = null; this.cofka = null; }
   async start() {
     for (const [k, v] of await this.mag.otworz()) { const i = k.indexOf('/'); this.D[k.slice(0, i)]?.set(k.slice(i + 1), v); }
+    for (const [g, b] of this.D.bogata) { const e = this.D.edycja.get(g); if (e && b.tekst === e.tresc) b.tekst = e.tresc; }  // jeden napis w pamięci zamiast dwóch takich samych
     const b = await this.mag.plik('baza'); if (b) { this.baza = b; this.raw = this.czytajBaze(await zPliku(czytajZip(b).get('userData.db'))); this.zbuduj(); }
   }
   ust(m, k, v) { v === undefined ? this.D[m].delete(k) : this.D[m].set(k, v); this.op.set(m + '/' + k, v); }

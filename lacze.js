@@ -90,7 +90,7 @@ async function _zgodz({sila, usun} = {}) {
       await silnik.utrwal(); if (wziete) await poPobraniu();
     }
     // Wysyłam tylko paczki, w których coś się tu zmieniło.
-    const L = silnik.plasko(), zmPacz = new Set(), nH = {}; let znika = 0; for (const [kl, v] of L) { const h = nH[kl] = hashL(v); if (h !== z.H[kl]) zmPacz.add(paczkaL(kl)); } for (const kl of Object.keys(z.H)) if (!L.has(kl)) { znika++; zmPacz.add(paczkaL(kl)); }
+    const L = silnik.plasko(), zmPacz = new Set(), nH = {}; let znika = 0; for (const [kl, v] of L) { const h = nH[kl] = hashL(v); if (h !== z.H[kl]) zmPacz.add(paczkaL(kl)); } for (const kl of Object.keys(z.H)) if (!L.has(kl)) { if (!silnik.mag.arch?.has(kl)) znika++; zmPacz.add(paczkaL(kl)); }
     const b = silnik.baza, bH = bazaH(b), wyslijB = b && bH !== z.baza; if (!zmPacz.size && !wyslijB) return wziete ? 'pobrane' : 'zgodne';
     if (!silnik.raw) return 'puste'; if (znika > 300 && !wyslijB && !usun) throw Object.assign(Error(`Stąd zniknęło naraz ${znika.toLocaleString('pl-PL')} wpisów, więc na wszelki wypadek niczego nie wysłałem.`), {kod: 'DUZO'});
     const G = new Map([...zmPacz].map(p => [p, []])); for (const [kl, v] of L) G.get(paczkaL(kl))?.push([kl, v]);
