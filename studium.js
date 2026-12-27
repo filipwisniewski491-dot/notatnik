@@ -149,7 +149,7 @@ if (typeof Silnik !== 'undefined') Object.assign(Silnik.prototype, {
   /* Czego brakuje na stronach tematów: całego działu albo prawie wszystkiego. */
   luki() {
     const M = new Map(); for (const l of this.spisSlow().W) { const x = M.get(l.g) || M.set(l.g, {ile: 0, s: {}}).get(l.g); x.ile++; x.s[l.sek] = (x.s[l.sek] || 0) + 1; } const wy = [];
-    for (const [g, x] of M) { const nazwa = this._gal.get(g)?.nazwa; if (!nazwa || g === 'w-ulubione' || /^p-/.test(g)) continue; const br = ['Doświadczenia', 'Przykłady', 'Próby', 'Co mówi Biblia'].filter(d => !x.s[d]); if (br.length || x.ile < 25) wy.push({gal: g, nazwa, ile: x.ile, brak: br}); }
+    for (const [g, x] of M) { const nazwa = this._gal.get(g)?.nazwa; if (!nazwa || g === 'w-ulubione' || /^(p-|z-|zyciorysy$)/.test(g)) continue; const br = ['Doświadczenia', 'Przykłady', 'Próby', 'Co mówi Biblia'].filter(d => !x.s[d]); if (br.length || x.ile < 25) wy.push({gal: g, nazwa, ile: x.ile, brak: br}); }
     return wy.sort((a, b) => b.brak.length - a.brak.length || a.ile - b.ile).slice(0, 6);
   },
   studium_stan(d) { const s = {...this.meta('studium')}; if (d.stan) s[d.id] = d.stan; else delete s[d.id]; this.ust('meta', 'studium', s); },

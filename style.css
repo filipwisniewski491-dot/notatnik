@@ -261,4 +261,4 @@ body.pisanie .boczne{display:none}.boczne summary{min-height:44px;display:flex;a
 .osN{font-size:22px;font-weight:700;color:var(--akc);min-height:36px;padding:0;text-align:left;font-variant-numeric:tabular-nums}.ten .osN{color:var(--sz);font-size:17px}.os article{overflow-wrap:anywhere}.os article h3{font-size:18px;line-height:1.35;margin:2px 0 6px}.os article p{margin:0 0 8px;line-height:1.5}
 @media(min-width:760px){.osR{font-size:84px}.osK{min-height:220px}}
 /* Życiorysy czyta się jak opowieść: akapity bez kropek, źródło w osobnym wierszu. */
-#tresc.opow ul{list-style:none;padding-left:0}#tresc.opow li{margin:0 0 14px;line-height:1.6}#tresc.opow li>span:last-child{display:block;margin-top:2px}#tresc.opow h2:not(:first-of-type){margin-top:44px;padding-top:24px;border-top:1px solid var(--lin)}
+#tresc.opow ul{list-style:none;padding-left:0}#tresc.opow li{margin:0 0 14px;line-height:1.6}#tresc.opow li>span:last-child{display:block;margin-top:2px}#tresc.opow li.pow>span:last-child{display:none}#tresc.opow h2{margin-top:32px}#tresc.opow h2:first-child{margin-top:8px}

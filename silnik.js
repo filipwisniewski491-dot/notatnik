@@ -204,7 +204,8 @@ class Silnik {
   /* ---- drzewo myśli ---- */
   drzewo() {
     if (this._dr) return this._dr; const D = DRZEWO.map(([id, nazwa, g]) => ({id, nazwa, g: g.map(([i, n, s]) => ({id: i, nazwa: n, s: s.split(' ')}))}));
-    for (const [id, y] of this.D.galezie) { const pz = PRZENIES[id], x = pz && y.pien === pz[0] ? {...y, pien: 'grzechy', nazwa: pz[1] && y.nazwa === pz[1] ? pz[2] : y.nazwa} : y, st = D.flatMap(p => p.g).find(g => g.id === id); if (st) st.nazwa = x.nazwa; else { const naz = haslaGalezi(x.nazwa), sam = [...new Set((x.slowa || '').split(',').flatMap(s => { const h = haslaGalezi(s); return h.length === 1 ? h : []; }))]; D.find(p => p.id === x.pien)?.g.push({id, nazwa: x.nazwa, wlasna: true, moj: !!x.moj, slowa: x.slowa || '', sam: [...sam, ...naz.length === 1 ? naz : []].map(s => s.slice(1)), s: [...new Set([...naz, ...sam])]}); } }
+    for (const [id, y] of this.D.galezie) { const pz = PRZENIES[id], x = pz && y.pien === pz[0] ? {...y, pien: pz[3] || 'grzechy', nazwa: pz[1] && y.nazwa === pz[1] ? pz[2] : y.nazwa} : y, st = D.flatMap(p => p.g).find(g => g.id === id); if (st) st.nazwa = x.nazwa; else { const naz = x.pien === 'zyc' ? [] : haslaGalezi(x.nazwa), sam = [...new Set((x.slowa || '').split(',').flatMap(s => { const h = haslaGalezi(s); return h.length === 1 ? h : []; }))]; D.find(p => p.id === x.pien)?.g.push({id, nazwa: x.nazwa, wlasna: true, moj: !!x.moj, slowa: x.slowa || '', sam: [...sam, ...naz.length === 1 ? naz : []].map(s => s.slice(1)), s: [...new Set([...naz, ...sam])]}); } }
+    { const k = x => x.id === 'zyciorysy' ? '' : x.id; D.find(p => p.id === 'zyc')?.g.sort((a, b) => k(a) < k(b) ? -1 : 1); }  // osoby według nazwiska
     const lek = new Map(), cale = new Map(), dod = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
     for (const p of D) p.g = p.g.filter(g => !FILMOWY(g.id));
     for (const p of D) for (const g of p.g) for (let r of g.s) { let w = 1; if (r[0] === '!') { w = 2; r = r.slice(1); } if (r[0] === '=') dod(cale, r.slice(1), [g.id, w]); else dod(lek, r.slice(0, 3), [r, g.id, w]); }
@@ -227,7 +228,7 @@ class Silnik {
   pewne(n, dluga) {
     const L = this.punkty(n), wl = L.filter(x => x.p >= 500); if (wl.length) return wl.slice(0, 3).map(x => x.g);
     const et = L.filter(x => x.et); if (et.length) return et.filter(x => x.p >= et[0].p * .5).slice(0, 3).map(x => x.g);
-    const a = L[0], ok = x => this._gal.get(x.g).pien !== 'postacie' && x.moc >= 2 && x.p >= (dluga ? 12 : 5) && x.moc >= (dluga ? 4 : 2) && !(dluga && x.g === 'rozmowy'); if (!a || !ok(a)) return [];
+    const a = L[0], ok = x => !['postacie', 'zyc'].includes(this._gal.get(x.g).pien) && x.moc >= 2 && x.p >= (dluga ? 12 : 5) && x.moc >= (dluga ? 4 : 2) && !(dluga && x.g === 'rozmowy'); if (!a || !ok(a)) return [];
     const blisko = L.filter(x => x.p > a.p * .6); return blisko.length > 2 || !blisko.every(ok) ? [] : blisko.map(x => x.g);
   }
   galazN(n) { const p = this.D.galaz.get(n.guid); this.drzewo(); return p && this._gal.has(p) ? {id: p, pewna: true} : {id: this.propozycje(n)[0], pewna: false}; }

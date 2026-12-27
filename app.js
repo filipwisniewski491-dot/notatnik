@@ -182,6 +182,8 @@ function naTekst(k) {
     }
   })(k, 0); kon(); return lin.join('\n');
 }
+/* W życiorysie to samo źródło pod kolejnymi akapitami widać raz, pod ostatnim. Tylko wygląd: klasa nie trafia do zapisu (oczysc). */
+function razZrodlo() { const z = l => l?.querySelector(':scope > .r-1:last-child a')?.href; for (const l of document.querySelectorAll('#tresc.opow > ul > li')) if (z(l) && z(l) === z(l.nextElementSibling)) l.classList.add('pow'); }
 function oczysc(html) {  // tylko dozwolone znaczniki i atrybuty
   const zr = new DOMParser().parseFromString(html, 'text/html').body, ok = {B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', P: 'p', DIV: 'p', H1: 'h2', H2: 'h2', H3: 'h3', BLOCKQUOTE: 'blockquote', UL: 'ul', OL: 'ol', LI: 'li', BR: 'br', MARK: 'mark', A: 'a'};
   const wy = document.createElement('div');
@@ -264,7 +266,7 @@ async function otworz(g, zeSladem, kartka) {
   ${n.zrodlo ? `<div class="meta"><span>${esc(n.zrodlo)}</span>${n.url ? `<a href="${esc(n.app)}">Otwórz w JW Library</a><a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">jw.org</a>` : ''}</div>` : ''}
   <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść notatki" data-pusta="Zacznij pisać"></div></div>
   <div class="et${g ? '' : ' pust'}" id="et"></div><div class="boczne${g ? '' : ' pust'}" id="boczne"></div>${narzH(true)}`;
-  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); $('#tresc').classList.toggle('opow', !!n.stronaTematu && n.tytul === 'Życiorysy'); wys(); if (g) { etykiety(); boczne(); } czyPusta(); noweKroki(); $('#rozdziel')?.toggleAttribute('hidden', !g); if (kartka) { $('#nkart').hidden = !g; $('#nkart').onclick = bezp(() => czysta(true)); }
+  $('#tytul').value = n.stronaTematu && n.tytul === 'Życiorysy' ? PRZENIES.zyciorysy[2] : n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); $('#tresc').classList.toggle('opow', !!n.stronaTematu && !!stan.drzewo?.find(p => p.id === 'zyc')?.g.some(x => x.strona === n.guid)); razZrodlo(); wys(); if (g) { etykiety(); boczne(); } czyPusta(); noweKroki(); $('#rozdziel')?.toggleAttribute('hidden', !g); if (kartka) { $('#nkart').hidden = !g; $('#nkart').onclick = bezp(() => czysta(true)); }
   $('#wnast').onclick = e => { const b = e.target.closest('button'); if (!b || !celW) return; if (b.dataset.wx) { celW = null; return zolte(); } const ile = trafW().length; celW.i = (celW.i + +b.dataset.wn + ile) % ile; doSzukanego(); };
   if ($('#rozdziel')) $('#rozdziel').onclick = bezp(rozdziel); $('#nmenu').onclick = notatkaMenu; $('#nmenu').classList.toggle('bezn', !g);
   $('#skup').onclick = () => skupienie(!document.body.classList.contains('skup')); skupienie(document.body.classList.contains('skup'));
@@ -895,7 +897,7 @@ async function drzewoEkran() {
     if (x.wk) return kopieOkno(); if (x.art) { drzewoY = $('#edytor').scrollTop; return artykulyEkran(); } if (x.os) { drzewoY = $('#edytor').scrollTop; return osEkran(); } if (x.md) { await dzisKlik(x.md); if (x.md === 'otworz') powrot = 'drzewo'; return; }
     if (x.pien) { drzewoY = $('#edytor').scrollTop; dzialO = x.pien; return drzewoEkran(); } if (x.c === 'wroc') { dzialO = ''; await drzewoEkran(); $('#edytor').scrollTop = drzewoY; return; } if (x.c === 'wszystkie') return doListy({widok: 'wszystkie'});
     if (x.ost) { drzewoY = $('#edytor').scrollTop; await otworz(x.ost); powrot = 'drzewo'; return; } if (x.st) return x.st === 'studium' ? studiumEkran() : pytaniaEkran(x.st);
-    if (x.mysl) return nowaMysl(); if (x.gal === '?') return doGalezi(x.gal, x.nz); if (x.gal) { const s = $('#edytor').scrollTop, st = temat(x.gal).strona; if (st && ma) { if (!dzialO) drzewoY = s; ostTemat = x.gal; return tematEkran({gal: x.gal}); } await doTematu(x.gal); if (st) { powrot = 'drzewo'; if (!dzialO) drzewoY = s; } return; } if (x.prz) await zacznij('pien-' + x.prz); if (x.nowa) nowaGalaz(x.nowa === '1' ? '' : x.nowa, async id => { const g = temat(id), n = g.pewne + g.prop; drzewoY = $('#edytor').scrollTop; await doGalezi(id, g.nazwa); dymek(n ? `Dodano temat. Pasuje do niego ${notatek(n)}` : 'Dodano temat'); });
+    if (x.mysl) return nowaMysl(); if (x.gal === '?') return doGalezi(x.gal, x.nz); if (x.gal) { const s = $('#edytor').scrollTop, st = temat(x.gal).strona; if (st && ma && temat(x.gal).pien?.id !== 'zyc') { if (!dzialO) drzewoY = s; ostTemat = x.gal; return tematEkran({gal: x.gal}); } await doTematu(x.gal); if (st) { powrot = 'drzewo'; if (!dzialO) drzewoY = s; } return; } if (x.prz) await zacznij('pien-' + x.prz); if (x.nowa) nowaGalaz(x.nowa === '1' ? '' : x.nowa, async id => { const g = temat(id), n = g.pewne + g.prop; drzewoY = $('#edytor').scrollTop; await doGalezi(id, g.nazwa); dymek(n ? `Dodano temat. Pasuje do niego ${notatek(n)}` : 'Dodano temat'); });
   });
 }
 /* Nowy temat można dodać wszędzie tam, gdzie wybiera się temat. Dział jest podpowiedziany, żeby wystarczyły dwa dotknięcia. */
