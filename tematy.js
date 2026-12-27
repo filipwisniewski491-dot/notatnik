@@ -172,16 +172,28 @@ Object.assign(Silnik.prototype, {
   },
   /* ---- szukanie pojedynczych myśli ---- */
   /* Każda linia strony tematu osobno, razem z tematem, działem i podtytułem, żeby wynik prowadził prosto do myśli. */
+  /* Strona tematu jako wiersze [myśl, śródtytuł, podtytuł], bez niczego więcej, żeby samo policzenie myśli nic nie kosztowało. */
+  wierszeT(g, f) {
+    const st = this.stronaT(g), t = st ? this.n.get(st).tresc : ''; let sek = '', pod = '';
+    for (const l of t.split('\n')) { const x = l.replace(/^[•☐☑\s]+/, '').trim(); if (!x || g === 'potrzeby' && x.startsWith('Waga: ')) continue; if (SEKCJE.includes(x)) { sek = x; pod = ''; continue; } if (!/^\s*[•☐☑]/.test(l) && x.length < 90 && !/[.!?…]$/.test(x)) { pod = x; continue; } f(x, sek, pod); }
+  },
+  /* Ile różnych myśli jest w każdym temacie i dziale. Liczy się raz, a potem tylko dla stron, które się zmieniły. */
+  licznikT() {
+    const C = this._lic ||= new Map(), K = {}; for (const p of this.drzewo()) { const D = new Set(); for (const {id: g} of p.g) {
+      const st = this.stronaT(g); if (!st || g === 'sprawy') continue; const t = this.n.get(st).tresc; let c = C.get(g);
+      if (c?.t !== t) { const H = new Set(); this.wierszeT(g, x => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < x.length; i++) { const k = x.charCodeAt(i); a = Math.imul(a ^ k, 2654435761); b = Math.imul(b ^ k, 1597334677); } H.add((a >>> 0) * 2097152 + (b >>> 11)); }); C.set(g, c = {t, H: Float64Array.from(H)}); }
+      if (c.H.length) K[g] = c.H.length; for (const h of c.H) D.add(h); } if (D.size) K['#' + p.id] = D.size; }
+    return K;
+  },
+  /* Wiersze jednego tematu. Karty trudnych spraw mają własny ekran i nie mieszają się z myślami do przemówień. */
+  linieT(g) {
+    const C = this._ssz ||= new Map(), st = this.stronaT(g), t = st && g !== 'sprawy' ? this.n.get(st).tresc : '', c = C.get(g); if (c?.t === t && c.st === st) return c;
+    const L = [], P = new Map(); this.wierszeT(t ? g : '', (x, sek, pod) => { let wp = P.get(pod); if (!wp) P.set(pod, wp = new Set(slowa(pod))); L.push({x, sek, pod, g, st, n: normS(x), wp}); }); const w = {t, st, L}; C.set(g, w); return w;
+  },
   spisSlow() {
-    const C = this._ssz ||= new Map(); let zm = !this._sszI; this.drzewo();
-    for (const [g] of this.D.temat) {
-      if (g === 'sprawy') continue; // karty trudnych spraw mają własny ekran i nie mieszają się z myślami do przemówień
-      const st = this.stronaT(g), t = st ? this.n.get(st).tresc : '', c = C.get(g); if (c?.t === t && c.st === st) continue; zm = true; const L = []; let sek = '', pod = '';
-      for (const l of t.split('\n')) { const x = l.replace(/^[•☐☑\s]+/, '').trim(); if (!x || g === 'potrzeby' && x.startsWith('Waga: ')) continue; if (SEKCJE.includes(x)) { sek = x; pod = ''; continue; } if (!/^\s*[•☐☑]/.test(l) && x.length < 90 && !/[.!?…]$/.test(x)) { pod = x; continue; } L.push({x, sek, pod, g, st, n: normS(x), w: new Set(slowa(x)), wp: new Set(slowa(pod))}); }
-      C.set(g, {t, st, L});
-    }
-    const zyje = [...C.keys()].filter(g => this._gal.has(g) && this.stronaT(g)), kl = zyje.join(); if (kl !== this._sszK) { zm = true; this._sszK = kl; }
-    if (!zm) return this._sszI; const V = new Map(), W = []; for (const g of zyje) { const c = C.get(g), naz = new Set(slowa(this._gal.get(g)?.nazwa || '')); for (const l of c.L) { l.wt = naz; W.push(l); for (const w of l.w) { const y = V.get(w); if (y) y.push(l); else V.set(w, [l]); } } } return this._sszI = {V, W};
+    const C = this._ssz ||= new Map(); this.drzewo(); const zyje = [...this.D.temat.keys()].filter(g => g !== 'sprawy' && this._gal.has(g) && this.stronaT(g)), S = zyje.map(g => this.linieT(g));
+    const I = this._sszI; if (I && this._sszS.length === S.length && S.every((c, i) => c === this._sszS[i])) return I;
+    this._sszS = S; const V = new Map(), W = []; S.forEach((c, i) => { const naz = new Set(slowa(this._gal.get(zyje[i])?.nazwa || '')); for (const l of c.L) { l.wt = naz; W.push(l); for (const w of new Set(slowa(l.x))) { const y = V.get(w); if (y) y.push(l); else V.set(w, [l]); } } }); return this._sszI = {V, W};
   },
   /* Słowo wpisane → jego odmiany, wyrazy bliskie, a gdy nic nie pasuje, najbliższe słowo mimo literówki. */
   odmiany(w) {

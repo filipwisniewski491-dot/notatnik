@@ -713,13 +713,13 @@ let rodzT = 'm', zbT = null; const ileT = (k, n) => odm(n, ...RODZ_T[k].slice(1)
 const segT = (ile, ex = '') => `<div class="segT${ex ? ' cztery' : ''}" role="group" aria-label="Co pokazać">${Object.entries(RODZ_T).map(([k, r]) => `<button data-ro="${k}" aria-pressed="${rodzT === k}" class="${rodzT === k ? 'on' : ''}">${r[0]}${ile ? `<small>${ile[k].toLocaleString('pl-PL')}</small>` : ''}</button>`).join('')}${ex}</div>`;
 async function tematEkran(nowe) {
   if (nowe) zbT = {q: '', b: '', ile: 60, y: 0, ...nowe}; const z = zbT, g = z && z.gal && temat(z.gal); if (!g) return drzewoEkran(); pamietajTemat(g.id);
-  const W = silnik.spisSlow().W.filter(l => l.g === z.gal), S = poSekcjach(W, l => l.sek), artT = artykuly().L.filter(a => ['m', 'p', 'd'].some(k => a.R[k].some(x => x.w.some(l => l.g === z.gal)))); let AW = [], L = [];
+  const W = silnik.linieT(z.gal).L, S = poSekcjach(W, l => l.sek), ileA = new Set(W.flatMap(l => [...l.x.matchAll(ZRODLO)].map(idArt))).size; let AW = [], L = [], artT = null;  // same artykuły zbieram dopiero po dotknięciu kafelka
   await ekran('temat', `<div class="por tmt"><button class="link" data-c="wroc">‹ ${esc(dzialO ? g.pien.nazwa : 'Tematy')}</button><h1>${esc(g.nazwa)}</h1>
     ${OSIE.some(([k]) => k === z.gal) ? '<button class="gl szer" data-c="os">Pokaż oś czasu</button>' : ''}<div class="srt" role="group" aria-label="Śródtytuły"></div><input id="tm-q" type="search" placeholder="Szukaj tutaj" aria-label="Szukaj tutaj" autocorrect="off" value="${esc(z.q)}"><div id="tm-l"></div><button class="zw szer" data-c="strona">Otwórz całą stronę tematu</button></div>`);
   const rys = () => {
-    $('.tmt .srt').innerHTML = [['', 'Wszystko', W.length], ...S.map(([n, x]) => [n, n, x.length]), ...(artT.length ? [['art', 'Artykuły', artT.length]] : [])].map(([k, n, ile]) => `<button data-b="${esc(k)}" class="${z.b === k ? 'on' : ''}" aria-pressed="${z.b === k}">${esc(n)}<i>${ile.toLocaleString('pl-PL')}</i></button>`).join('');
+    $('.tmt .srt').innerHTML = [['', 'Wszystko', W.length], ...S.map(([n, x]) => [n, n, x.length]), ...(ileA ? [['art', 'Artykuły', ileA]] : [])].map(([k, n, ile]) => `<button data-b="${esc(k)}" class="${z.b === k ? 'on' : ''}" aria-pressed="${z.b === k}">${esc(n)}<i>${ile.toLocaleString('pl-PL')}</i></button>`).join('');
     const q = norm(z.q).split(/\s+/).filter(Boolean), wiec = n => n > z.ile ? `<button class="zw szer" data-c="wiec">Pokaż więcej (${(n - z.ile).toLocaleString('pl-PL')})</button>` : '';
-    if (z.b === 'art') { AW = artT.filter(a => q.every(s => a.n.includes(s))); $('#tm-l').innerHTML = AW.length ? `<div class="kaf dzi">${AW.slice(0, z.ile).map(kafelA).join('')}</div>${wiec(AW.length)}` : '<p class="male">Nie ma tu takiego artykułu.</p>'; return; }
+    if (z.b === 'art') { artT ||= artykuly().L.filter(a => ['m', 'p', 'd'].some(k => a.R[k].some(x => x.w.some(l => l.g === z.gal)))); AW = artT.filter(a => q.every(s => a.n.includes(s))); $('#tm-l').innerHTML = AW.length ? `<div class="kaf dzi">${AW.slice(0, z.ile).map(kafelA).join('')}</div>${wiec(AW.length)}` : '<p class="male">Nie ma tu takiego artykułu.</p>'; return; }
     L = S.filter(([n]) => !z.b || n === z.b).flatMap(([n, x]) => x.filter(l => q.every(s => l.n.includes(s))).map(l => [n, l]));
     let gl = '', pg = ''; $('#tm-l').innerHTML = L.length ? L.slice(0, z.ile).map(([a, l], i) => { let h = ''; if (a !== gl) { h += `<h2>${esc(a)}</h2>`; gl = a; pg = ''; } if (l.pod !== pg) { if (l.pod) h += `<h3>${esc(l.pod)}</h3>`; pg = l.pod; } return h + `<button class="mw" data-i="${i}"><span>${esc(l.x.replace(/(\s*↗)+\s*$/, ''))}</span></button>`; }).join('') + wiec(L.length) : '<p class="male">Nic tu nie pasuje do tego słowa.</p>';
   }; rys(); $('#edytor').scrollTop = z.y;
@@ -737,13 +737,14 @@ const poSekcjach = (W, sek) => SEKCJE.map(n => [n, W.filter(x => (SEKCJE.include
 /* Artykuły jako kafelki: myśli, przykłady i doświadczenia zebrane według źródła zapisanego przy każdej z nich. */
 const ZRODLO = /\((Strażnica|Przebudźcie się!)[ ,]+([^„()]{0,45}?)[, ]*„(.+?)”(?=(?:, (?:ak|s)\.[^)]*)?\))(?:, (?:ak|s)\.([^)]*))?\)/g;
 const MIES = [/stycz/, /lut/, /mar[zc]/, /kwie/, /\bmaj/, /czerw/, /lip/, /sierp/, /wrze/, /dziern/, /listop/, /grud/];
+const datArt = m => { const dz = m[2].trim(); return {dz, rok: +(dz.match(/(19|20)\d\d/) || [0])[0], mc: MIES.findIndex(r => r.test(dz.toLowerCase()))}; }, idArt = m => { const d = datArt(m); return [m[1], d.rok, d.mc, norm(m[3])].join('|'); };
 let artC = null, artZ = {q: '', rok: '', ile: 60, y: 0}, artA = null;
 function artykuly() {
   const Z = silnik.zbiorR(); if (artC?.W === Z.W) return artC; const A = new Map();
   for (const k of ['m', 'p', 'd']) for (const x of Z[k]) {
     const Zr = [...x.t.matchAll(ZRODLO)]; if (!Zr.length) continue; const txt = x.t.replace(ZRODLO, '').replace(/(\s*↗)+/g, '').trim(), kl = norm(txt);
     for (const m of Zr) {
-      const dz = m[2].trim(), rok = +(dz.match(/(19|20)\d\d/) || [0])[0], mc = MIES.findIndex(r => r.test(dz.toLowerCase())), id = [m[1], rok, mc, norm(m[3])].join('|');
+      const {dz, rok, mc} = datArt(m), id = idArt(m);
       let a = A.get(id); if (!a) A.set(id, a = {tyt: m[3], pub: m[1], dz, rok, mc, R: {m: new Map(), p: new Map(), d: new Map()}});
       const j = a.R[k].get(kl); if (j) j.w.push(...x.w.filter(l => !j.w.some(y => y.g === l.g))); else a.R[k].set(kl, {t: txt, ak: parseInt(m[4]) || 999, w: [...x.w]});
     }
@@ -874,7 +875,7 @@ const pamietajTemat = id => localStorage.setItem('ostTematy', JSON.stringify([id
 /* Drzewo myśli: w każdym dziale od razu widać trzy największe tematy. */
 const dzialyH = K => `<div class="dzialy">${stan.drzewo.map(p => { const G = p.g.filter(g => K[g.id]).sort((a, b) => K[b.id] - K[a.id]); return G.length ? `<section><button class="dnag" data-pien="${p.id}"><b>${esc(p.nazwa)}</b><small>${ileT(rodzT, G.reduce((s, g) => s + K[g.id], 0))}</small></button>${G.slice(0, 3).map(g => `<button class="dt" data-gal="${g.id}"><span>${esc(g.nazwa)}</span><i>${K[g.id].toLocaleString('pl-PL')}</i></button>`).join('')}<button class="link" data-pien="${p.id}">Wszystkie ${tematow(p.g.length)} ›</button></section>` : ''; }).join('')}</div>`;
 async function drzewoEkran() {
-  const ma = silnik.D.temat.size && silnik.zbiorR().W.length, inne = ma && rodzT !== 'm', K = {}; if (ma) for (const x of ['m', 'p', 'd'].flatMap(k => silnik.zbiorR()[k])) { for (const g of new Set(x.w.map(l => l.g))) K[g] = (K[g] || 0) + 1; for (const d of new Set(x.w.map(l => silnik.zbiorR().kol.get(l.g)[1]))) K['#' + d] = (K['#' + d] || 0) + 1; }
+  const K = silnik.licznikT(), ma = Object.keys(K).length > 0, inne = ma && rodzT !== 'm'; if (inne) { for (const k in K) delete K[k]; const Z = silnik.zbiorR(); for (const k of ['m', 'p', 'd']) for (const x of Z[k]) { for (const g of new Set(x.w.map(l => l.g))) K[g] = (K[g] || 0) + 1; for (const d of new Set(x.w.map(l => Z.kol.get(l.g)[1]))) K['#' + d] = (K['#' + d] || 0) + 1; } }
   const wszT = (n, t) => `<button class="wiersz" data-zb="1"><span><b>${t}</b><small>${ileT(rodzT, n || 0)}</small></span><i>›</i></button>`;
   const p = stan.drzewo.find(p => p.id === dzialO);
   if (p) await ekran('drzewo', `<div class="por drz"><button class="link" data-c="wroc">‹ Tematy</button><h1>${esc(p.nazwa)}</h1>${inne ? wszT(K['#' + p.id], 'Wszystkie z tego działu') + p.g.filter(g => K[g.id]).map(g => `<button class="wiersz" data-gal="${g.id}"><span><b>${esc(g.nazwa)}</b><small>${ileT(rodzT, K[g.id])}</small></span><i>›</i></button>`).join('') : p.g.map(galazW).join('')}<div class="pcz"><button class="zw" data-nowa="${p.id}">Nowy temat</button><button class="zw" data-prz="${p.id}">Przejrzyj notatki z tego działu</button></div></div>`);
