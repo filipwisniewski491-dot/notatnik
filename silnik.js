@@ -42,7 +42,7 @@ function wersety(t) { const w = new Map(); for (const m of (t || '').matchAll(WE
 /* Miejsca wersetów w tekście, razem z zakresem („Łuk. 22:42, 43”) i dalszymi adresami tej samej księgi („Ps. 15:1; 34:19”). */
 function wersetyW(t) {
   const wy = []; for (const m of t.matchAll(WERSET)) {
-    const pwt = /^Pr(awa)?\.?$/.test(m[1]) && /(?<!\p{L})Powt\p{L}*\.?\s$/iu.exec(t.slice(0, m.index)), b = pwt ? 5 : ksiega(m[1]); if (!b) continue; let i = pwt ? pwt.index : m.index, c = +m[2], w = +m[3], k = m.index + m[0].length;
+    const pwt = /^Pr(awa)?\.?$/.test(m[1]) && /(?<!\p{L})Powt\p{L}*\.?\s$/iu.exec(t.slice(0, m.index)), pnp = m[1] === 'Pieśniami' && /Pieśń nad\s$/u.exec(t.slice(0, m.index)), b = pwt ? 5 : pnp ? 22 : ksiega(m[1]); if (!b) continue; let i = (pwt || pnp || m).index, c = +m[2], w = +m[3], k = m.index + m[0].length;
     for (;;) {
       let x, W = [w]; while (W.length < 40 && (x = /^(\s?[-–]\s?|,\s?)(\d{1,3})(?![\d:]|\s?\p{L}{3})/u.exec(t.slice(k, k + 12))) && +x[2] > W.at(-1) && +x[2] <= 176) { if (x[1].includes(',')) W.push(+x[2]); else for (let q = W.at(-1) + 1; q <= +x[2]; q++) W.push(q); k += x[0].length; }
       let ost = w; while (W.includes(ost + 1)) ost++; wy.push({i, k, b, c, W, nazwa: `${KSIEGI[b - 1]} ${c}:${t.slice(t.indexOf(':', i) + 1, k)}`, ...adres('bible=' + bibl(b, c, w) + (ost > w ? '-' + bibl(b, c, ost) : ''))});
