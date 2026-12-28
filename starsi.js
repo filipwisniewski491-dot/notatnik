@@ -1,0 +1,98 @@
+'use strict';
+/* Spotkanie starszych: gotowe tematy ze wskazówkami i linkami, a z zaznaczonych powstaje agenda w PDF. Treść jest tylko w notatkach (meta „starsi”), tu jest sam ekran. */
+let stZ = {q: '', id: '', ag: false, y: 0};
+const starsiStan = () => { try { const s = JSON.parse(localStorage.getItem('starsi')); if (s?.L) return s; } catch {} return {L: [], zbor: '', data: '', uz: {}}; };
+const starsiPisz = s => localStorage.setItem('starsi', JSON.stringify(s));
+const DATA_PL = d => { const [r, m, k] = d.split('-').map(Number); return r && m && k ? `${k} ${['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'][m - 1]} ${r}` : ''; };
+const wersetSt = ([nazwa, b, c, W]) => ({b, c, W, nazwa, ...adres('bible=' + bibl(b, c, W[0]) + (W.length > 1 ? '-' + bibl(b, c, W.at(-1)) : ''))});
+async function starsiEkran() {
+  const D = silnik.meta('starsi')?.T, z = stZ;
+  if (!D) return ekran('starsi', `<div class="por pot"><h1>Spotkanie starszych</h1>${ZBOR_S('starsi')}<p>Tutaj pojawią się tematy na spotkanie starszych i agenda. Wczytaj najnowszą kopię notatek.</p></div>`);
+  if (z.ag) return agendaEkran(D); const t = z.id && D.find(x => x.id === z.id); if (t) return starsiTemat(t);
+  for (const x of D) x.n ||= norm([x.k, x.t, ...x.z.map(y => y[0]), ...x.b.map(y => y[0])].join(' '));
+  await ekran('starsi', `<div class="por pot sta"><h1>Spotkanie starszych</h1>${ZBOR_S('starsi')}<p class="male">Zaznacz tematy. Dotknij nazwy, żeby zobaczyć wskazówki i dodać wersety.</p><input id="po-q" type="search" placeholder="Na przykład: wózek, szkolenie, datki" aria-label="Szukaj tematu" autocorrect="off" value="${esc(z.q)}"><div id="po-l"></div></div>${pasekSt()}`);
+  const rys = () => {
+    const s = starsiStan(), wyb = new Set(s.L.map(x => x.id)), q = norm(z.q).split(/\s+/).filter(Boolean).map(w => w.length > 4 ? w.slice(0, -1) : w), W = D.filter(x => q.every(w => x.n.includes(w)));
+    if (q.length) W.sort((a, b) => q.filter(w => norm(b.t).includes(w)).length - q.filter(w => norm(a.t).includes(w)).length);
+    const w = x => `<div class="stw"><label><input type="checkbox" data-z="${esc(x.id)}" aria-label="Dodaj do agendy: ${esc(x.t)}"${wyb.has(x.id) ? ' checked' : ''}></label><button data-p="${esc(x.id)}"><span>${esc(x.t)}${s.uz?.[x.id] ? `<small>${esc(s.uz[x.id])}</small>` : ''}</span><i>›</i></button></div>`;
+    $('#po-l').innerHTML = `<p class="male" role="status">${odm(W.length, 'temat', 'tematy', 'tematów')}</p><div class="dzialy">${[...new Set(W.map(x => x.k))].map(k => `<section><h2>${esc(k)}</h2>${W.filter(x => x.k === k).map(w).join('')}</section>`).join('')}</div>`;
+  }; rys(); $('#edytor').scrollTop = z.y;
+  $('#po-q').oninput = e => { z.q = e.target.value.trim(); z.y = 0; rys(); };
+  $('.sta').onchange = e => { const id = e.target.dataset?.z; if (id) { starsiWybierz(id, e.target.checked); pasekSt(true); } };
+  $('.sta').onclick = bezp(async e => { const b = e.target.closest('button[data-p]'); if (b) { z.y = $('#edytor').scrollTop; z.id = b.dataset.p; return starsiEkran(); } }); pasekKlik();
+}
+function starsiWybierz(id, tak, zm) { const s = starsiStan(); let x = s.L.find(y => y.id === id); if (tak && !x) s.L.push(x = {id, min: 5, bez: [], w: []}); if (!tak) s.L = s.L.filter(y => y.id !== id); if (x && zm) zm(x); starsiPisz(s); }
+/* Pasek na dole: ile tematów i ile to potrwa. */
+function pasekSt(odswiez) {
+  const L = starsiStan().L, h = L.length ? `<span>${odm(L.length, 'temat', 'tematy', 'tematów')}, ${L.reduce((a, x) => a + x.min, 0)} min</span><button class="gl" data-ag="1">Agenda spotkania</button>` : '';
+  if (odswiez) { const p = $('#sta-p'); p.innerHTML = h; p.hidden = !h; return pasekKlik(); } return `<div id="sta-p" role="status"${h ? '' : ' hidden'}>${h}</div>`;
+}
+const pasekKlik = () => { const b = $('#sta-p [data-ag]'); if (b) b.onclick = bezp(async () => { if (!stZ.id) stZ.y = $('#edytor').scrollTop; stZ.ag = true; return starsiEkran(); }); };
+async function starsiTemat(t) {
+  const W = t.b.map(wersetSt), s0 = () => starsiStan().L.find(x => x.id === t.id), T = await Promise.all(W.map(w => trescWersetu(w).catch(() => '')));
+  const rys = async y => {
+    const s = s0();
+    await ekran('starsi', `<div class="por pot sta"><button class="link" data-c="wroc">‹ Tematy</button><h1>${esc(t.t)}</h1><p class="male">${esc(t.k)}</p>
+      <label class="stt"><input type="checkbox" data-t="1"${s ? ' checked' : ''}> <b>W agendzie</b></label>${s ? minutySt(s) : ''}
+      <h2>Na co zwrócić uwagę</h2>${t.z.map(([x, zr, u], i) => `<article class="stz"><label><input type="checkbox" data-h="${i}" aria-label="Wskazówka ${i + 1} w agendzie"${s && !s.bez.includes(x) ? ' checked' : ''}></label><div><p>${esc(x)}</p><a href="${esc(u)}" target="_blank" rel="noopener">${esc(zr)}</a></div></article>`).join('')}
+      ${W.length ? `<h2>Wersety do wyboru</h2>${W.map((w, i) => `<article class="stz"><label><input type="checkbox" data-w="${i}" aria-label="${esc(w.nazwa)} w agendzie"${s?.w.includes(w.nazwa) ? ' checked' : ''}></label><div><button class="wl" data-wi="${i}">${esc(w.nazwa)}</button>${T[i]}</div></article>`).join('')}` : ''}
+      <p class="male">Wskazówki to streszczenie wskazanych akapitów. Wybór tematów i wersetów jest opracowaniem.</p></div>${pasekSt()}`);
+    if (y) $('#edytor').scrollTop = y; pasekKlik();
+    $('.sta').onchange = bezp(async e => {
+      const d = e.target.dataset, on = e.target.checked, bylo = !!s0(); if (e.target.type !== 'checkbox') return;
+      if (d.t) starsiWybierz(t.id, on);
+      else starsiWybierz(t.id, true, x => { if (!bylo) x.bez = d.h ? t.z.map(q => q[0]) : []; if (d.h) x.bez = on ? x.bez.filter(q => q !== t.z[d.h][0]) : [...x.bez, t.z[d.h][0]]; else { const n = W[d.w].nazwa; x.w = on ? [...x.w, n] : x.w.filter(q => q !== n); } });
+      return rys($('#edytor').scrollTop);
+    });
+    $('.sta').onclick = bezp(async e => {
+      const b = e.target.closest('button'); if (!b) return; if (b.dataset.wi) return pokazWerset(W[b.dataset.wi]); if (b.dataset.c === 'wroc') { stZ.id = ''; return starsiEkran(); }
+      if (b.dataset.m) { starsiWybierz(t.id, true, x => { x.min = Math.max(1, zmMin(x.min, +b.dataset.m)); }); return rys($('#edytor').scrollTop); }
+    });
+  }; await rys();
+}
+const zmMin = (m, d) => d > 0 ? (m < 5 ? 5 : m + 5) : m > 5 ? m - 5 : m - 1;
+const minutySt = x => `<div class="stm" role="group" aria-label="Czas"><button data-m="-1" data-id="${esc(x.id)}" aria-label="Krócej">−</button><b>${x.min} min</b><button data-m="1" data-id="${esc(x.id)}" aria-label="Dłużej">+</button></div>`;
+async function agendaEkran(D) {
+  const M = new Map(D.map(t => [t.id, t])); let s = starsiStan(); if (s.L.some(x => !M.has(x.id))) { s.L = s.L.filter(x => M.has(x.id)); starsiPisz(s); }
+  if (!s.L.length) { stZ.ag = false; return starsiEkran(); }
+  await ekran('starsi', `<div class="por pot sta"><button class="link" data-c="wroc">‹ Tematy</button><h1>Agenda spotkania</h1><div class="stp"><label>Zbór<input id="st-z" value="${esc(s.zbor || '')}" autocorrect="off"></label><label>Data<input id="st-d" type="date" value="${esc(s.data || '')}"></label></div><p class="male">${odm(s.L.length, 'temat', 'tematy', 'tematów')}, razem ${s.L.reduce((a, x) => a + x.min, 0)} min</p>
+    ${s.L.map((x, i) => { const t = M.get(x.id), n = t.z.filter(q => !x.bez.includes(q[0])).length; return `<article><button class="wl" data-p="${esc(x.id)}">${i + 1}. ${esc(t.t)}</button><small>${odm(n, 'wskazówka', 'wskazówki', 'wskazówek')}${x.w.length ? ', ' + odm(x.w.length, 'werset', 'wersety', 'wersetów') : ''}</small><div class="stn">${minutySt(x)}<button data-g="-1" data-id="${esc(x.id)}" aria-label="Wyżej"${i ? '' : ' disabled'}>↑</button><button data-g="1" data-id="${esc(x.id)}" aria-label="Niżej"${i < s.L.length - 1 ? '' : ' disabled'}>↓</button><button data-u="${esc(x.id)}" aria-label="Usuń z agendy">×</button></div></article>`; }).join('')}
+    <div id="st-pdf"></div><button class="zw szer" data-c="czysc">Wyczyść agendę</button></div>`);
+  oddajPlik($('#st-pdf'), 'Utwórz PDF', async () => { const a = starsiStan(), dane = await agendaPDF(a, M); return {dane, nazwa: `Agenda spotkania${a.data ? ' ' + a.data : ''}.pdf`}; }, async () => { const a = starsiStan(); a.uz ||= {}; for (const x of a.L) a.uz[x.id] = 'Było: ' + ([a.zbor, DATA_PL(a.data || new Date().toLocaleDateString('sv'))].filter(Boolean).join(', ')); starsiPisz(a); });
+  const odN = f => { const y = $('#edytor').scrollTop; s = starsiStan(); f(s); starsiPisz(s); return agendaEkran(D).then(() => { $('#edytor').scrollTop = y; }); };
+  $('#st-z').onchange = e => odN(a => { a.zbor = e.target.value.trim(); }); $('#st-d').onchange = e => odN(a => { a.data = e.target.value; });
+  $('.sta').onclick = bezp(async e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset, i = s.L.findIndex(x => x.id === (d.id || d.u));
+    if (d.c === 'wroc') { stZ.ag = false; stZ.id = ''; return starsiEkran(); } if (d.p) { stZ.ag = false; stZ.id = d.p; return starsiEkran(); }
+    if (d.c === 'czysc') return b.dataset.pewny ? odN(a => { a.L = []; }) : void (b.dataset.pewny = 1, b.textContent = 'Na pewno wyczyścić? Dotknij jeszcze raz');
+    if (d.m) return odN(a => { a.L[i].min = Math.max(1, zmMin(a.L[i].min, +d.m)); }); if (d.g) return odN(a => { const [x] = a.L.splice(i, 1); a.L.splice(i + +d.g, 0, x); }); if (d.u) return odN(a => { a.L.splice(i, 1); });
+  });
+}
+/* PDF powstaje tutaj, a nie przez drukowanie, bo wydruk na iPhonie gubi klikalne linki. */
+async function agendaPDF(s, M) {
+  const F = await (agendaPDF.f ||= fetch('czcionki/agenda.json').then(r => { if (!r.ok) throw Error('Nie udało się wczytać kroju pisma.'); return r.json(); }).catch(e => { agendaPDF.f = null; throw e; })), Z = new Map([...F.z].map((c, i) => [c, [F.g[i], F.w[i]]]));
+  const P = [], SZ = 595, WY = 842, L = 54, SR = SZ - 2 * L; let str, y;
+  const cz = t => [...String(t).replace(/[‛’‘]/g, '’').replace(/[\s ]+/g, ' ').trim()].filter(c => Z.has(c)).join(''), szer = (t, r) => [...t].reduce((a, c) => a + Z.get(c)[1], 0) * r / 1000, hex = t => [...t].map(c => Z.get(c)[0].toString(16).padStart(4, '0')).join('');
+  const nowa = () => { P.push(str = {o: '', a: []}); y = WY - 56; }; nowa();
+  const linia = (t, x, yy, r, o = {}) => { str.o += `BT /F ${r} Tf ${o.k || '0.13 0.13 0.13'} rg ${o.b ? `${o.k || '0.13 0.13 0.13'} RG ${(r * .035).toFixed(2)} w 2 Tr` : '0 Tr'} 1 0 0 1 ${x.toFixed(1)} ${yy.toFixed(1)} Tm <${hex(t)}> Tj ET\n`; if (o.u) { const w = szer(t, r); str.o += `${o.k} RG 0.5 w ${x.toFixed(1)} ${(yy - 1.8).toFixed(1)} m ${(x + w).toFixed(1)} ${(yy - 1.8).toFixed(1)} l S\n`; str.a.push([x, yy - 4, x + w, yy + r, o.u]); } };
+  const lam = (t, r, w) => { const O = []; let l = ''; for (const s of cz(t).split(' ')) { if (l && szer(l + ' ' + s, r) > w) { O.push(l); l = s; } else l = l ? l + ' ' + s : s; } if (l) O.push(l); return O; };
+  const blok = (t, r, o = {}) => { const x = L + (o.x || 0), l = lam(t, r, o.w || SR - (o.x || 0)), h = r * 1.42; if (o.razem && y - h * Math.min(l.length, 4) - o.razem < 60) nowa(); for (const q of l) { if (y - h < 56) nowa(); y -= h; linia(q, x, y, r, o); } y -= o.po || 0; };
+  const AK = '0.55 0.11 0.25', SZARY = '0.4 0.4 0.4', razem = s.L.reduce((a, x) => a + x.min, 0);
+  blok('Agenda spotkania', 23, {b: 1, po: 3}); blok([s.zbor && 'Zbór: ' + s.zbor, DATA_PL(s.data || ''), `Czas: ${razem} min`].filter(Boolean).join('   •   '), 11, {k: SZARY, po: 4}); blok('Prosimy zapoznać się ze źródłami przed spotkaniem. Wystarczy dotknąć podkreślonego tekstu.', 11, {k: SZARY, po: 10});
+  for (const [i, x] of s.L.entries()) {
+    const t = M.get(x.id), m = `${x.min} min`, r = 14.5; if (y < 150) nowa(); const yp = y, st = str; blok(`${i + 1}. ${t.t}`, r, {b: 1, w: SR - 60, razem: 60, po: 5}); const yy = (str === st ? yp : WY - 56) - r * 1.42; linia(m, SZ - L - szer(m, 11.5), yy, 11.5, {k: SZARY});
+    for (const [tx, zr, u] of t.z.filter(q => !x.bez.includes(q[0]))) { blok('•', 11.5, {razem: 30}); y += 11.5 * 1.42; blok(tx, 11.5, {x: 13, razem: 16, po: 1}); blok(zr, 10.5, {x: 13, k: AK, u, po: 6}); }
+    for (const v of t.b.filter(q => x.w.includes(q[0]))) { const w = wersetSt(v), T = (await Promise.all(w.W.slice(0, 20).map(async n => [n, await Biblia.werset(w.b, w.c, n)]))).filter(q => q[1]); blok(w.nazwa, 11.5, {x: 13, k: AK, u: w.url, razem: 30, po: 1}); if (T.length) blok(T.map(([n, q]) => (T.length > 1 ? n + ' ' : '') + q.t.replace(/\*/g, '')).join(' '), 11, {x: 13, k: '0.25 0.25 0.25', po: 6}); else y -= 5; }
+    y -= 10;
+  }
+  P.forEach((p, i) => { str = p; linia('Tylko dla grona starszych', L, 34, 9, {k: SZARY}); const n = `${i + 1} / ${P.length}`; linia(n, SZ - L - szer(n, 9), 34, 9, {k: SZARY}); });
+  const E = new TextEncoder(), C = []; let dl = 0; const poz = [], dod = b => { b = typeof b === 'string' ? E.encode(b) : b; C.push(b); dl += b.length; }, ob = (n, ...b) => { poz[n] = dl; dod(`${n} 0 obj\n`); b.forEach(dod); dod('\nendobj\n'); }, ttf = Uint8Array.from(atob(F.ttf), c => c.charCodeAt(0));
+  const uni = [...Z].map(([c, [g]]) => `<${g.toString(16).padStart(4, '0')}> <${c.charCodeAt(0).toString(16).padStart(4, '0')}>`), cm = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /U def /CMapType 2 def 1 begincodespacerange <0000> <ffff> endcodespacerange\n${Array.from({length: Math.ceil(uni.length / 100)}, (_, i) => { const u = uni.slice(i * 100, i * 100 + 100); return `${u.length} beginbfchar\n${u.join('\n')}\nendbfchar`; }).join('\n')}\nendcmap CMapName currentdict /CMap defineresource pop end end`;
+  let nr = 9; const nS = P.map(() => nr++), nT = P.map(() => nr++), nA = P.map(p => p.a.map(() => nr++)), utf = t => 'FEFF' + [...t].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
+  dod('%PDF-1.5\n'); dod(new Uint8Array([37, 226, 227, 207, 211, 10])); ob(1, '<</Type/Catalog/Pages 2 0 R/Lang(pl)>>'); ob(2, `<</Type/Pages/Count ${P.length}/Kids[${nS.map(n => n + ' 0 R').join(' ')}]>>`);
+  ob(3, '<</Type/Font/Subtype/Type0/BaseFont/AAAAAA+NAgenda/Encoding/Identity-H/DescendantFonts[4 0 R]/ToUnicode 7 0 R>>'); ob(4, `<</Type/Font/Subtype/CIDFontType2/BaseFont/AAAAAA+NAgenda/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor 5 0 R/CIDToGIDMap/Identity/DW 500/W[${[...Z.values()].map(([g, w]) => `${g}[${w}]`).join(' ')}]>>`);
+  ob(5, `<</Type/FontDescriptor/FontName/AAAAAA+NAgenda/Flags 4/FontBBox[${F.bb.join(' ')}]/ItalicAngle 0/Ascent ${F.asc}/Descent ${F.desc}/CapHeight 720/StemV 80/FontFile2 6 0 R>>`); ob(6, `<</Length ${ttf.length}/Length1 ${ttf.length}>>\nstream\n`, ttf, '\nendstream'); ob(7, `<</Length ${cm.length}>>\nstream\n${cm}\nendstream`); ob(8, `<</Title<${utf('Agenda spotkania')}>/Creator(Notatnik)>>`);
+  P.forEach((p, i) => { ob(nS[i], `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${SZ} ${WY}]/Resources<</Font<</F 3 0 R>>>>/Contents ${nT[i]} 0 R/Annots[${nA[i].map(n => n + ' 0 R').join(' ')}]>>`); ob(nT[i], `<</Length ${p.o.length}>>\nstream\n${p.o}\nendstream`); p.a.forEach(([a, b, c, d, u], j) => ob(nA[i][j], `<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[${[a, b, c, d].map(v => v.toFixed(1)).join(' ')}]/A<</S/URI/URI(${encodeURI(u).replace(/[()\\]/g, '\\$&')})>>>>`)); });
+  const x0 = dl; dod(`xref\n0 ${nr}\n0000000000 65535 f \n${Array.from({length: nr - 1}, (_, i) => String(poz[i + 1]).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${nr}/Root 1 0 R/Info 8 0 R>>\nstartxref\n${x0}\n%%EOF`);
+  const w = new Uint8Array(dl); let o = 0; for (const b of C) { w.set(b, o); o += b.length; } return w;
+}

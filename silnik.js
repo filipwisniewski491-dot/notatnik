@@ -401,6 +401,7 @@ class Silnik {
     if (!this.raw) { const zb = czytajZip(ichBaza); this.raw = this.czytajBaze(await zPliku(zb.get('userData.db'))); this.baza = ichBaza; this.pliki.baza = ichBaza; for (const m of MAGAZYNY) for (const [k, v] of T(m)) this.ust(m, k, v); return {}; }
     if (ichMeta.mowy) { const M = new Map((this.meta('mowy') || []).map(m => [m.id, m])); for (const m of ichMeta.mowy) if (!(czas(M.get(m.id)?.kiedy) >= czas(m.kiedy))) M.set(m.id, m); this.ust('meta', 'mowy', [...M.values()]); }
     if (ichMeta.wyglosz) { const M = new Map((this.meta('wyglosz') || []).map(m => [m.id, m])); for (const m of ichMeta.wyglosz) if (!(czas(M.get(m.id)?.zm) >= czas(m.zm))) M.set(m.id, m); this.ust('meta', 'wyglosz', [...M.values()]); }
+    if (ichMeta.starsi && !(czas(this.meta('starsi')?.kiedy) >= czas(ichMeta.starsi.kiedy))) this.ust('meta', 'starsi', ichMeta.starsi);
     if (ichMeta.przen) this.ust('meta', 'przen', [...new Set([...(this.meta('przen') || []), ...ichMeta.przen])]);
     if (ichMeta.studium) this.ust('meta', 'studium', {...ichMeta.studium, ...this.meta('studium')});
     // Starsza kopia nie przywraca dawnych stron „Filmy…”.
