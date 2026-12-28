@@ -260,7 +260,7 @@ Object.assign(Silnik.prototype, {
     if (z[0]) K.push(z[0].nazwa); const w = this.nowyT(t, n.tytul); if (w) K.push(w); return K.find(x => ![...this._gal.values()].some(g => normS(g.nazwa) === normS(x))) || '';
   },
   /* Gdzie cała notatka już jest dopisana. Poznaje po odnośniku ↗ do niej. */
-  gdzieCala(g) { const L = []; for (const [gal, st] of this.D.temat) if (this.n.has(st) && new RegExp(`data-note="${g}"[^>]*>↗`).test(this.D.bogata.get(st)?.html || '')) L.push(gal); return L; },
+  gdzieCala(g) { const L = []; for (const [gal, st] of this.D.temat) if (this.n.has(st) && this.D.bogata.has(st) && wskB(this.D.bogata.get(st)).includes(g) && new RegExp(`data-note="${g}"[^>]*>↗`).test(this.D.bogata.get(st)?.html || '')) L.push(gal); return L; },
   /* Tematy dodane przez użytkownika, których nazwa albo słowa pokrewne padają w myśli. */
   mojeTematy(t, T = []) { const bl = new Set(T.filter(x => x.s > T[0].s * .7).slice(0, 4).map(x => x.g)); return this.propozycje({ne: '', nt: '', nc: normS(t), k: null}).filter(g => this._gal.get(g)?.moj && (!this.stronaT(g) || bl.has(g))); },
   /* Plan rozdzielenia jednej notatki: każda myśl osobno, z tematami albo z powtórką, która już gdzieś jest. */
@@ -303,7 +303,9 @@ Object.assign(Silnik.prototype, {
   spisSlow() {
     const C = this._ssz ||= new Map(); this.drzewo(); const zyje = [...this.D.temat.keys()].filter(g => g !== 'sprawy' && this._gal.has(g) && this.stronaT(g)), S = zyje.map(g => this.linieT(g));
     const I = this._sszI; if (I && this._sszS.length === S.length && S.every((c, i) => c === this._sszS[i])) return I;
-    this._sszS = S; const V = new Map(), W = []; S.forEach((c, i) => { const naz = new Set(slowa(this._gal.get(zyje[i])?.nazwa || '')); for (const l of c.L) { l.wt = naz; W.push(l); for (const w of new Set(slowa(l.x))) { const y = V.get(w); if (y) y.push(l); else V.set(w, [l]); } } }); return this._sszI = {V, W};
+    this._sszS = S; const W = []; S.forEach((c, i) => { const naz = new Set(slowa(this._gal.get(zyje[i])?.nazwa || '')); for (const l of c.L) { l.wt = naz; W.push(l); } });
+    // Spis słów potrzebny jest dopiero przy szukaniu.
+    let V = null; return this._sszI = {W, get V() { if (!V) { V = new Map(); for (const l of W) for (const w of new Set(l.n.match(/[a-z0-9]{2,}/g) || [])) { const y = V.get(w); if (y) y.push(l); else V.set(w, [l]); } } return V; }};
   },
   /* Słowo wpisane → jego odmiany, wyrazy bliskie, a gdy nic nie pasuje, najbliższe słowo mimo literówki. */
   odmiany(w) {

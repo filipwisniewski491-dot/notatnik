@@ -17,7 +17,15 @@ const NAZWY = {nwtsty: 'Biblia do studium', nwt: 'Biblia (Nowy Świat)', bi12: '
 const FILMOWY = id => /^f-/.test(id);
 const MAGAZYNY = ['meta', 'edycja', 'etyk', 'etyk_usun', 'bogata', 'przypiete', 'dzial', 'historia', 'kosz', 'galaz', 'przejrzane', 'galezie', 'temat', 'etgal', 'szkice', 'wyklady'];
 
-const normS = s => (s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+const normW = s => (s || '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+/* To samo co normW, tylko kilka razy szybciej: każdy znak przeliczam raz i zapamiętuję w tabeli. Rzadkie znaki, których nie da się liczyć osobno, idą przez normW. */
+const NS_T = new Uint16Array(65536).fill(65534), nsZnak = c => { const z = String.fromCharCode(c); if (!c || c >= 0xD800 && c < 0xE000 || c === 0x3A3 || c > 65500) return NS_T[c] = 65535; if (/\s/.test(z)) return NS_T[c] = 32; const r = z.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, ''); return NS_T[c] = !r ? 0 : r.length > 1 ? 65535 : /\s/.test(r) ? 32 : r.charCodeAt(0); };
+let nsB = new Uint16Array(4096);
+const normS = s => {
+  if (!s) return ''; const n = s.length; if (nsB.length < n) nsB = new Uint16Array(n * 2); const B = nsB; let j = 0, odst = true, inny = false;
+  for (let i = 0; i < n; i++) { const c = s.charCodeAt(i); let r = NS_T[c]; if (r === 65534) r = nsZnak(c); if (r === 65535) return normW(s); if (r === 32) { if (odst) { inny = true; continue; } odst = true; } else if (r === 0) { inny = true; continue; } else odst = false; if (r !== c) inny = true; B[j++] = r; }
+  if (j && odst) { j--; inny = true; } if (!inny) return s; if (j <= 8192) return String.fromCharCode.apply(null, B.subarray(0, j)); let w = ''; for (let i = 0; i < j; i += 8192) w += String.fromCharCode.apply(null, B.subarray(i, Math.min(j, i + 8192))); return w;
+};
 const teraz = () => new Date().toISOString().slice(0, 19) + 'Z';
 const czas = s => { const t = Date.parse((s || '').replace(/([+-]\d\d)(\d\d)$/, '$1:$2')); return isNaN(t) ? 0 : t; };
 const slowa = s => normS(s).match(/[a-z0-9]{2,}/g) || [];
@@ -41,6 +49,7 @@ function ksiega(tok) {
 function wersety(t) { const w = new Map(); for (const m of (t || '').matchAll(WERSET)) { const b = ksiega(m[1]); if (b) w.set([b, m[2], m[3]].join(), {nazwa: `${KSIEGI[b - 1]} ${m[2]}:${m[3]}`, ...adres('bible=' + bibl(b, m[2], m[3]))}); } return [...w.values()].slice(0, 40); }
 /* Miejsca wersetów w tekście, razem z zakresem („Łuk. 22:42, 43”) i dalszymi adresami tej samej księgi („Ps. 15:1; 34:19”). */
 function wersetyW(t) {
+  if (!t || !/\d:\d/.test(t)) return [];
   const wy = []; for (const m of t.matchAll(WERSET)) {
     const pwt = /^Pr(awa)?\.?$/.test(m[1]) && /(?<!\p{L})Powt\p{L}*\.?\s$/iu.exec(t.slice(0, m.index)), pnp = m[1] === 'Pieśniami' && /Pieśń nad\s$/u.exec(t.slice(0, m.index)), b = pwt ? 5 : pnp ? 22 : ksiega(m[1]); if (!b) continue; let i = (pwt || pnp || m).index, c = +m[2], w = +m[3], k = m.index + m[0].length;
     for (;;) {
@@ -112,18 +121,16 @@ class MagazynIDB {
     for (let i = 0; ; i++) try { if (!this.db) await this.polacz(); return await f(); }
       catch (e) { if (i >= ile || e?.name === 'QuotaExceededError' || e?.name === 'DataCloneError') throw e; try { this.db?.close(); } catch {} this.db = null; await new Promise(r => setTimeout(r, 300 * 2 ** i)); }
   }
-  async porcjami(p, f) {
-    const kon = p + '/\uffff', z = r => new Promise((ok, zle) => { r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); }); let od = p + '/', ile = 40, pierwszy = true;
-    for (;;) {
-      const r = IDBKeyRange.bound(od, kon, !pierwszy); let k, w;
-      try { [k, w] = await this.uparcie(() => { const s = this.db.transaction('kv').objectStore('kv'); return Promise.all([z(s.getAllKeys(r, ile)), z(s.getAll(r, ile))]); }, ile > 1 ? 2 : 5); } catch (e) { if (ile === 1) throw e; ile = ile > 5 ? 5 : 1; continue; }
-      for (let i = 0; i < k.length; i++) f(k[i], w[i], k[i].slice(p.length + 1)); if (k.length < ile) return; od = k[k.length - 1]; pierwszy = false;
-    }
+  /* K: klucze tego działu po kolei. Następna porcja czyta się już wtedy, gdy poprzednia jest rozpakowywana. */
+  async porcjami(p, f, K) {
+    const z = r => new Promise((ok, zle) => { r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); }); let ile = 40;
+    const czytaj = async (i, n) => { for (;;) { const C = K.slice(i, i + n); try { const r = IDBKeyRange.bound(C[0], C.at(-1)), w = await this.uparcie(() => z(this.db.transaction('kv').objectStore('kv').getAll(r)), n > 1 ? 2 : 5); if (w.length !== C.length) throw Error('Pamięć urządzenia zmieniła się w trakcie czytania.'); return [C, w]; } catch (e) { if (n === 1) throw e; ile = n = n > 5 ? 5 : 1; } } };
+    for (let i = 0, nast = K.length && czytaj(0, ile); i < K.length;) { const [C, w] = await nast; i += C.length; if (i < K.length) { nast = czytaj(i, ile); nast.catch(() => {}); } for (let j = 0; j < C.length; j++) f(C[j], w[j], C[j].slice(p.length + 1)); }
   }
   /* Każda wczytana kopia zostawia poprzednie wersje stron tematów i ich zbędne dublety. Gdyby przy starcie trafiały wszystkie do pamięci, telefon zamykałby Notatnik.
      Pomijam je już przy czytaniu, a chwilę po otwarciu przenoszę do „arch/…”: zostają na urządzeniu, ale start, kopie i łączenie urządzeń ich nie ruszają. */
   async otworz() {
-    const K = await this.uparcie(() => new Promise((ok, zle) => { const r = this.db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); })), W = [], jest = new Set(K.map(k => k.slice(0, k.indexOf('/'))));
+    const K = await this.uparcie(() => new Promise((ok, zle) => { const r = this.db.transaction('kv').objectStore('kv').getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => zle(r.error); })), W = [], jest = new Map(); for (const k of K) { const p = k.slice(0, k.indexOf('/')); if (p === 'arch') continue; const L = jest.get(p); if (L) L.push(k); else jest.set(p, [k]); }
     this.arch = new Set(K.filter(k => k.startsWith('arch/')).map(k => k.slice(5))); const strony = new Set(), zywe = new Set(), znik = new Set(), groby = new Map(), H = new Map(), A = this.doArch = [], dod = (k, v) => W.push([k, v]);
     const F = {
       temat: (k, v) => { strony.add(v); dod(k, v); },
@@ -132,7 +139,7 @@ class MagazynIDB {
       historia: (k, h) => { if (!/^przed nowym układem|^wersja z (tego|drugiego) urządzenia \(/.test(h.powod)) return dod(k, h); const x = H.get(h.guid); if (!x) return H.set(h.guid, [k, h]); if (x[1].kiedy < h.kiedy) { A.push(x[0]); H.set(h.guid, [k, h]); } else A.push(k); },
       bogata: (k, v, g) => { if (znik.has(g)) A.push(k); else dod(k, Bogata.z(v)); }
     };
-    for (const p of [...Object.keys(F), ...[...jest].filter(p => p !== 'arch' && !F[p])]) if (jest.has(p)) await this.porcjami(p, F[p] || dod);
+    for (const p of [...Object.keys(F), ...[...jest.keys()].filter(p => !F[p])]) if (jest.has(p)) await this.porcjami(p, F[p] || dod, jest.get(p));
     for (const [k, h] of H.values()) dod(k, h); for (const k of A) if (!k.startsWith('edycja/')) this.arch.add(k); return W;
   }
   async archiwum() {
@@ -151,12 +158,14 @@ class MagazynIDB {
 
 /* Własna gałąź: pomija słowa obecne niemal wszędzie; przy kilku słowach jedno trafienie w treści nie wystarcza. */
 function haslaGalezi(nazwa) { const W = slowa(nazwa).filter(w => w.length >= 4), R = W.filter(w => !/^(jehow|jezus|bibli|bogie|bozy|boza|boze|chrystus|notat|werset|jest|ktor|jako|przez|dlacz)/.test(w)); const u = [...new Set((R.length ? R : W).map(w => /.{5}osc$/.test(w) ? w.slice(0, -3) : rdzen(w)))]; return u.map(w => (u.length > 1 ? '' : '!') + w); }
+const BEZ_H = {sam: [], zl: []};
 class Silnik {
   constructor(SQL, mag) { this.SQL = SQL; this.mag = mag; this.op = new Map(); this.pliki = {}; this.D = Object.fromEntries(MAGAZYNY.map(m => [m, new Map()])); this.n = new Map(); this.tagi = new Set(); this.raw = null; this.cofka = null; }
-  async start() {
+  async start(SQL) {
+    const baza = this.mag.plik('baza').then(async b => [b, b && await zPliku(czytajZip(b).get('userData.db'))]); baza.catch(() => {});
     for (const [k, v] of await this.mag.otworz()) { const i = k.indexOf('/'); this.D[k.slice(0, i)]?.set(k.slice(i + 1), v); }
     for (const [g, b] of this.D.bogata) { const e = this.D.edycja.get(g); if (e && b.tekst === e.tresc) b.tekst = e.tresc; }  // jeden napis w pamięci zamiast dwóch takich samych
-    const b = await this.mag.plik('baza'); if (b) { this.baza = b; this.raw = this.czytajBaze(await zPliku(czytajZip(b).get('userData.db'))); this.zbuduj(); }
+    const [b, d] = await baza; if (SQL) this.SQL = await SQL; if (b) { this.baza = b; this.raw = this.czytajBaze(d, true); this.zbuduj(); }
   }
   ust(m, k, v) { if (m === 'bogata') v = Bogata.z(v); v === undefined ? this.D[m].delete(k) : this.D[m].set(k, v); this.op.set(m + '/' + k, v); }
   meta(k) { return this.D.meta.get(k); }
@@ -164,11 +173,11 @@ class Silnik {
   async utrwal() { const op = this.op, pl = this.pliki; if (!op.size && !Object.keys(pl).length) return; this.op = new Map(); this.pliki = {}; try { await this.mag.pisz(op, pl); } catch (e) { this.op = new Map([...op, ...this.op]); this.pliki = {...pl, ...this.pliki}; throw Error('Nie udało się zapisać w pamięci urządzenia: ' + (e?.message || e)); } }
 
   /* ---- odczyt kopii JW Library ---- */
-  czytajBaze(u8) {
+  czytajBaze(u8, znana) {
     let db; const W = {noty: new Map(), tagi: new Set(), ost: ''};
     try {
       db = new this.SQL.Database(u8); const kol = t => (db.exec(`PRAGMA table_info(${t})`)[0]?.values || []).map(r => r[1]);
-      if (db.exec('PRAGMA integrity_check')[0].values[0][0] !== 'ok') throw Error('Baza w tej kopii jest uszkodzona.');
+      if (!znana && db.exec('PRAGMA integrity_check')[0].values[0][0] !== 'ok') throw Error('Baza w tej kopii jest uszkodzona.');
       if (!['Guid', 'Title', 'Content', 'LastModified', 'Created', 'BlockType'].every(k => kol('Note').includes(k)) || !KOL_LOK.every(k => kol('Location').includes(k))) throw Error('Ta kopia pochodzi z wersji JW Library, której Notatnik nie zna. Zaktualizuj JW Library i zrób nową kopię.');
       W.ost = db.exec('SELECT LastModified FROM LastModified')[0].values[0][0];
       const idz = (q, f) => { const s = db.prepare(q); while (s.step()) f(s.get()); s.free(); }, lok = new Map(), nid = new Map();
@@ -183,7 +192,7 @@ class Silnik {
 
   /* ---- model w pamięci: kopia + dziennik zmian ---- */
   zbuduj() {
-    this.n = new Map(); this.odwr = new Map(); this.dup = null; this._dr = null; this._mi = null; const zm = new Map();
+    this.n = new Map(); this.odwr = null; this.dup = null; this._dr = null; this._mi = null; const zm = new Map();
     for (const e of this.D.etyk.values()) { if (!zm.has(e.guid)) zm.set(e.guid, []); zm.get(e.guid).push(e); }
     const etyk = (g, t) => { const s = new Set(t); for (const e of zm.get(g) || []) e.dodana ? s.add(e.nazwa) : s.delete(e.nazwa); return s; };
     for (const [g, r] of this.raw.noty) { const e = this.D.edycja.get(g); if (!e?.usunieta) this.wstaw(g, e ? e.tytul : r.t, e ? e.tresc : r.c, e ? e.zmieniono : r.zm, r.utw, r.ref, etyk(g, r.tagi)); }
@@ -197,10 +206,17 @@ class Silnik {
     if (d.b) { d.zrodlo = `${KSIEGI[d.b - 1] || d.b} ${d.c || ''}${d.w ? ':' + d.w : ''}`; d.adr = 'bible=' + bibl(d.b, d.c, d.w); }
     else if (L && (L.KeySymbol || L.DocumentId)) { const i = String(L.IssueTagNumber || ''); d.zrodlo = nazwaPub(L.KeySymbol) + (i.length >= 6 ? ` ${i.slice(4, 6)}/${i.slice(0, 4)}` : '') + (L.Title?.trim() ? ' – ' + L.Title.trim() : ''); if (L.DocumentId) d.adr = 'docid=' + L.DocumentId + (ref.bt === 1 ? '&par=' + ref.bi : ''); }
     d.nz = normS(d.zrodlo); d.ne = normS([...tagi].join(' | ')); this.wyrzuc(g);
-    d.rdz = new Set(((d.nt + ' ' + d.nc).match(/[a-z0-9]{5,}/g) || []).map(x => x.slice(0, 6)));
-    for (const x of d.rdz) { let s = this.odwr.get(x); if (!s) this.odwr.set(x, s = new Set()); s.add(g); } this.n.set(g, d);
+    if (this.odwr) this.doOdwr(d); this.n.set(g, d);
   }
-  wyrzuc(g) { const s = this.n.get(g); if (s) { for (const x of s.rdz) this.odwr.get(x)?.delete(g); this.n.delete(g); } }
+  /* Początki słów notatki i spis, w których notatkach są. Potrzebne tylko do „Podobnych notatek”, więc powstają dopiero przy nich. */
+  rdzN(d) { return d.rdz ||= new Set(((d.nt + ' ' + d.nc).match(/[a-z0-9]{5,}/g) || []).map(x => x.slice(0, 6))); }
+  doOdwr(d) { for (const x of this.rdzN(d)) { let s = this.odwr.get(x); if (!s) this.odwr.set(x, s = new Set()); s.add(d.guid); } }
+  podobneN(g) {
+    const n = this.n.get(g), N = this.n.size, pkt = new Map(); if (!n) return []; if (!this.odwr) { this.odwr = new Map(); for (const d of this.n.values()) this.doOdwr(d); }
+    for (const x of this.rdzN(n)) { const s = this.odwr.get(x); if (s.size > 1 && s.size < N / 8) for (const o of s) if (o !== g) pkt.set(o, (pkt.get(o) || 0) + Math.log(N / s.size)); }
+    return [...pkt].filter(x => x[1] > 9).map(([o, p]) => [o, p / Math.sqrt(8 + this.rdzN(this.n.get(o)).size)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([o]) => { const m = this.n.get(o); return {guid: o, tytul: m.tytul.trim() || m.tresc.trim().slice(0, 70), zrodlo: m.zrodlo}; });
+  }
+  wyrzuc(g) { const s = this.n.get(g); if (s) { if (this.odwr) for (const x of this.rdzN(s)) this.odwr.get(x)?.delete(g); this.n.delete(g); } }
 
   /* ---- drzewo myśli ---- */
   drzewo() {
@@ -210,14 +226,19 @@ class Silnik {
     const lek = new Map(), cale = new Map(), dod = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
     for (const p of D) p.g = p.g.filter(g => !FILMOWY(g.id));
     for (const p of D) for (const g of p.g) for (let r of g.s) { let w = 1; if (r[0] === '!') { w = 2; r = r.slice(1); } if (r[0] === '=') dod(cale, r.slice(1), [g.id, w]); else dod(lek, r.slice(0, 3), [r, g.id, w]); }
-    this._gal = new Map(D.flatMap(p => p.g.map(g => [g.id, {...g, pien: p.id, pienNazwa: p.nazwa}]))); this._lek = lek; this._cale = cale; this._wer = (this._wer || 0) + 1; return this._dr = D;
+    this._gal = new Map(D.flatMap(p => p.g.map(g => [g.id, {...g, pien: p.id, pienNazwa: p.nazwa}]))); this._lek = lek; this._cale = cale; this._slk = new Map(); this._lekK = null; this._wer = (this._wer || 0) + 1; return this._dr = D;
+  }
+  /* Których tematów dotyczy słowo (sam) i z czego może powstać hasło, gdy złączy się z następnym słowem (zl). Zapamiętane, bo te same słowa wracają tysiące razy. */
+  hasloW(w) {
+    let r = this._slk.get(w); if (r) return r; const sam = [], zl = []; for (const [g, k] of this._cale.get(w) || []) sam.push([g + ' ' + w, g, k, w]);
+    for (const L of w.length > 2 ? [this._lek.get(w.slice(0, 3)) || []] : (this._lekK ||= [...this._lek].reduce((M, [k, L]) => { for (const x of [k.slice(0, 1), k.slice(0, 2)]) (M.get(x) || M.set(x, []).get(x)).push(L); return M; }, new Map())).get(w) || []) for (const [r, g, k] of L) { if (w.length > 2 && w.startsWith(r)) sam.push([g + ' ' + r, g, k, r]); else if (r.length > w.length && r.startsWith(w)) zl.push([g + ' ' + r, g, k, r]); }
+    r = sam.length || zl.length ? {sam, zl} : BEZ_H; this._slk.set(w, r); return r;
   }
   /* Propozycje gałęzi: etykieta waży najwięcej, potem tytuł, potem treść. */
   punkty(n) {
     this.drzewo(); if (n.kl && n.klw === this._wer) return n.kl; const P = new Map(), wl = new Map(), bezW = t => t.replace(/\b(?:[123] ?)?[a-z]{2,15}\.? ?\d{1,3}(?::\d[\d,; :-]*)?/g, m => /:/.test(m) ? ' ' : m);  // „1 Piotra 3:12” to adres, a nie notatka o Piotrze
-    const licz = (t, waga, max, zr) => { const W = t.match(/[a-z0-9]+/g) || [], ile = new Map(); for (let i = 0; i < W.length; i++) for (const w of i + 1 < W.length ? [W[i], W[i] + W[i + 1], i + 2 < W.length ? W[i] + W[i + 1] + W[i + 2] : ''] : [W[i]]) {
-      const poj = w === W[i]; if (poj) for (const [g, k] of this._cale.get(w) || []) ile.set(g + ' ' + w, [g, k, (ile.get(g + ' ' + w)?.[2] || 0) + 1]);
-      for (const [r, g, k] of this._lek.get(w.slice(0, 3)) || []) if (w.startsWith(r) && (poj || r.length > W[i].length)) ile.set(g + ' ' + r, [g, k, (ile.get(g + ' ' + r)?.[2] || 0) + 1]); }
+    const licz = (t, waga, max, zr) => { const W = t.match(/[a-z0-9]+/g) || [], ile = new Map(), dod = ([kl, g, k]) => { const e = ile.get(kl); if (e) { e[1] = k; e[2]++; } else ile.set(kl, [g, k, 1]); };
+      for (let i = 0; i < W.length; i++) { const {sam, zl} = this.hasloW(W[i]); for (const x of sam) dod(x); if (zl.length && i + 1 < W.length) { const d = W[i] + W[i + 1]; for (const x of zl) if (d.startsWith(x[3])) dod(x); if (i + 2 < W.length) { const u = d + W[i + 2]; for (const x of zl) if (u.startsWith(x[3])) dod(x); } } }
       for (const [kl, [g, k, x]] of ile) { if (g.startsWith('w-')) { if (!wl.has(g)) wl.set(g, new Set()); wl.get(g).add(kl); } let p = P.get(g); if (!p) P.set(g, p = {g, p: 0, rdz: new Set(), moc: 0, et: 0}); p.p += k * waga * Math.min(x, max); p.rdz.add(kl); if (k > 1) p.moc += Math.min(x, max); if (zr && k > 1) p.et = 1; } };
     licz(n.ne.split(' | ').filter(e => !OGOLNE.test(e.trim())).join(' | '), 5, 2, 1); licz(bezW(n.nt), 2.5, 1); licz(bezW(n.nc), 1, 3); if (n.k === 'pt14') { const p = P.get('pionier') || {g: 'pionier', p: 0, rdz: new Set(), moc: 0, et: 0}; p.p += .5; P.set('pionier', p); }
     for (const e of n.ne.split(' | ')) { for (const g of this.D.etgal.get(e) || []) if (this._gal.has(g)) P.set(g, {...(P.get(g) || {g, rdz: new Set(), moc: 0}), p: 500, et: 2}); }  // zapamiętany wybór użytkownika
@@ -323,13 +344,12 @@ class Silnik {
   /* Długie notatki, do których prowadzą odnośniki ze stron tematów. */
   podlaczone() { const w = new Set(); for (const g of this.D.temat.values()) { const b = this.D.bogata.get(g); if (b) for (const m of wskB(b)) w.add(m); } return w; }
   notatka(g) {
-    const n = this.n.get(g); if (!n) throw Error('Nie ma takiej notatki.'); const b = this.D.bogata.get(g), uz = this.uzycia(), tekst = ' ' + n.nt + ' ' + n.nc, N = this.n.size;
+    const n = this.n.get(g); if (!n) throw Error('Nie ma takiej notatki.'); const b = this.D.bogata.get(g), uz = this.uzycia(), tekst = ' ' + n.nt + ' ' + n.nc;
     const pomin = new Set('ktos jest kiedy jehowa ktory ktorzy przez bycia moze tych naszych'.split(' ')), prop = [], zb = new Set(tekst.match(/[a-z0-9]{3,}/g) || []), poczatki = new Set(); for (const w of zb) for (let i = 3; i <= w.length; i++) poczatki.add(w.slice(0, i));
     for (const t of this.tagi) { if (n.tagi.has(t) || !uz.get(t)) continue; const ws = slowa(t.includes(':') ? t.slice(t.indexOf(':') + 1) : t).filter(w => w.length >= 4 && !pomin.has(w)); if (ws.length && ws.every(w => poczatki.has(rdzen(w)))) prop.push([ws.length * 3 + Math.log(uz.get(t) + 1), t]); }
-    const pkt = new Map(); for (const x of n.rdz) { const s = this.odwr.get(x); if (s.size > 1 && s.size < N / 8) for (const o of s) if (o !== g) pkt.set(o, (pkt.get(o) || 0) + Math.log(N / s.size)); }
     const kr = o => { const m = this.n.get(o); return {guid: o, tytul: m.tytul.trim() || m.tresc.trim().slice(0, 70), zrodlo: m.zrodlo}; };
     return {guid: g, tytul: n.tytul, tresc: n.tresc, tagi: [...n.tagi], zrodlo: n.zrodlo, ...(n.adr ? adres(n.adr) : {}), kolor: n.kolor, zmieniono: n.zmieniono, utworzono: n.utworzono, html: b && b.tekst === n.tresc ? b.html : null, przyp: this.D.przypiete.has(g), stronaTematu: [...this.D.temat.values()].includes(g), galaz: this.D.galaz.has(g) ? this.opisG(this.D.galaz.get(g)) : null, galProp: this.propozycje(n).slice(0, 3).map(x => this.opisG(x)), wersety: wersety(n.tytul + '\n' + n.tresc),
-      propozycje: prop.sort((a, b) => b[0] - a[0]).slice(0, 8).map(x => x[1]), podobne: [...pkt].filter(x => x[1] > 9).map(([o, p]) => [o, p / Math.sqrt(8 + this.n.get(o).rdz.size)]).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => kr(x[0])),
+      propozycje: prop.sort((a, b) => b[0] - a[0]).slice(0, 8).map(x => x[1]), 
       wskazuja: [...this.D.bogata].filter(([o, x]) => o !== g && this.n.has(o) && wskB(x).includes(g)).map(x => kr(x[0])), historia: [...this.D.historia.values()].filter(h => h.guid === g).sort((a, b) => b.kiedy < a.kiedy ? -1 : 1).slice(0, 15)};
   }
 

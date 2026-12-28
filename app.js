@@ -557,8 +557,10 @@ function przyBiblii() {
 function boczne() {
   const n = akt, l = (t, a) => a.length ? `<h2>${t}</h2>` + a.map(x => `<button data-o="${esc(x.guid)}">${esc(x.tytul || 'Bez tytułu')}<small>${esc(x.zrodlo)}</small></button>`).join('') : '';
   przyBiblii();
-  const h = (n.wersety.length ? `<h2>Wersety w tej notatce</h2><div class="wer">${n.wersety.map(w => `<a href="${esc(w.app)}">${esc(w.nazwa)}</a>`).join('')}</div>` : '') + l('Notatki, które tu prowadzą', n.wskazuja || []) + l('Podobne notatki', n.podobne || []);
-  $('#boczne').innerHTML = h ? `<details${$('#boczne details')?.open ? ' open' : ''}><summary>Wersety i podobne notatki</summary>${h}</details>` : '';
+  const h = (n.wersety.length ? `<h2>Wersety w tej notatce</h2><div class="wer">${n.wersety.map(w => `<a href="${esc(w.app)}">${esc(w.nazwa)}</a>`).join('')}</div>` : '') + l('Notatki, które tu prowadzą', n.wskazuja || []);
+  const bylo = $('#boczne details')?.open; $('#boczne').innerHTML = h || n.guid ? `<details${bylo ? ' open' : ''}><summary>Wersety i podobne notatki</summary>${h}<div id="podob"></div></details>` : '';
+  // Podobnych szukam dopiero po rozwinięciu, żeby notatka otwierała się od razu.
+  const D = $('#boczne details'), szuk = () => { if (!D.open || $('#podob').innerHTML) return; const P = silnik.podobneN(n.guid); $('#podob').innerHTML = l('Podobne notatki', P) || (h ? '' : '<p class="male">Nie ma tu wersetów ani podobnych notatek.</p>'); }; if (D) { D.ontoggle = szuk; if (bylo) szuk(); }
   $('#boczne').onclick = bezp(async e => { const b = e.target.closest('[data-o]'); if (b) await otworz(b.dataset.o); });
 }
 /* Wszystko, co można zrobić z notatką, jest pod trzema kropkami. Pod tekstem nie ma przycisków. */
@@ -617,7 +619,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 71;  // ten sam numer co w sw.js
+const PROGRAM = 72;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -1426,7 +1428,7 @@ if (vv) { let bylaW = 0; const dop = () => { if (vv.scale > 1.02) return; const 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 function start() {
   return (async () => {
-    try { const SQL = await initSqlJs({locateFile: f => f}); silnik = new Silnik(SQL, new MagazynIDB()); await silnik.start(); setTimeout(() => silnik.mag.archiwum().catch(e => console.error(e)), 8000); history.replaceState(null, ''); await odswiez(); grzejZnaczenia(); if (stan.gotowe) await listaNotatek(); else pusto(); praca = silnik.meta('ai_praca') || null; if (praca && ust.klucz && praca.tryb === 'nowe') aiRusz().catch(e => dymek(e.message)); }
+    try { const SQL = initSqlJs({locateFile: f => f}); SQL.catch(() => {}); silnik = new Silnik(null, new MagazynIDB()); await silnik.start(SQL); silnik.SQL = await SQL; setTimeout(() => silnik.mag.archiwum().catch(e => console.error(e)), 8000); history.replaceState(null, ''); await odswiez(); setTimeout(() => stan.gotowe && silnik.spisSlow().V, 900); grzejZnaczenia(); if (stan.gotowe) await listaNotatek(); else pusto(); praca = silnik.meta('ai_praca') || null; if (praca && ust.klucz && praca.tryb === 'nowe') aiRusz().catch(e => dymek(e.message)); }
     catch (e) { console.error(e); $('#edytor').innerHTML = `<div class="pusto"><h1>Nie udało się otworzyć notatek</h1><p>${esc(e.message)}</p><p>Spróbuj jeszcze raz. Jeśli to nie pomoże, wyłącz i włącz telefon. <b>Nie usuwaj Notatnika z ekranu</b>, bo to skasowałoby notatki z tego urządzenia.</p><button class="gl" id="jeszcze">Spróbuj jeszcze raz</button></div>`; $('#jeszcze').onclick = () => location.reload(); }
   })();
 }
