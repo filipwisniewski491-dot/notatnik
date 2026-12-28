@@ -4,7 +4,7 @@
    PBKDF2-SHA256 daje klucz, a każda paczka jest osobno zaszyfrowana AES-GCM. GitHub widzi tylko nieczytelne paczki.
    Dane są podzielone na 256 paczek, więc po zmianie jednej notatki wysyła się tylko kilka małych plików.
    Przy każdym spotkaniu porównuję trzy stany: tutejszy, zdalny i ten z ostatniego spotkania. Dzięki temu wiadomo, kto co zmienił i co naprawdę usunął. */
-const LK = 'notatnik-lacze', ILE_PBKDF = 600000, WERSJA_L = 1, META_L = ['baza_zm', 'kopia_z', 'urzadzenie', 'stare', 'studium', 'przen', 'starsi'], LISTY_L = {mowy: 'kiedy', wyglosz: 'zm'};
+const LK = 'notatnik-lacze', ILE_PBKDF = 600000, WERSJA_L = 1, META_L = ['baza_zm', 'kopia_z', 'urzadzenie', 'stare', 'studium', 'przen', 'starsi', 'wydarzenia', 'zbiorki'], LISTY_L = {mowy: 'kiedy', wyglosz: 'zm'};
 const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }, zB64 = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
 const b64u = u => b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), zB64u = s => zB64(s.replace(/-/g, '+').replace(/_/g, '/'));
 const naU8 = s => new TextEncoder().encode(s), zU8 = u => new TextDecoder().decode(u);
@@ -74,15 +74,16 @@ async function _zgodz({sila, usun} = {}) {
         const L = silnik.plasko(), N = baza ? {u: baza, raw: silnik.czytajBaze(await zPliku(czytajZip(baza).get('userData.db')))} : null, oba = [], W = [];
         for (const p of zm) {
           const M = D.get(p); for (const [kl, v] of M) { const hr = hashL(v), hb = H[kl], jest = L.has(kl), hl = jest ? hashL(L.get(kl)) : undefined; H[kl] = hr; if (hr === hb || hl === hr) continue; if (hl === hb) W.push([kl, v]); else oba.push([kl, v]); }
-          for (const kl of Object.keys(H)) if (paczkaL(kl) === p && !M.has(kl)) { if (L.has(kl) && hashL(L.get(kl)) === H[kl]) W.push([kl, undefined]); delete H[kl]; }
+          for (const kl of Object.keys(H)) if (paczkaL(kl) === p && !M.has(kl)) { if (!kl.startsWith('meta/') && L.has(kl) && hashL(L.get(kl)) === H[kl]) W.push([kl, undefined]); delete H[kl]; }
         }
-        for (const p of Object.keys(z.sha)) if (p.startsWith('d/') && !P.has(p)) for (const kl of Object.keys(H)) if (paczkaL(kl) === p) { if (L.has(kl) && hashL(L.get(kl)) === H[kl]) W.push([kl, undefined]); delete H[kl]; }
+        for (const p of Object.keys(z.sha)) if (p.startsWith('d/') && !P.has(p)) for (const kl of Object.keys(H)) if (paczkaL(kl) === p) { if (!kl.startsWith('meta/') && L.has(kl) && hashL(L.get(kl)) === H[kl]) W.push([kl, undefined]); delete H[kl]; }
         if (N) { silnik.raw = N.raw; silnik.baza = N.u; silnik.pliki.baza = N.u; } for (const [kl, v] of W) silnik.wezL(kl, v); wziete = W.length + (N ? 1 : 0);
         // Zmienione po obu stronach: zostaje nowsze, a starsze trafia do poprzednich wersji. Drugie przemówienie zostaje jako osobne.
         const kolej = x => x[0].startsWith('edycja/') ? 0 : 1; for (const [kl, v] of oba.sort((a, b) => kolej(a) - kolej(b))) {
           const m = kl.slice(0, kl.indexOf('/')), r = kl.slice(m.length + 1), tu = L.get(kl); if (tu === undefined) { if (m === 'edycja' || m === 'mowy') { silnik.wezL(kl, v); wziete++; } continue; }
           if (m === 'edycja') { const ich = czas(v.zmieniono) > czas(tu.zmieniono), st = ich ? tu : v, no = ich ? v : tu; if (!st.usunieta && !no.usunieta && (st.tresc !== no.tresc || st.tytul !== no.tytul)) silnik.doHistorii(r, st.tytul, st.tresc, 'wersja z drugiego urządzenia, zmieniona w tym samym czasie'); if (ich) { silnik.wezL(kl, v); wziete++; } }
           else if (m === 'bogata') { const e = silnik.D.edycja.get(r); if (e && v.tekst === e.tresc && tu.tekst !== e.tresc) { silnik.wezL(kl, v); wziete++; } }
+          else if (m === 'meta' && v?.T) { if (czas(v.kiedy) > czas(tu.kiedy)) { silnik.wezL(kl, v); wziete++; } }
           else if (LISTY_L[m]) { const p = LISTY_L[m], ich = czas(v[p]) > czas(tu[p]), st = ich ? tu : v; if (ich) silnik.wezL(kl, v); if (m === 'mowy' && !st.usun && st.html && st.html !== (ich ? v : tu).html) { const id = crypto.randomUUID(); silnik.wezL('mowy/' + id, {...st, id, tytul: (st.tytul || 'Przemówienie') + ' (druga wersja)'}); } wziete++; }
         }
         z = {repo: c.repo, H, sha, glowa, baza: N ? bazaH(N.u) : z.baza}; silnik.stanL(z); if (wziete) { silnik.cofka = null; silnik.zbuduj(); }

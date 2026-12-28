@@ -403,6 +403,7 @@ class Silnik {
     if (ichMeta.wyglosz) { const M = new Map((this.meta('wyglosz') || []).map(m => [m.id, m])); for (const m of ichMeta.wyglosz) if (!(czas(M.get(m.id)?.zm) >= czas(m.zm))) M.set(m.id, m); this.ust('meta', 'wyglosz', [...M.values()]); }
     if (ichMeta.starsi && !(czas(this.meta('starsi')?.kiedy) >= czas(ichMeta.starsi.kiedy))) this.ust('meta', 'starsi', ichMeta.starsi);
     if (ichMeta.wydarzenia && !(czas(this.meta('wydarzenia')?.kiedy) >= czas(ichMeta.wydarzenia.kiedy))) this.ust('meta', 'wydarzenia', ichMeta.wydarzenia);
+    if (ichMeta.zbiorki && !(czas(this.meta('zbiorki')?.kiedy) >= czas(ichMeta.zbiorki.kiedy))) this.ust('meta', 'zbiorki', ichMeta.zbiorki);
     if (ichMeta.przen) this.ust('meta', 'przen', [...new Set([...(this.meta('przen') || []), ...ichMeta.przen])]);
     if (ichMeta.studium) this.ust('meta', 'studium', {...ichMeta.studium, ...this.meta('studium')});
     // Starsza kopia nie przywraca dawnych stron „Filmy…”.
