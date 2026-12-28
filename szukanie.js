@@ -84,6 +84,10 @@ const RODZAJ_Q = [[/^(doswiadczen|przezyc|przezyl)/, 'Doświadczenie'], [/^(przy
 const wzorT = p => { const cale = p.endsWith('='), q = p.replace(/=$/, ''); return new RegExp('(?:^|[^a-z0-9])' + q.replace(/ $/, '(?![a-z])').replace(/ /g, '[a-z]* ') + (cale ? '(?![a-z0-9])' : '')); };
 const TRESCI_R = TRESCI.map(L => { const s = [], w = []; for (const p of L) if (p.includes(' ')) w.push(wzorT(p)); else s.push(p.endsWith('=') ? [p.slice(0, -1), true] : [p, false]); return {s, w, p: L.map(x => x.replace(/=$/, '')).filter(x => !x.includes(' '))}; });
 
+/* Początek pytania, który nic nie mówi o temacie: „co Biblia mówi o tatuażach” to „tatuażach”. */
+const NAZWY_S = new Map();
+const PYTANIE_Q = /^(?:co (?:mówi )?biblia (?:mówi )?(?:o|na temat)|co (?:po)?wiedzieć|co (?:z)?robić,? (?:gdy|kiedy|jeśli)|co to (?:jest|znaczy)|kto to (?:jest|był)|jak (?:sobie )?(?:po)?radzić (?:sobie )?z|dlaczego|przykłady? (?:o|do)|ilustracj[aei] (?:o|do)|myśli? o|coś o|werset(?:y)? o|jak)\s+/i;
+
 Object.assign(Silnik.prototype, {
   /* Rozkłada zapytanie na treści. Wyrażenia sprawdza najpierw, bo „poznali prawdę” znaczy więcej niż oba słowa osobno. */
   trescQ(q) {
@@ -104,6 +108,14 @@ Object.assign(Silnik.prototype, {
     else if (k[0] === '#') { const P = POJECIA[+k.slice(1)].map(p => [p.replace(/^=|=$/g, ''), /=/.test(p)]).filter(p => !p[0].includes(' ')); dod(v => P.some(([p, c]) => c ? v === p : v.startsWith(p))); }
     else dod(v => v.startsWith(k) && (k.length > 3 || v.length <= k.length + 3)); if (M.size > 80) M.clear(); M.set(k, S); return S;
   },
+  /* To samo wcześniej i po kawałku, żeby pisanie w polu się nie zacinało. Oddaje false, gdy ktoś już pisze dalej. */
+  async grzejTresc(q, stop) {
+    const {V, W} = this.spisSlow(); for (const i of new Set(this.trescQ(q).L.flatMap(t => t.i))) {
+      const t = TRESCI_R[i]; if (!t.w.length || this._gt?.W === W && this._gt.M.has(i)) continue; const S = new Set(); for (const [v, L] of V) if (t.s.some(([p, c]) => c ? v === p : v.startsWith(p))) for (const l of L) S.add(l);
+      for (let j = 0, k = performance.now(); j < W.length; j++) { if (!S.has(W[j]) && t.w.some(w => w.test(W[j].n))) S.add(W[j]); if (j % 500 === 499 && performance.now() - k > 12) { await new Promise(r => setTimeout(r)); if (stop()) return false; k = performance.now(); } }
+      if (this._gt?.W !== W) this._gt = {W, M: new Map()}; this._gt.M.set(i, S);
+    } return !stop();
+  },
   szukajSensu(q, gal, bez = new Set(), ile = 60) {
     const {V, W} = this.spisSlow(), {L, rodzaj} = this.trescQ(q); if (!L.some(t => t.w >= 1)) return {W: [], pods: []}; const N = W.length, P = new Map(); let suma = 0;
     L.forEach((t, j) => {
@@ -113,14 +125,37 @@ Object.assign(Silnik.prototype, {
     });
     const mocne = L.filter(t => t.w >= 1).length, min = mocne < 3 ? mocne : mocne < 5 ? Math.ceil(mocne * .6) : Math.ceil(mocne * .5), wy = [], byl = new Set();
     for (const [l, [s, k]] of P) { if (k < min || gal && l.g !== gal || bez.has(l.n) || l.x.length < 25 || l.x.length > 1500) continue; let p = s / suma; p *= .6 + .4 * k / mocne; if (rodzaj) p *= rodzajM(l) === rodzaj ? 1.25 : .8; p *= 1 / (1 + Math.max(0, l.x.length - 320) / 700); wy.push([l, p]); }
-    wy.sort((a, b) => b[1] - a[1]); const prog = (wy[0]?.[1] || 0) * .62, R = []; for (const [l, p] of wy) { if (p < prog || R.length >= ile) break; if (!byl.has(l.n)) { byl.add(l.n); R.push([l, p]); } else R.push([l, p]); }
+    wy.sort((a, b) => b[1] - a[1]); const prog = (wy[0]?.[1] || 0) * .68, R = []; for (const [l, p] of wy) { if (p < prog || R.length >= ile) break; if (!byl.has(l.n)) { byl.add(l.n); R.push([l, p]); } else R.push([l, p]); }
     return {W: R, pods: [...new Set(L.filter(t => t.w >= 1).flatMap(t => [...t.r, ...t.i.flatMap(i => TRESCI_R[i].p)]))].filter(x => x && x.length > 2)};
   },
   /* Do pola „Szukaj”: myśli, które mówią o tym samym innymi słowami. Liczy się osobno, po krótkiej przerwie w pisaniu, żeby pole nie zwalniało. */
   szukajInaczej(q, gal, w) {
-    if (/["„”]/.test(q) || /\d\s*$/.test(q) || w.popr && slowa(q).length < 2) return {sens: [], podsS: []};
-    const s = this.szukajSensu(q, gal, new Set(w.luzne ? [] : w.mysli.map(m => normS(m.tekst)))), M = new Map(), naz = g => ({id: g, nazwa: this._gal.get(g)?.nazwa || '', strona: this.stronaT(g)});
+    if (/["„”]/.test(q) || /\d\s*$/.test(q) || w.popr && slowa(q).length < 2 || (w.T || []).length < 2 && w.mysli.length > 9) return {sens: [], podsS: []};
+    const s = this.szukajSensu(q, gal, new Set((w.luzne ? [] : [...w.mysli, ...(w.czesc || [])]).map(m => normS(m.tekst))), 30), M = new Map(), naz = g => ({id: g, nazwa: this._gal.get(g)?.nazwa || '', strona: this.stronaT(g)});
     for (const [l, p] of s.W) { const x = M.get(l.n); if (x) { if (x.temat.id !== l.g && !x.tez.some(t => t.id === l.g)) x.tez.push(naz(l.g)); } else M.set(l.n, {guid: l.st, gal: l.g, tekst: l.x, sekcja: l.sek, pod: l.pod, p, tez: [], temat: naz(l.g)}); }
-    return {sens: [...M.values()], podsS: s.pods};
+    const sens = [...M.values()]; return {sens, podsS: s.pods, ...(gal ? {} : {tematy: this.tematyDo(w.T, [...(w.luzne ? [] : w.mysli), ...sens, ...(w.czesc || [])])})};
+  },
+  /* Pole „Szukaj”: myśli, a do tego tematy i ich części, w których jest odpowiedź. */
+  szukajE(q, gal) {
+    const W = q => this.szukajMysli(q, gal); let w = W(q); if (/["„”]/.test(q)) return w;
+    if (!w.mysli.length) { const l = q.replace(/(^|\s)(\d{1,3}?)((?:\d{3})+)(?=\s|$)/g, (_, a, b, c) => a + '„' + b + c.replace(/\d{3}/g, ' $&') + '”'); if (l !== q) { const x = W(l); if (x.mysli.length) w = {...x, T: slowa(q).map(r => ({r, b: [], w: 1}))}; } }
+    const k = q.replace(PYTANIE_Q, '').trim(); if (k && k !== q.trim() && (w.luzne || w.mysli.length < 10)) { const x = W(k); if (x.mysli.length && !x.luzne) { const B = new Set(w.luzne ? [] : w.mysli.map(m => m.tekst)); w = {...x, mysli: [...(w.luzne ? [] : w.mysli), ...x.mysli.filter(m => !B.has(m.tekst))]}; } }
+    if (w.T && !gal) { w.tematy = this.tematyDo(w.T, [...w.mysli, ...(w.czesc || [])]); w.czesci = this.czesciDo(w.T); } return w;
+  },
+  /* Temat pasuje, gdy ma szukane słowo w nazwie albo gdy to w nim zebrały się najlepsze myśli. */
+  tematyDo(T = [], M = []) {
+    const suma = T.reduce((a, t) => a + t.w, 0) || 1, U = new Map(); let raz = 0; M.slice(0, 40).forEach((m, i) => { const x = 1 / (1 + i / 8); raz += x; for (const [t, k] of [[m.temat, 1], ...m.tez.map(t => [t, .6])]) U.set(t.id, (U.get(t.id) || 0) + x * k); });
+    const O = []; for (const g of this._gal.values()) {
+      const st = this.stronaT(g.id); if (!st || g.id === 'sprawy' || g.id === 'potrzeby' || g.id === 'w-ulubione') continue; const S = NAZWY_S.get(g.nazwa) || NAZWY_S.set(g.nazwa, slowa(g.nazwa).map(v => [v, pien(v)])).get(g.nazwa), ma = (L, r) => L.some(([v, p]) => v.startsWith(r) || p.length > 4 && r.startsWith(p));
+      let n = 0; for (const t of T) if (ma(S, t.r)) n += t.w; else if (t.b.some(b => ma(S, b))) n += t.w * .4; n /= suma; const u = M.length > 2 ? (U.get(g.id) || 0) / raz : 0; if (n > .99 || n > .24 && (u > .03 || g.pien === 'postacie') || u > .16) O.push([g, n * (1 + .4 / S.length) + u * 1.3, st]);
+    }
+    O.sort((a, b) => b[1] - a[1]); return O.filter(x => x[1] > O[0][1] * .3).slice(0, 5).map(([g, , strona]) => ({id: g.id, nazwa: g.nazwa, strona}));
+  },
+  /* Śródtytuły w tematach, które mówią dokładnie o tym. */
+  czesciDo(T) {
+    if (!T.length) return []; const {W} = this.spisSlow(); let I = this._cze;
+    if (I?.W !== W) { const M = new Map(); for (const l of W) { if (!l.pod || l.g === 'potrzeby' || l.g === 'w-ulubione') continue; const k = l.g + '|' + l.sek + '|' + l.pod, x = M.get(k); if (x) x.ile++; else M.set(k, {id: l.g, temat: this._gal.get(l.g)?.nazwa || '', pod: l.pod, sek: l.sek, ile: 1, P: [...l.wp], N: [...l.wt]}); } I = this._cze = {W, L: [...M.values()].filter(x => x.ile > 1)}; }
+    const ma = (S, t) => S.some(v => v.startsWith(t.r)), O = []; for (const x of I.L) { let n = 0; if (T.every(t => ma(x.P, t) ? ++n : ma(x.N, t)) && n) O.push({...x, p: n / x.P.length}); }
+    return O.sort((a, b) => b.p - a.p || b.ile - a.ile).filter((x, i, L) => L.findIndex(y => y.id === x.id && normS(y.pod) === normS(x.pod)) === i).slice(0, 4);
   }
 });
