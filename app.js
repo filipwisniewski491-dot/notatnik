@@ -608,7 +608,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 67;  // ten sam numer co w sw.js
+const PROGRAM = 68;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -1132,7 +1132,7 @@ async function sluchaj(nr, guid) {
 }
 /* ---- przemówienie ze szkicu ----
    Każde zaczęte przemówienie zapisuje się samo razem z wyborem i miejscem, więc można mieć ich kilka i wracać do nich. */
-let mowa = null; const RODZ = ['Przykład', 'Doświadczenie', 'Perełka', 'Werset', 'Myśl', 'Przysłowie', 'Historia', 'Humor'];
+let mowa = null; const RODZ = ['Przykład', 'Doświadczenie', 'Perełka', 'Werset', 'Myśl', 'Przysłowie', 'Historia', 'Humor', 'Wydarzenie', 'Życiorys'];
 let mowaKol = Promise.resolve();
 const daneMowy = kiedy => ({id: mowa.id, tytul: mowa.tytul, tekst: mowa.tekst, wyb: [...mowa.wyb], poz: mowa.poz || 0, otw: [...mowa.otw], wid: mowa.wid, notatki: mowa.notatki, wst: mowa.wst, zak: mowa.zak, ai: mowa.ai, html: mowa.html, przed: mowa.przed, nie: mowa.nie, ile: mowa.P.filter(p => !p.nag && !p.ogolny && !p.info).length, kiedy: kiedy || new Date().toISOString()});
 const mowaZap = () => {
@@ -1149,7 +1149,7 @@ const mowaZeSzkicu = async (tytul, tekst) => { await mowaKol; const z = silnik.m
 async function nowyMowa(tytul, tekst, wyb = [], z = {}) {
   tytul ||= tytulSzkicu(tekst); const ile = podzielSzkic(tekst).length; if (!ile) throw Error('W tym szkicu nie ma tekstu.'); if (ile > 150) throw Error('To za dużo jak na jeden szkic. Zostaw tylko tę część, którą chcesz omówić.');
   await przygotuj(); await Biblia.wez().catch(() => null);  // treść podanych wersetów pomaga zrozumieć punkt
-  const P = await api('/api/dobierz', {tytul, tekst, nie: z.nie, id: z.id}), W = new Map(), odrz = new Set(z.nie || []); if (z.ai) for (const p of P) if (z.ai[p.t]) p.prop = [...z.ai[p.t], ...p.prop.filter(m => !z.ai[p.t].some(y => y.tekst === m.tekst)).map(m => ({...m, blisko: 1}))];
+  const P = await api('/api/dobierz', {tytul, tekst, nie: z.nie, id: z.id}), W = new Map(), odrz = new Set(z.nie || []); if (z.ai) for (const p of P) if (z.ai[p.t]) p.prop = [...z.ai[p.t], ...p.prop.filter(m => !z.ai[p.t].some(y => y.tekst === m.tekst)).map(m => m.nz ? m : {...m, blisko: 1})];
   if (z.ai) for (const p of P) p.prop = p.prop.filter(m => !odrz.has(m.tekst));
   // Po poprawieniu szkicu zaznaczone myśli idą za swoim punktem. Żadna nie znika, nawet gdy nie pasuje już do niczego.
   const dawne = [];
