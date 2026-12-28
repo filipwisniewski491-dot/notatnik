@@ -9,6 +9,26 @@ const tylkoNO = t => t.z.some(x => /\(tg\)/.test(x[1]));
 /* Listy „Czy to robimy?”: co zrobione, osobno dla każdego zboru. */
 const zrobSt = (s, t) => (s.zr?.[s.zbor || '']?.[t.id] || []).filter(x => t.z.some(y => y[0] === x));
 const zrobStP = (t, f) => { const s = starsiStan(), z = ((s.zr ||= {})[s.zbor || ''] ||= {}); z[t.id] = f(zrobSt(s, t)); if (!z[t.id].length) delete z[t.id]; starsiPisz(s); };
+/* Źródło w skrócie, na przykład „w13 15.11 ak. 14”. Dokładny symbol wydania jest czwartym polem wskazówki, a bez niego zostaje sam rok. */
+const MIESZ = {styczeń: 1, luty: 2, marzec: 3, kwiecień: 4, maj: 5, czerwiec: 6, lipiec: 7, sierpień: 8, wrzesień: 9, październik: 10, listopad: 11, grudzień: 12}, MIESD = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
+function skrotZr([, zr, , sym]) {
+  if (/^(Moja wskazówka|Propozycja)/.test(zr)) return null;
+  const ak = (zr.match(/, (?:akapit|strona) ([\d.]+)/) || [])[1] || '', pp = (zr.match(/podpunkt (\d+)/) || [])[1], nr = ak && ak + (pp ? '.' + pp : ''), g = (b, s = ' ak. ') => [b, nr && s + nr], r2 = zr.match(/(?:^| )(?:19|20)(\d\d)(?=[, ]|$)/)?.[1] || '', mies = MIESZ[zr.match(/, (\p{L}+) \d{4}/u)?.[1]], roz = zr.match(/(?:rozdz\.|lekcja) (\d+)/)?.[1]; let m;
+  if (/^Strażnica/.test(zr)) return g(sym || 'w' + r2);
+  if (/^„Przebudźcie/.test(zr)) return g(sym || `g ${mies}/${r2}`);
+  if (/^Nasza Służba/.test(zr)) return g(`nsk ${mies}/${r2}`);
+  if (/^Program zebrań/.test(zr)) return g(`mwb${r2}.${String(mies).padStart(2, '0')}`);
+  if (/^„Paście”/.test(zr)) return roz ? g('sfl ' + roz, ':') : g(/Polski/.test(zr) ? 'sfl dod. PL' : 'sfl dod. A');
+  if (/^„Zorganizowani/.test(zr)) return g('od ' + roz, ':');
+  if (/Czytanie i nauczanie/.test(zr)) return g('th ' + roz);
+  if (/^„Już zawsze/.test(zr)) return g('lff ' + (roz || 'dod. ' + zr.match(/dodatek (\d+)/)?.[1]));
+  if (/^Biblia, wydanie/.test(zr)) return g('nwtsty ' + zr.split('komentarz do ')[1]);
+  if ((m = zr.match(/^(Ogłoszenie|List) z (\d+) (\p{L}+) (\d{4})/u))) return g(`${m[1]} ${m[2]}.${MIESD.indexOf(m[3]) + 1}.${m[4]}`);
+  if ((m = zr.match(/\(((?:S|TO)-\d+b?)\)/))) return g(m[1] + (m[1] === 'S-147' ? ` ${mies}.${r2}` : '') + (zr.match(/, (dodatek \p{L})/u) ? ' ' + zr.match(/, (dodatek \p{L})/u)[1] : ''), /, strona/.test(zr) ? ' s. ' : ' ak. ');
+  return g(zr.replace(/, akapit.*$/, ''));
+}
+/* To samo wydanie zbiera się w jedno miejsce: „sfl 2:11, 12”. Każdy akapit ma swój link. */
+const skrotySt = Z => { const M = new Map(); for (const q of Z) { const k = skrotZr(q); if (!k) continue; if (!M.has(k[0])) M.set(k[0], new Map()); const n = M.get(k[0]); if (!n.has(k[1])) n.set(k[1], q[2]); } return [...M].map(([b, N]) => { const L = [...N].sort((a, c) => parseFloat(a[0].replace(/^\D+/, '') || 0) - parseFloat(c[0].replace(/^\D+/, '') || 0)); return L.map(([n, u], i) => [i ? n.replace(/^(?: ak\. | s\. |:)/, '') : b + n, u]).filter(x => x[0]); }); };
 const wersetSt = ([nazwa, b, c, W]) => ({b, c, W, nazwa, ...adres('bible=' + bibl(b, c, W[0]) + (W.length > 1 ? '-' + bibl(b, c, W.at(-1)) : ''))});
 async function starsiEkran() {
   const D = silnik.meta('starsi')?.T, z = stZ;
@@ -68,13 +88,13 @@ async function agendaEkran(D) {
   if (!s.L.length) { stZ.ag = false; return starsiEkran(); }
   await ekran('starsi', `<div class="por pot sta"><button class="link" data-c="wroc">‹ Tematy</button><h1>Agenda spotkania</h1><div class="stp"><label>Zbór<input id="st-z" value="${esc(s.zbor || '')}" autocorrect="off"></label><label>Data<input id="st-d" type="date" value="${esc(s.data || '')}"></label></div><p class="male">${odm(s.L.length, 'temat', 'tematy', 'tematów')}, razem ${s.L.reduce((a, x) => a + x.min, 0)} min</p>
     ${s.L.map((x, i) => { const t = M.get(x.id), n = t.z.filter(q => !x.bez.includes(q[0])).length; return `<article><button class="wl" data-p="${esc(x.id)}">${i + 1}. ${esc(t.t)}</button><small>${odm(n, 'wskazówka', 'wskazówki', 'wskazówek')}${x.w.length ? ', ' + odm(x.w.length, 'werset', 'wersety', 'wersetów') : ''}</small><div class="stn">${minutySt(x)}<button data-g="-1" data-id="${esc(x.id)}" aria-label="Wyżej"${i ? '' : ' disabled'}>↑</button><button data-g="1" data-id="${esc(x.id)}" aria-label="Niżej"${i < s.L.length - 1 ? '' : ' disabled'}>↓</button><button data-u="${esc(x.id)}" aria-label="Usuń z agendy">×</button></div></article>`; }).join('')}
-    <div id="st-pdf"></div><button class="zw szer" data-c="czysc">Wyczyść agendę</button></div>`);
-  oddajPlik($('#st-pdf'), 'Utwórz PDF', async () => { const a = starsiStan(), dane = await agendaPDF(a, M); return {dane, nazwa: `Agenda spotkania${a.data ? ' ' + a.data : ''}.pdf`}; }, async () => { const a = starsiStan(); a.uz ||= {}; for (const x of a.L) a.uz[x.id] = 'Było: ' + ([a.zbor, DATA_PL(a.data || new Date().toLocaleDateString('sv'))].filter(Boolean).join(', ')); starsiPisz(a); });
+    <h2>Plik PDF</h2><div class="segT" role="group" aria-label="Wersja pliku">${[['', 'Dla braci'], ['1', 'Dla mnie']].map(([v, n]) => `<button data-wer="${v}" class="${(s.moja || '') === v ? 'on' : ''}" aria-pressed="${(s.moja || '') === v}">${n}</button>`).join('')}</div><p class="male">${s.moja ? 'Pełna: wszystkie wskazówki, wersety i rozwinięte źródła. Zostaje u Ciebie.' : 'Krótka: tylko punkt główny, czas i źródła w skrócie. Podkreślony skrót otwiera źródło.'}</p><div id="st-pdf"></div><button class="zw szer" data-c="czysc">Wyczyść agendę</button></div>`);
+  oddajPlik($('#st-pdf'), s.moja ? 'Utwórz PDF dla mnie' : 'Utwórz PDF dla braci', async () => { const a = starsiStan(), dane = await agendaPDF(a, M); return {dane, nazwa: `Agenda spotkania${a.data ? ' ' + a.data : ''}${a.moja ? ' (moja wersja)' : ''}.pdf`}; }, async () => { const a = starsiStan(); if (a.moja) return; a.uz ||= {}; for (const x of a.L) a.uz[x.id] = 'Było: ' + ([a.zbor, DATA_PL(a.data || new Date().toLocaleDateString('sv'))].filter(Boolean).join(', ')); starsiPisz(a); });
   const odN = f => { const y = $('#edytor').scrollTop; s = starsiStan(); f(s); starsiPisz(s); return agendaEkran(D).then(() => { $('#edytor').scrollTop = y; }); };
   $('#st-z').onchange = e => odN(a => { a.zbor = e.target.value.trim(); }); $('#st-d').onchange = e => odN(a => { a.data = e.target.value; });
   $('.sta').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset, i = s.L.findIndex(x => x.id === (d.id || d.u));
-    if (d.c === 'wroc') { stZ.ag = false; stZ.id = ''; return starsiEkran(); } if (d.p) { stZ.ag = false; stZ.id = d.p; return starsiEkran(); }
+    if (d.c === 'wroc') { stZ.ag = false; stZ.id = ''; return starsiEkran(); } if (d.wer !== undefined) return odN(a => { a.moja = d.wer; }); if (d.p) { stZ.ag = false; stZ.id = d.p; return starsiEkran(); }
     if (d.c === 'czysc') return b.dataset.pewny ? odN(a => { a.L = []; }) : void (b.dataset.pewny = 1, b.textContent = 'Na pewno wyczyścić? Dotknij jeszcze raz');
     if (d.m) return odN(a => { a.L[i].min = Math.max(1, zmMin(a.L[i].min, +d.m)); }); if (d.g) return odN(a => { const [x] = a.L.splice(i, 1); a.L.splice(i + +d.g, 0, x); }); if (d.u) return odN(a => { a.L.splice(i, 1); });
   });
@@ -90,14 +110,22 @@ async function agendaPDF(s, M) {
   const lam = (t, r, w) => { const O = []; let l = ''; for (const s of cz(t).split(' ')) { if (l && szer(l + ' ' + s, r) > w) { O.push(l); l = s; } else l = l ? l + ' ' + s : s; } if (l) O.push(l); return O; };
   const blok = (t, r, o = {}) => { const x = L + (o.x || 0), l = lam(t, r, o.w || SR - (o.x || 0)), h = r * 1.42; if (o.razem && y - h * Math.min(l.length, 4) - o.razem < 60) nowa(); for (const q of l) { if (y - h < 56) nowa(); y -= h; linia(q, x, y, r, o); } y -= o.po || 0; };
   const AK = '0.55 0.11 0.25', SZARY = '0.4 0.4 0.4', razem = s.L.reduce((a, x) => a + x.min, 0);
-  blok('Agenda spotkania', 23, {b: 1, po: 3}); blok([s.zbor && 'Zbór: ' + s.zbor, DATA_PL(s.data || ''), `Czas: ${razem} min`].filter(Boolean).join('   •   '), 11, {k: SZARY, po: 4}); blok('Prosimy zapoznać się ze źródłami przed spotkaniem. Wystarczy dotknąć podkreślonego tekstu.', 11, {k: SZARY, po: 10});
+  blok('Agenda spotkania', 23, {b: 1, po: 3}); blok([s.zbor && 'Zbór: ' + s.zbor, DATA_PL(s.data || ''), `Czas: ${razem} min`].filter(Boolean).join('   •   '), 11, {k: SZARY, po: 4}); blok(s.moja ? 'Moja wersja, z pełnymi wskazówkami.' : 'Prosimy zapoznać się ze źródłami przed spotkaniem. Wystarczy dotknąć podkreślonego skrótu.', 11, {k: SZARY, po: 10});
   for (const [i, x] of s.L.entries()) {
     const t = M.get(x.id), m = `${x.min} min`, r = 14.5; if (y < 150) nowa(); const yp = y, st = str; blok(`${i + 1}. ${t.t}`, r, {b: 1, w: SR - 60, razem: 60, po: 5}); const yy = (str === st ? yp : WY - 56) - r * 1.42; linia(m, SZ - L - szer(m, 11.5), yy, 11.5, {k: SZARY});
+    if (!s.moja) {
+      const O = [...skrotySt(t.z.filter(q => !x.bez.includes(q[0]))), ...t.b.filter(q => x.w.includes(q[0])).map(v => { const w = wersetSt(v); return [[w.nazwa, w.url]]; })], r = 12, h = r * 1.6; let px = L + 14; if (O.length) y -= h;
+      for (const [i, K] of O.entries()) for (const [j, [n, u]] of K.entries()) {
+        const tx = cz(n), p = j ? ', ' : i ? '   •   ' : '', od = szer(p, r); if (px + od + szer(tx, r) > SZ - L && px > L + 14) { if (y - h < 56) { nowa(); y -= h; } else y -= h; px = L + 14; } else if (p) { linia(p, px, y, r, {k: SZARY}); px += od; }
+        linia(tx, px, y, r, u ? {k: AK, u} : {}); px += szer(tx, r);
+      }
+      y -= 18; continue;
+    }
     for (const [tx, zr, u] of t.z.filter(q => !x.bez.includes(q[0]))) { blok('•', 11.5, {razem: 30}); y += 11.5 * 1.42; blok(tx, 11.5, {x: 13, razem: 16, po: 1}); blok(zr, 10.5, {x: 13, k: AK, u, po: 6}); }
     for (const v of t.b.filter(q => x.w.includes(q[0]))) { const w = wersetSt(v), T = (await Promise.all(w.W.slice(0, 20).map(async n => [n, await Biblia.werset(w.b, w.c, n)]))).filter(q => q[1]); blok(w.nazwa, 11.5, {x: 13, k: AK, u: w.url, razem: 30, po: 1}); if (T.length) blok(T.map(([n, q]) => (T.length > 1 ? n + ' ' : '') + q.t.replace(/\*/g, '')).join(' '), 11, {x: 13, k: '0.25 0.25 0.25', po: 6}); else y -= 5; }
     y -= 10;
   }
-  P.forEach((p, i) => { str = p; linia('Tylko dla grona starszych', L, 34, 9, {k: SZARY}); const n = `${i + 1} / ${P.length}`; linia(n, SZ - L - szer(n, 9), 34, 9, {k: SZARY}); });
+  P.forEach((p, i) => { str = p; linia(s.moja ? 'Tylko dla mnie' : 'Tylko dla grona starszych', L, 34, 9, {k: SZARY}); const n = `${i + 1} / ${P.length}`; linia(n, SZ - L - szer(n, 9), 34, 9, {k: SZARY}); });
   const E = new TextEncoder(), C = []; let dl = 0; const poz = [], dod = b => { b = typeof b === 'string' ? E.encode(b) : b; C.push(b); dl += b.length; }, ob = (n, ...b) => { poz[n] = dl; dod(`${n} 0 obj\n`); b.forEach(dod); dod('\nendobj\n'); }, ttf = Uint8Array.from(atob(F.ttf), c => c.charCodeAt(0));
   const uni = [...Z].map(([c, [g]]) => `<${g.toString(16).padStart(4, '0')}> <${c.charCodeAt(0).toString(16).padStart(4, '0')}>`), cm = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /U def /CMapType 2 def 1 begincodespacerange <0000> <ffff> endcodespacerange\n${Array.from({length: Math.ceil(uni.length / 100)}, (_, i) => { const u = uni.slice(i * 100, i * 100 + 100); return `${u.length} beginbfchar\n${u.join('\n')}\nendbfchar`; }).join('\n')}\nendcmap CMapName currentdict /CMap defineresource pop end end`;
   let nr = 9; const nS = P.map(() => nr++), nT = P.map(() => nr++), nA = P.map(p => p.a.map(() => nr++)), utf = t => 'FEFF' + [...t].map(c => c.charCodeAt(0).toString(16).padStart(4, '0')).join('');
