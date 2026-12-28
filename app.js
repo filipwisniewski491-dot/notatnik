@@ -222,7 +222,8 @@ function oczysc(html) {  // tylko dozwolone znaczniki i atrybuty
     }
   })(zr, wy); for (const p of wy.querySelectorAll('p')) if (!p.firstChild) p.remove(); return wy.innerHTML;
 }
-const JWORG = /^https:\/\/(www\.|wol\.)?jw\.org\/[^\s"'<>]*$/;
+/* Klikalne są tylko te adresy: jw.org, a w ciekawostkach także strony z badaniami. */
+const JWORG = /^https:\/\/((www\.|wol\.|docs\.)?jw\.org|doi\.org|pubmed\.ncbi\.nlm\.nih\.gov|www\.scientificamerican\.com)\/[^\s"'<>]*$/;
 const STYL = /^(f-[a-z]{2}|r-[1-3]|k-[1-5])$/;
 const KOL = {'rgb(255, 226, 122)': 'c1', 'rgb(185, 232, 176)': 'c2', 'rgb(180, 220, 247)': 'c3', 'rgb(249, 193, 214)': 'c4'}, BARWA = Object.fromEntries(Object.entries(KOL).map(([a, b]) => [b, a]));
 
@@ -668,7 +669,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 80;  // ten sam numer co w sw.js
+const PROGRAM = 81;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
