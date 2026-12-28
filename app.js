@@ -608,8 +608,13 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
+const PROGRAM = 63;  // ten sam numer co w sw.js
+async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
-  if (!plik) return; await zapisz(); dymek('Wczytuję…'); await new Promise(r => setTimeout(r, 60));
+  if (!plik) return; await zapisz();
+  // Starszy program nie zna nowych działów i pominąłby je w kopii, więc najpierw bierze nową wersję.
+  if (navigator.onLine && navigator.serviceWorker?.controller) { const t = await fetch('sw.js?' + Date.now(), {cache: 'no-store', signal: AbortSignal.timeout(4000)}).then(r => r.ok ? r.text() : '').catch(() => ''), w = +/notatnik-(\d+)/.exec(t)?.[1]; if (w > PROGRAM) { navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {}); return okno('<h2>Jest nowa wersja programu</h2><p>Odśwież ją, a potem wybierz kopię jeszcze raz. Wtedy wczyta się wszystko, co w niej jest.</p>', 'Odśwież', () => odswiezProgram()); } }
+  dymek('Wczytuję…'); await new Promise(r => setTimeout(r, 60));
   try {
     if (plik && await wczytajPrzemowienie(plik)) return;
     const w = await silnik.importuj(new Uint8Array(await plik.arrayBuffer()), o); if ($('#okno').open) $('#okno').close(); akt = null; mowa = null; haslo = null; dzialO = ''; filtr = {widok: 'wszystkie'}; await odswiez(); await drzewoEkran(); navigator.storage?.persist?.().catch(() => {});
@@ -1113,7 +1118,7 @@ async function sluchaj(nr, guid) {
 }
 /* ---- przemówienie ze szkicu ----
    Każde zaczęte przemówienie zapisuje się samo razem z wyborem i miejscem, więc można mieć ich kilka i wracać do nich. */
-let mowa = null; const RODZ = ['Przykład', 'Doświadczenie', 'Perełka', 'Werset', 'Myśl', 'Humor'];
+let mowa = null; const RODZ = ['Przykład', 'Doświadczenie', 'Perełka', 'Werset', 'Myśl', 'Przysłowie', 'Historia', 'Humor'];
 let mowaKol = Promise.resolve();
 const daneMowy = kiedy => ({id: mowa.id, tytul: mowa.tytul, tekst: mowa.tekst, wyb: [...mowa.wyb], poz: mowa.poz || 0, otw: [...mowa.otw], wid: mowa.wid, notatki: mowa.notatki, wst: mowa.wst, zak: mowa.zak, ai: mowa.ai, html: mowa.html, przed: mowa.przed, nie: mowa.nie, ile: mowa.P.filter(p => !p.nag && !p.ogolny && !p.info).length, kiedy: kiedy || new Date().toISOString()});
 const mowaZap = () => {
@@ -1143,7 +1148,7 @@ async function nowyMowa(tytul, tekst, wyb = [], z = {}) {
 /* ---- hasła w szkicu ----
    Kafelek pod punktem otwiera stronę ze wszystkim na ten temat. Zaznaczona myśl trafia do punktu, z którego przyszło hasło. */
 const kafleH = p => { p.has ||= silnik.haslaMowy(p.t); return p.has.length ? `<div class="khs">${p.has.map((h, j) => `<button data-h="${p.i}|${j}">${esc(h.nazwa)} ›</button>`).join('')}</div>` : ''; };
-const DZIALY_H = [['Perełka', 'Główne myśli'], ['Przykład', 'Przykłady'], ['Doświadczenie', 'Doświadczenia'], ['Werset', 'Co mówi Biblia'], ['Myśl', 'Inne myśli'], ['Humor', 'Poczucie humoru']];
+const DZIALY_H = [['Perełka', 'Główne myśli'], ['Przykład', 'Przykłady'], ['Doświadczenie', 'Doświadczenia'], ['Werset', 'Co mówi Biblia'], ['Myśl', 'Inne myśli'], ['Przysłowie', 'Przysłowia i powiedzenia'], ['Historia', 'Historie obrazowe'], ['Humor', 'Poczucie humoru']];
 let haslo = null, hasloW = null;  // otwarta strona hasła i strona, do której wraca się po przeczytaniu tematu
 async function hasloEkran() { if (!haslo || !mowa) return mowaEkran(); return pokazHaslo(haslo); }
 async function pokazHaslo(h) {

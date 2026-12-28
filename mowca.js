@@ -25,7 +25,7 @@ function czasyMowy() {
   for (const c of C) { for (const p of c.P) c.sl += (p.sl ? 0 : ileSlow(p.t)) + odcz(p.t); c.s = c.sl / TEMPO * 60; } return {C, s: C.reduce((a, c) => a + c.s, 0), plan: C.reduce((a, c) => a + c.plan, 0)};
 }
 function brakiMowy(C) {
-  const B = [], prz = [...mowa.wyb.values()].filter(w => w.rodzaj === 'Przykład' || w.rodzaj === 'Doświadczenie').map(w => w.tekst); for (const c of C) {
+  const B = [], prz = [...mowa.wyb.values()].filter(w => ['Przykład', 'Doświadczenie', 'Historia'].includes(w.rodzaj)).map(w => w.tekst); for (const c of C) {
     for (const p of c.P) if (!p.sl) B.push([p.n, 'Pusty punkt', p.t]);
     if ([WST, ZAK].includes(c.t) && !c.sl) B.push([c.n, 'Nic tu jeszcze nie ma', c.t]); if (!c.t || !c.P.length) continue;
     if (!/przykład|doświadczeni|wyobraź sobie/i.test(c.tx) && !prz.some(t => c.tx.includes(t))) B.push([c.n, 'Bez przykładu', c.t]);
@@ -62,8 +62,8 @@ function odswiezPasek() {
   e.textContent = `Około ${zegar(s)}${plan ? ` z ${plan}:00` : ' min'}${po ? ', za długo' : ''}${B.length ? ` · do uzupełnienia: ${B.length}` : ''} ›`; e.classList.toggle('po', po);
 }
 function podpowiedzMowe(k) {
-  const jest = jakoTekst(mowa.html), P = [...mowa.P].sort((a, b) => !!b.ogolny - !!a.ogolny), W = P.flatMap(p => p.prop).filter(m => !m.blisko && !jest.includes(m.tekst) && m.tekst.length < 420), nazwa = k === 'wst' ? WST : ZAK;
-  const ocena = k === 'wst' ? m => (m.rodzaj === 'Przykład' || m.rodzaj === 'Doświadczenie') * 2 + /\?/.test(m.tekst) * 2 : m => /\b(chc[eę]|postan|możesz|możemy|spróbuj|zastan|pamięta|warto|bądź|nie bój|Jehowa (da|pomo|chce|widzi|ceni))/i.test(m.tekst) * 2 + (m.rodzaj === 'Perełka' || m.rodzaj === 'Werset');
+  const jest = jakoTekst(mowa.html), P = [...mowa.P].sort((a, b) => !!b.ogolny - !!a.ogolny), W = P.flatMap(p => p.prop).filter(m => !m.blisko && !jest.includes(m.tekst) && m.tekst.length < (m.rodzaj === 'Historia' ? 700 : 420)), nazwa = k === 'wst' ? WST : ZAK;
+  const ocena = k === 'wst' ? m => ['Przykład', 'Doświadczenie', 'Historia', 'Przysłowie'].includes(m.rodzaj) * 2 + /\?/.test(m.tekst) * 2 : m => /\b(chc[eę]|postan|możesz|możemy|spróbuj|zastan|pamięta|warto|bądź|nie bój|Jehowa (da|pomo|chce|widzi|ceni))/i.test(m.tekst) * 2 + (m.rodzaj === 'Perełka' || m.rodzaj === 'Werset');
   const L = W.map((m, i) => [m, ocena(m) - i / 60]).filter(x => x[1] > .3).sort((a, b) => b[1] - a[1]).slice(0, 10).map(x => x[0]);
   okno(`<h2>${k === 'wst' ? 'Na początek' : 'Na koniec'}</h2>${L.length ? `<p>Stuknij myśl, a dopiszę ją do ${k === 'wst' ? 'wstępu' : 'zakończenia'}.</p><div class="wyb">${L.map((m, i) => `<button data-i="${i}">${esc(m.tekst)}<small>${esc(m.rodzaj + ' · ' + m.temat)}</small></button>`).join('')}</div>` : '<p>Nie mam nic, co by tu pasowało. Napisz własnymi słowami.</p>'}`, null, null, bezp(async e => {
     const m = L[e.target.closest('[data-i]')?.dataset.i]; if (!m) return; $('#okno').close();
@@ -199,11 +199,11 @@ const PYTANIA = [
 /* Myśli na temat pytania. Wyżej te, które mówią o nim najwięcej, a nie tylko raz o nim wspominają. */
 function doPytania(t) {
   const n = normS(t), T = PYTANIA.filter(([p]) => p.test(n)).map(x => new RegExp(x[1].source, 'g')); if (!T.length) return [];
-  const Z = silnik.znaczenia(), slowa = new Set(trzony(t)), O = []; for (const x of Z.L) if (x.l.x.length > 24 && x.l.x.length < 900 && x.l.x !== x.l.x.toUpperCase()) { let s = 0; for (const r of T) { s += Math.min(3, (x.l.n.match(r) || []).length) + (normS((x.l.pod || '') + ' ' + (silnik._gal.get(x.l.g)?.nazwa || '')).match(r) ? 1 : 0); } if (!s) continue; for (const q of x.T) if (slowa.has(q)) s += .4; O.push([s / Math.sqrt(1 + Math.max(0, x.l.x.length - 160) / 260), x]); }
+  const Z = silnik.znaczenia(), slowa = new Set(trzony(t)), O = []; for (const x of Z.L) if (!OSOBNE.has(x.l.sek) && x.l.x.length > 24 && x.l.x.length < 900 && x.l.x !== x.l.x.toUpperCase()) { let s = 0; for (const r of T) { s += Math.min(3, (x.l.n.match(r) || []).length) + (normS((x.l.pod || '') + ' ' + (silnik._gal.get(x.l.g)?.nazwa || '')).match(r) ? 1 : 0); } if (!s) continue; for (const q of x.T) if (slowa.has(q)) s += .4; O.push([s / Math.sqrt(1 + Math.max(0, x.l.x.length - 160) / 260), x]); }
   return O.sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);
 }
 function szukajDo(wiersz) {
-  const Z = silnik.znaczenia(), T = wiersz.replace(/\p{L}/u, l => l.toUpperCase()), wer = wersetyW(T), M = new Map(), dod = L => { for (const m of L) if (m.tekst.length > 12 && !M.has(normS(m.tekst))) M.set(normS(m.tekst), m); }, zL = x => ({guid: x.l.st, temat: silnik._gal.get(x.l.g)?.nazwa || '', tekst: x.l.x, rodzaj: rodzajM(x.l)});
+  const Z = silnik.znaczenia(), T = wiersz.replace(/\p{L}/u, l => l.toUpperCase()), wer = wersetyW(T), M = new Map(), dod = L => { for (const m of L) if (m.tekst.length > 12 && !['Humor', 'Przysłowie', 'Historia'].includes(m.rodzaj) && !M.has(normS(m.tekst))) M.set(normS(m.tekst), m); }, zL = x => ({guid: x.l.st, temat: silnik._gal.get(x.l.g)?.nazwa || '', tekst: x.l.x, rodzaj: rodzajM(x.l)});
   for (const w of wer) dod(silnik.mysliHasla({q: w.nazwa, w}).mysli);
   const r = !wer.length && /^(\d?\s?\p{L}[\p{L}. ]*?)\.?\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?$/u.exec(T.trim()), ks = r && ksiega(r[1].trim());
   if (ks) { const a = +r[2], b = +(r[3] || r[2]); if (!Z.werL) Z.werL = Z.L.filter(x => x.l.x.includes(':')).map(x => [x, wersetyW(x.l.x)]); dod(Z.werL.filter(([, W]) => W.some(w => w.b === ks && w.c >= a && w.c <= b)).map(x => zL(x[0]))); return [...M.values()]; }

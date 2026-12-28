@@ -149,6 +149,7 @@ const wagiSlow = slowaT;
 /* Dla kogo jest przemówienie. Gdy tytuł mówi o małżeństwie albo o młodych, myśl o czym innym nie pasuje, choćby zgadzało się słowo „szacunek”. */
 const SCENA = [['malzen'], ['rodzin', 'dzieck'], ['mlodz', 'dzieck'], ['starsz_wiek']].map(L => L.map(w => '#' + POJECIA.findIndex(p => p[0] === w.replace('_', ' '))));
 
+const OSOBNE = new Set(['Poczucie humoru', 'Przysłowia i powiedzenia', 'Historie obrazowe']);
 Object.assign(Silnik.prototype, {
   /* Dla każdego słowa: jak bardzo jest znaczące i których tematów dotyczy. */
   znaczenia() {
@@ -177,7 +178,7 @@ Object.assign(Silnik.prototype, {
     const U = {a: .7, w: .35, kot: .65, se: .35, cp: .3, ex: 1.1, ..._proba?.par}, Z = this.znaczenia(), {C, L} = Z, P = this.szkicMowy(tekst, tytul), nG = Z.G.length, waz = s => C.get(s)?.w || 0;
     const cos = (a, b) => { let s = 0; for (let i = 0; i < nG; i++) s += a[i] * b[i]; return s > 0 ? s : 0; }, wer = t => wersetyW(t).flatMap(x => x.W.map(w => [x.b, x.c, w].join()));
     if (!Z.wer) { Z.wer = new Map(); for (const x of L) if (x.l.x.includes(':')) for (const k of new Set(wer(x.l.x))) { const a = Z.wer.get(k); a ? a.push(x) : Z.wer.set(k, [x]); } }
-    if (!Z.ok) { Z.ok = L.filter(x => x.l.x.length <= 900 && x.T.length >= 3 && x.l.sek !== 'Wykłady i dłuższe notatki' && x.l.sek !== 'Poczucie humoru' && x.l.x !== x.l.x.toUpperCase()); for (const x of L) { x.ok = false; x.S = new Set(x.T); x.Sg = new Set([...x.Tp, ...Z.naz[x.g]]); } for (const x of Z.ok) x.ok = true; }
+    if (!Z.ok) { Z.ok = L.filter(x => x.l.x.length <= 900 && x.T.length >= 3 && x.l.sek !== 'Wykłady i dłuższe notatki' && !OSOBNE.has(x.l.sek) && x.l.x !== x.l.x.toUpperCase()); for (const x of L) { x.ok = false; x.S = new Set(x.T); x.Sg = new Set([...x.Tp, ...Z.naz[x.g]]); } for (const x of Z.ok) x.ok = true; }
     // Ile z podanych słów i pojęć jest w myśli. Nazwa tematu i podtytuł, pod którym myśl stoi, też o niej mówią.
     const pokr = (x, Q) => { let s = 0; for (const [q, k] of Q) s += x.S.has(q) ? k : x.Sg.has(q) ? k * .7 : 0; return s; };
     const slowaP = (t, k = 1, M = new Map()) => { for (const [s, c] of slowaT(t)) if (waz(s)) M.set(s, Math.max(M.get(s) || 0, k * c)); return M; };
@@ -242,10 +243,13 @@ Object.assign(Silnik.prototype, {
     if (zapas) for (const j of J) { const jest = new Set(j.p.prop.map(m => m.tekst)); (j.p.zapas ||= []).push(...j.O.filter(o => !jest.has(o.x.l.x)).slice(0, 12).map(o => ({guid: o.x.l.st, gal: o.x.l.g, temat: this._gal.get(o.x.l.g).nazwa, tekst: o.x.l.x, rodzaj: rodzajM(o.x.l), s: o.s}))); }
     // „Do całego przemówienia” tylko wtedy, gdy tytuł dotyczy tematu, który program rozpoznaje na pewno.
     const O0 = {t: OGOLNY, nag: false, ogolny: true, czesc: '', prop: []}; if (tytul && P.length > 1 && typeof doPytania === 'function') for (const x of doPytania(tytul)) { if (O0.prop.length >= 8) break; if (!zaj.has(x) && !wz.some(y => po(x, y))) dod(O0, {x, s: 1, traf: 1}); }
-    // Humor nie miesza się z myślami do punktów. Kilka zdań z najbliższych tematów stoi na początku, przy całym przemówieniu.
+    // Humor, przysłowia i historie nie mieszają się z myślami do punktów. Po kilka z najbliższych tematów stoi na początku, przy całym przemówieniu.
     if (tytul && P.length > 1) {
       const T = new Map(); for (const x of [...Z.ok].sort((a, b) => b.tal - a.tal).slice(0, 60)) T.set(x.g, (T.get(x.g) || 0) + x.tal); const naj3 = [...T].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]);
-      const H = L.filter(x => x.l.sek === 'Poczucie humoru' && !zaj.has(x)).map(x => ({x, s: .5 * cos(x.v, vT) + .5 * Math.min(1, pokr(x, Q0)) + (naj3.includes(x.g) ? .5 - naj3.indexOf(x.g) * .1 : 0)})).filter(o => o.s > .35).sort((a, b) => b.s - a.s).slice(0, 4); for (const o of H) dod(O0, {...o, traf: 1});
+      const oc = L.filter(x => OSOBNE.has(x.l.sek)).map(x => ({x, s: .5 * cos(x.v, vT) + .5 * Math.min(1, pokr(x, Q0)) + (naj3.includes(x.g) ? .5 - naj3.indexOf(x.g) * .1 : 0)})).sort((a, b) => b.s - a.s);
+      // Przysłowie albo historia, która pasuje do śródtytułu, stoi od razu przy tej części.
+      for (const c of CZ) { const h = wy.find(p => p.nag && !p.info && p.t === c.t); if (!h || !c.t) continue; const Mh = slowaP(c.t), Qh = naj(Mh, 6), vh = Z.wek(Mh), mh = Math.max(.01, ...vh), p4 = new Set([...Mh.keys()].filter(s => s[0] !== '#' && s.length > 4).map(s => s.slice(0, 4))); for (const k of ['Przysłowia i powiedzenia', 'Historie obrazowe']) { for (const o of oc.filter(o => o.x.l.sek === k && !zaj.has(o.x)).map(o => ({...o, c: .3 * cos(o.x.v, vh) + .35 * Math.min(1, pokr(o.x, Qh)) + .45 * Math.max(0, vh[o.x.g]) / mh + Math.min(.15, o.s * .2)})).filter(o => o.c > .52 && (pokr(o.x, Qh) > .15 || Z.naz[o.x.g].some(s => p4.has(s.slice(0, 4))))).sort((a, b) => b.c - a.c).slice(0, k[0] === 'P' ? 2 : 1)) dod(h, {...o, s: o.c, traf: 1}); } }
+      for (const [k, ile] of [['Przysłowia i powiedzenia', 5], ['Historie obrazowe', 3], ['Poczucie humoru', 4]]) for (const o of oc.filter(o => o.x.l.sek === k && !zaj.has(o.x) && o.s > .35).slice(0, ile)) dod(O0, {...o, traf: 1});
     }
     if (O0.prop.length) wy.unshift(O0); wy.forEach((p, i) => p.i = i); return wy;
   },
