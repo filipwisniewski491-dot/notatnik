@@ -38,7 +38,7 @@ Object.assign(Silnik.prototype, {
   stanL(z) { this.zgod = z; this.op.set('zgod/stan', z); }
 });
 { const ust = Silnik.prototype.ust, start = Silnik.prototype.start; Silnik.prototype.ust = function (m, k, v) { if (v && typeof v === 'object') pamL.delete(v); return ust.call(this, m, k, v); };
-  Silnik.prototype.start = async function () { const o = this.mag.otworz.bind(this.mag); this.mag.otworz = async () => { const W = await o(); this.zgod = W.find(x => x[0] === 'zgod/stan')?.[1] || null; return W; }; try { await start.call(this); } finally { delete this.mag.otworz; } }; }
+  Silnik.prototype.start = async function (...a) { const o = this.mag.otworz.bind(this.mag); this.mag.otworz = async () => { const W = await o(); this.zgod = W.find(x => x[0] === 'zgod/stan')?.[1] || null; return W; }; try { await start.call(this, ...a); } finally { delete this.mag.otworz; } }; }
 const pamB = new WeakMap(), bazaH = u => { if (!u) return ''; let h = pamB.get(u); if (!h) pamB.set(u, h = crc32(u).toString(36) + '.' + u.length); return h; };
 
 let laczy = null, stanLacza = '', bladL = '', ostWpis = 0, ostL = 0, czekaL = 0, ostZg = 0, ostRuch = Date.now();
