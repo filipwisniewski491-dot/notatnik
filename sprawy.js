@@ -7,7 +7,7 @@ const SPR_S = ['Zawsze najpierw', 'Czy jest skrucha', 'Gdy sprawa trafia do Cieb
 const SPR_PILNE = [[/^Krzywda dziecka/, 'Najpierw bezpieczeństwo dziecka. W nagłym zagrożeniu dzwoń pod 112. Rodzice mają pełne prawo zawiadomić policję. Grono od razu dzwoni do Działu Służby.'], [/^Depresja/, 'Jeśli życie tej osoby jest zagrożone, nie zostawiaj jej samej i dzwoń pod 112. Reszta poczeka.'], [/^Przemoc/, 'Najpierw bezpieczeństwo. W zagrożeniu 112, a po poradę Niebieska Linia 800 120 002.']];
 /* Które ogólne pytania pasują do której sprawy (treść w notatkach). Bez rozpoznanej sprawy widać wszystkie. */
 let sprTylko = new Map();
-const sprPasuje = (co, gl) => { const x = sprTylko.get(co), N = gl.map(p => p.nazwa).filter(n => !SPR_S.includes(n)); return !x || !N.length || (x.nie ? !N.every(n => x.S.has(n)) : N.some(n => x.S.has(n))); };
+const sprPasuje = (co, gl) => { const x = sprTylko.get(co), N = gl.map(p => p.nazwa).filter(n => !SPR_S.includes(n) && !sprTylko.get('@ogólne')?.S.has(n)); return !x || !N.length || (x.nie ? !N.every(n => x.S.has(n)) : N.some(n => x.S.has(n))); };
 function sprawyDane() {
   const st = silnik.stronaT('sprawy'), h = st && silnik.D.bogata.get(st)?.html; if (!h) return null;
   const L = []; let p = null;
@@ -311,7 +311,7 @@ const SPR_KT = [['inny', 'Mówi o kimś'], ['sam', 'Mówi o sobie'], ['ofiara', 
 /* Niektóre sprawy mają inną drogę (treść w notatkach). Pewne trafienie to karta sprawy albo słowo z opisu, karta ze znakiem „?” i zaznaczona odpowiedź tylko podpowiadają.
    Wybór stuknięciem ma pierwszeństwo, a „Zwykła droga” jest zawsze obok. */
 function sprDroga(D, z, gl) {
-  const o = sprPlaski(z.opis), F = sprFlagi(D, z, gl), K = new Set(gl.map(p => p.nazwa)), pewne = D.drogi.filter(d => d.karty.some(k => K.has(k)) || !z.wyb?.length && d.sl.some(s => sprTrafia(o, s)) || z.wyb?.length && d.sl.some(s => sprTrafia(o, s)) && d.karty.some(k => K.has(k.replace('?', '')))), moze = D.drogi.filter(d => !pewne.includes(d) && d.karty.some(k => k[0] === '#' ? F.has(k.slice(1)) : K.has(k.replace('?', ''))));
+  const o = sprPlaski(z.opis), F = sprFlagi(D, z, gl), K = new Set(gl.map(p => p.nazwa)), pewne = D.drogi.filter(d => d.karty.some(k => k.startsWith('##') ? F.has(k.slice(2)) : K.has(k)) || !z.wyb?.length && d.sl.some(s => sprTrafia(o, s)) || z.wyb?.length && d.sl.some(s => sprTrafia(o, s)) && d.karty.some(k => K.has(k.replace('?', '')))), moze = D.drogi.filter(d => !pewne.includes(d) && d.karty.some(k => k[0] === '#' ? F.has(k.slice(1)) : K.has(k.replace('?', ''))));
   const d = z.dr === 'zwykla' ? null : D.drogi.find(x => x.id === z.dr) || pewne[0] || null;
   return {d, L: [...new Set([...(d ? [d] : []), ...pewne, ...moze])]};
 }
@@ -332,7 +332,7 @@ function sprEtapEkranH(D, kw, gl, Z, z) {
   /* Żałoba, choroba albo kryzys to nie wykroczenie, więc zamiast pytań o grzech jest pomoc. */
   if (!sprPasuje('@grzech', gl) && SPR_ET.some(x => x[0] === z.et)) return `<section class="cdl ok"><small>Co dalej</small><h2>Tu najpierw potrzebna jest pomoc</h2><p>Dlatego nie pytam o grzech ani o komitet. Jeśli wyjdzie na jaw poważny grzech, dopisz go u góry, a pokażę dalsze kroki.</p></section><h2>Jak pomóc</h2>${sprGrupa(gl, 'Doradź', Z, sprLista(Z))}<h3 class="zaj">Zajrzyj, gdy potrzebujesz</h3>${sprCz('Pytania do tej konkretnej sprawy', sprPytaniaH(kw, z.opis, Z))}${sprCz('Wydarzenia i zasady z Biblii', sprGrupa(gl, 'Biblia', Z))}`;
   const e = z.et, k = e === 'zgl' ? z.kt : e === 'kon' ? z.de : e, chip = (a, w, on, t) => `<button data-${a}="${esc(w)}" class="${on ? 'on' : ''}" aria-pressed="${!!on}">${esc(t || w)}</button>`, seg = (a, L, v) => `<div class="segT" role="group">${L.map(([w, t]) => chip(a, w, w === v, t)).join('')}</div>`;
-  const pyt = sprPyt(D, gl).filter(q => q.dla === k), W = sprWniosek(D, z, k, gl), T = (e === 'wiz' || e === 'dec') && !SPR_PRZED.includes(W?.war[0][0]) ? sprWyniki(D, z, gl) : [], nazwaE = q => [...SPR_ET, ...D.drogi.flatMap(d => d.et)].find(x => x[0] === q)[1]; let nr = 0;
+  const dr = sprDroga(D, z, gl).d, bez = sprTylko.get('#' + dr?.id)?.S, wl = bez && e === 'wiz' ? dr.et.find(x => !SPR_ET.includes(x))[0] : '', wsz = sprPyt(D, gl), pyt = [...wsz.filter(q => q.dla === k && !(wl && bez.has(q.p))), ...wsz.filter(q => wl && q.dla === wl && !bez.has(q.p))], W0 = sprWniosek(D, z, k, gl), W = W0 && dr && SPR_ET.some(x => x[0] === W0.dal) && !dr.et.some(x => x[0] === W0.dal) ? {...W0, dal: dr.et[dr.et.findIndex(x => x[0] === e) + 1]?.[0] || ''} : W0, T = !bez && (e === 'wiz' || e === 'dec') && !SPR_PRZED.includes(W?.war[0][0]) ? sprWyniki(D, z, gl) : [], nazwaE = q => [...SPR_ET, ...D.drogi.flatMap(d => d.et)].find(x => x[0] === q)[1]; let nr = 0;
   const pytH = pyt.map(q => { const o = q.odp.find(x => x.n === z.eo[q.p]); return `<article class="wnk"><p><b>${esc(q.p)}</b></p>${q.zap ? `<p class="zapy">Możesz zapytać: „${esc(q.zap)}”</p>` : ''}<div class="chp">${q.odp.map(x => `<button data-eq="${esc(q.p)}" data-o="${esc(x.n)}" class="${x === o ? 'on' : ''}" aria-pressed="${x === o}">${esc(x.n)}</button>`).join('')}</div>${o?.rada ? `<p class="rda">${zPrzyciskami(o.rada, Z)}</p>` : ''}${sprZr(q)}</article>`; }).join('');
   const ramka = (W, nad, bez) => `<section class="cdl${W.ton === '!' ? ' al' : W.ton === '+' ? ' ok' : ''}" aria-live="polite"><small>${esc(nad)}</small><h2>${esc(W.tyt)}</h2><p>${zPrzyciskami(W.t, Z)}</p>${sprZr(W)}${W.dal && !bez ? `<button class="gl szer" data-et="${W.dal}">Przejdź do: ${nazwaE(W.dal)}</button>` : ''}</section>`;
   const dalejH = !pyt.length ? '' : (W ? ramka(W, 'Co dalej') : '') + T.map(([n, w]) => ramka(w, e === 'wiz' ? 'Co to znaczy dla grona' : T.length > 1 ? n : 'Co dalej', e === 'wiz' && ['kom', 'kon'].includes(w.dal))).join('') || `<section class="cdl" aria-live="polite"><small>Co dalej</small><p>${pyt.some(q => z.eo[q.p]) ? 'Zaznacz jeszcze kilka odpowiedzi albo ustalcie to, czego nie wiadomo.' : 'Zaznacz odpowiedzi, a podpowiem następny krok.'}</p></section>`;
@@ -400,9 +400,12 @@ async function sprawyEkran() {
     if (d.wi) return pokazWerset(Z[d.wi]);
     if (d.dr) { z.dr = d.dr; const E = D.drogi.find(x => x.id === d.dr)?.et || SPR_ET; if (z.et ? !E.some(x => x[0] === z.et) : d.dr !== 'zwykla') Object.assign(z, {et: E[0][0], krok: 1, y: 0, otw: []}); else return tu(); return sprawyEkran(); }
     if (d.et) { const {d: dt} = sprDroga(D, z, sprKolej(inne, wybrane())), wl = D.drogi.find(x => x.et.some(y => y[0] === d.et && !SPR_ET.includes(y))); if (wl && !dt?.et.some(y => y[0] === d.et)) z.dr = wl.id;
-      if (d.de) z.de = d.de; else if (d.et === 'kon' && z.et === 'dec') z.de = 'rady'; Object.assign(z, {et: d.et, krok: 1, y: 0, otw: []}); return sprawyEkran(); }
+      if (d.de) z.de = d.de; else if (d.et === 'kon' && (z.et === 'dec' || z.et === 'da1')) z.de = 'rady'; Object.assign(z, {et: d.et, krok: 1, y: 0, otw: []}); return sprawyEkran(); }
     if (d.kt || d.de) { z.kt = d.kt || z.kt; z.de = d.de || z.de; if (d.kt) z.kto = {inny: 'ktoś o innym', sam: 'ktoś o sobie', ofiara: 'skrzywdzona osoba'}[d.kt]; return tu(); }
-    if (d.eq) { if (z.eo[d.eq] === d.o) delete z.eo[d.eq]; else z.eo[d.eq] = d.o; await tu(); return $(`[data-eq="${CSS.escape(d.eq)}"][data-o="${CSS.escape(d.o)}"]`)?.focus({preventScroll: true}); }
+    if (d.eq) { if (z.eo[d.eq] === d.o) delete z.eo[d.eq]; else z.eo[d.eq] = d.o;
+      /* Odpowiedź może zmienić drogę, na przykład gdy chodzi o dawny grzech. */
+      const f = D.pytam.find(q => q.p === d.eq)?.odp.find(o => o.n === d.o)?.f; if (f && D.drogi.some(x => x.karty.includes('##' + f))) z.dr = ''; const E = sprDroga(D, z, gl).d?.et; if (z.et && E && !E.some(x => x[0] === z.et)) z.et = (E.find(x => !SPR_ET.includes(x)) || E[0])[0];
+      await tu(); return $(`[data-eq="${CSS.escape(d.eq)}"][data-o="${CSS.escape(d.o)}"]`)?.focus({preventScroll: true}); }
     if (c === 'et-wroc') { z.et = ''; z.krok = 1; z.y = 0; return sprawyEkran(); }
     if (c === 'et-czysc') { z.eo = {}; z.wg = {}; return tu(); }
     if (await sprCzasKlik(b, kw)) return;
