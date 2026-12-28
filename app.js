@@ -16,7 +16,8 @@ function dymek(t, cofnij) {
 }
 const bezp = f => async (...a) => { try { return await f(...a); } catch (e) { dymek(e.message); } };
 
-const trzebaKopii = () => stan.zmiany > 0 && Date.now() - (Date.parse(stan.wlasna) || 0) > 7 * 864e5;
+/* Gdy urządzenia są połączone, notatki są też w bezpiecznym miejscu w sieci, więc o kopię nie trzeba przypominać. */
+const laczyS = () => typeof czytajL === 'function' && !!czytajL() && !bladL, trzebaKopii = () => !laczyS() && stan.zmiany > 0 && Date.now() - (Date.parse(stan.wlasna) || 0) > 7 * 864e5;
 
 /* ---- panel boczny ---- */
 async function odswiez(tylkoStan) { stan = await api('/api/stan'); bok(); if (!tylkoStan) await wczytaj(); }
@@ -61,7 +62,7 @@ function bok() {
     h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
   }
   if (!f) h += `<div class="inne">${widoki([['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']])}</div>`;
-  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : ['biblia', 'zmiany', 'potrzeby', 'sprawy', 'starsi', 'zbiorki'].includes(filtr.widok) ? (b.dataset.ek === 'zbor' && filtr.widok !== 'biblia' ? 'zbor' : filtr.widok) : filtr.gal || filtr.widok !== 'pisz' && EKRANY[filtr.widok] ? 'drzewo' : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : ['biblia', 'zmiany', 'potrzeby', 'sprawy', 'starsi', 'zbiorki', 'obsluga'].includes(filtr.widok) ? (filtr.widok === 'zmiany' ? 'drzewo' : filtr.widok === 'biblia' || !b.closest('#zakladki') ? filtr.widok : 'zbor') : filtr.gal || filtr.widok !== 'pisz' && EKRANY[filtr.widok] ? 'drzewo' : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   document.body.classList.toggle('kopia', trzebaKopii()); document.body.classList.toggle('pisanie', filtr.widok === 'pisz'); document.body.dataset.ekr = filtr.widok || '';
 }
 const ZAKL = ['tematy', 'etykiety', 'zrodla'];
@@ -230,6 +231,7 @@ const NARZ = [['bold', '<b>B</b>', 'Pogrubienie (⌘B)'], ['italic', '<i>I</i>',
 const naMacu = matchMedia('(hover:hover) and (pointer:fine)').matches && !navigator.maxTouchPoints;
 function pusto() {
   akt = null; document.body.classList.remove('skup', 'nota', 'ekran');
+  if (stan.gotowe && naMacu && !waski.matches && !filtr.gal && filtr.widok !== 'kosz') return kartaNotatki({...NOWA_K(), nowyTag: filtr.tag}, '', 'lista'), naKoniecT();
   $('#edytor').innerHTML = stan.gotowe ? `<div class="pusto"><h1>Wybierz notatkę</h1><p>Możesz też wpisać w wyszukiwarkę słowo albo werset, na przykład „Jana 3:16”.</p></div>`
     : `<div class="pusto">${naMacu ? `<h1>Wczytaj swoje notatki</h1><p>Wybierz kopię Notatnika, na przykład plik „Ostatnia kopia.notatnik.zip”. Pasuje też kopia z JW Library. Notatki zostaną tylko na tym komputerze.</p><input type="file" id="plik" aria-label="Plik kopii">${samodzielna ? '' : '<div class="uw"><b>Wygodniej jako osobny program</b><p>W Safari wybierz u góry ekranu Plik, potem „Dodaj do Docka”. Otwórz Notatnik z Docka i dopiero tam wczytaj kopię, bo program z Docka ma osobną pamięć. W samym Safari notatki mogą zniknąć po tygodniu nieużywania.</p></div>'}</div>` : `<h1>Wczytaj notatki z JW Library</h1><p>W JW Library zrób kopię zapasową i zapisz ją w Plikach. Potem wybierz ją tutaj. Notatki zostaną tylko na tym urządzeniu.</p><input type="file" id="plik" aria-label="Plik kopii"><p class="male">Możesz też wybrać kopię Notatnika z drugiego urządzenia.</p>${samodzielna ? '' : `<div id="instal" class="uw"><b>Najpierw dodaj Notatnik do ekranu początkowego</b><ol><li>W Safari dotknij przycisku Udostępnij.</li><li>Wybierz „Do ekranu początkowego”.</li><li>Otwórz Notatnik z nowej ikony i dopiero tam wczytaj kopię.</li></ol>Safari i ikona mają osobną pamięć, a w samym Safari notatki mogą zniknąć po tygodniu nieużywania.</div>`}</div>`}`;
   $('#plik')?.addEventListener('change', e => importuj(e.target.files[0]));
@@ -265,33 +267,51 @@ async function czysta(swieza) {
   powrot = ''; filtr = {widok: 'pisz'}; $('#szukaj').value = ''; bok(); await otworz(kartkaG, false, true); if (naMacu) $('#tresc').focus();
 }
 /* Szukanie z każdego ekranu. Pole dostaje kursor od razu, bo inaczej iPhone nie wysunie klawiatury. */
-function szukajWszedzie() {
-  const z = zapisz(); document.body.classList.remove('nota', 'ekran', 'menu', 'skup', 'pisanie', 'spisT'); $('#szukaj').value = ''; $('#szukaj').focus();
+function szukajTu() {
+  if (document.body.classList.contains('ekran')) { const p = [...document.querySelectorAll('#edytor .por input[type=search]:not(#bi-q,#wy-q)')].find(e => e.offsetParent); if (p) { p.focus(); p.select(); $('#edytor').scrollTop += p.getBoundingClientRect().top - $('#edytor').getBoundingClientRect().top - 16; return; } }
+  const g = akt?.stronaTematu && stan.drzewo?.flatMap(p => p.g).find(x => x.strona === akt.guid); if (g) return bezp(async () => { await zapisz(); powrot = ''; await tematEkran({gal: g.id}); $('#tm-q').focus(); })();
+  return szukajWszedzie();
+}
+/* Szukanie otwarte z innego ekranu niż Notatki zajmuje całą szerokość. */
+const szeroko = tak => { document.body.classList.toggle('wszSz', tak); $('#szwr').hidden = !tak; };
+function szukajWszedzie(slowo = '') {
+  szeroko(document.body.classList.contains('ekran') || document.body.classList.contains('spisT') || document.body.classList.contains('wszSz'));
+  const z = zapisz(); document.body.classList.remove('nota', 'ekran', 'menu', 'skup', 'pisanie', 'spisT'); $('#szukaj').value = slowo; $('#szukaj').focus();
   return bezp(async () => { await z; powrot = ''; filtr = {widok: 'wszystkie'}; pusto(); await odswiez(); })();
 }
 function wiecejMenu() {
-  if (!stan.gotowe) return; const s = stan.stare, L = [['kopie', 'Kopie', (stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) : 'Nie masz jeszcze kopii') + (trzebaKopii() ? '. Pora na nową' : '')], ['lacze', 'Te same notatki wszędzie', opisL()], ['wszystkie', 'Wszystkie notatki', notatek(stan.licz.wszystkie)], ['filtr', 'Etykiety, księgi i publikacje', 'Notatki wybrane według źródła'], ['porzadki', 'Porządki w etykietach', ''], ...(s.ile ? [['stare', 'Stare notatki', (s.schowane ? 'Schowane: ' : 'Widoczne: ') + s.ile.toLocaleString('pl-PL')]] : []), ['kosz', 'Kosz', notatek(stan.licz.kosz)]];
+  if (!stan.gotowe) return; const s = stan.stare, L = [['kopie', 'Kopie', laczyS() ? 'Cały Notatnik w jednym pliku' + (stan.wlasna ? '. Ostatni: ' + data(stan.wlasna) : '') : (stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) : 'Nie masz jeszcze kopii') + (trzebaKopii() ? '. Pora na nową' : '')], ['lacze', 'Te same notatki wszędzie', opisL()], ['ai', 'Claude', ust.klucz ? `Włączony. W tym miesiącu: ${dol(wydano())}` : 'Wyłączony. Może sam rozkładać nowe notatki do tematów'], ['porzadki', 'Porządki w etykietach', 'Połącz podobne i usuń nieużywane'], ...(s.ile ? [['stare', 'Stare notatki', (s.schowane ? 'Schowane: ' : 'Widoczne: ') + s.ile.toLocaleString('pl-PL')]] : []), ['kosz', 'Kosz', notatek(stan.licz.kosz)]];
   okno(`<h2>Więcej</h2>${L.map(([k, n, o]) => `<button class="wiersz" data-mm="${k}"><span><b>${n}</b>${o ? `<small>${o}</small>` : ''}</span><i>›</i></button>`).join('')}`, null, null, bezp(async e => {
-    const k = e.target.closest('[data-mm]')?.dataset.mm; if (!k) return; $('#okno').close(); if (k === 'kopie') return kopieOkno(); if (k === 'lacze') return laczeOkno(); if (k === 'stare') return stareOkno(); if (k === 'porzadki') return porzadki(); await doListy({widok: k === 'kosz' ? 'kosz' : 'wszystkie'}); if (k === 'filtr') document.body.classList.add('menu');
+    const k = e.target.closest('[data-mm]')?.dataset.mm; if (!k) return; $('#okno').close(); if (k === 'kopie') return kopieOkno(); if (k === 'lacze') return laczeOkno(); if (k === 'stare') return stareOkno(); if (k === 'porzadki') return porzadki(); if (k === 'ai') { aiZ = 'menu'; return aiEkran(); } await doListy({widok: 'kosz'});
   }));
 }
-async function doListy(f) { await zapisz(); powrot = ''; filtr = f; $('#szukaj').value = ''; pusto(); await odswiez(); }
-document.addEventListener('click', e => { if (e.target.closest('[data-szuk]')) szukajWszedzie(); else if (e.target.closest('[data-wiecej]')) wiecejMenu(); });
+async function doListy(f) { szeroko(false); await zapisz(); powrot = ''; filtr = f; $('#szukaj').value = ''; pusto(); await odswiez(); }
+document.addEventListener('click', e => { if (e.target.closest('#szwr')) { szeroko(false); $('#szukaj').value = ''; bezp(drzewoEkran)(); } else if (e.target.closest('.szukB')) szukajWszedzie(); else if (e.target.closest('[data-szuk]')) szukajTu(); else if (e.target.closest('[data-wiecej]')) wiecejMenu(); });
 async function otworz(g, zeSladem, kartka) {
   if (!zeSladem) slad = []; celW = null;
   await zapisz(); if (!kartka && filtr.widok === 'pisz') { filtr = {widok: 'wszystkie'}; bok(); await wczytaj(); }
-  const n = g ? await api('/api/notatka?guid=' + encodeURIComponent(g)) : {guid: '', tytul: '', tresc: '', html: '', tagi: [], historia: [], propozycje: [], wersety: []}; akt = n; akt.brudna = false; if (kartka) { document.body.classList.remove('ekran', 'menu'); document.body.classList.add('nota'); } else wejdz();
+  const n = g ? await api('/api/notatka?guid=' + encodeURIComponent(g)) : NOWA_K(); if (kartka) { document.body.classList.remove('ekran', 'menu'); document.body.classList.add('nota'); } else wejdz();
+  kartaNotatki(n, g, kartka); if (g && naMacu && !n.stronaTematu && !celW) naKoniecT();
+}
+const NOWA_K = () => ({guid: '', tytul: '', tresc: '', html: '', tagi: [], historia: [], propozycje: [], wersety: []});
+/* Na Macu kursor od razu stoi na końcu tekstu, więc można pisać bez klikania. Szukanie zachowuje swój kursor. */
+function naKoniecT() {
+  const t = $('#tresc'); if (!t || document.activeElement?.matches('input,textarea') || $('#okno').open) return; t.focus({preventScroll: true});
+  const o = t.lastElementChild, z = document.createRange(); z.selectNodeContents(o && /^(P|H2|H3|BLOCKQUOTE)$/.test(o.nodeName) ? o : t); z.collapse(false); const w = getSelection(); w.removeAllRanges(); w.addRange(z); $('#edytor').scrollTop = 0;
+}
+function kartaNotatki(n, g, kartka) {
+  akt = n; akt.brudna = false;
   $('#edytor').innerHTML = `<div class="pasek">${kartka ? `<button class="iko tel" data-szuk="1" aria-label="Szukaj">${LUPA}</button>` : '<button id="wroc">‹ Wróć</button>'}<span class="od"></span><span id="zapis">${g ? 'Zapisane' : ''}</span>${n.stronaTematu ? '' : '<button id="rozdziel" title="Rozdziel myśli do tematów">Rozdziel</button>'}${kartka ? '<button id="nkart">Nowa kartka</button>' : ''}<button id="skup">Skupienie</button><button class="iko nmenu" id="nmenu" aria-label="Opcje notatki">${LUPA.replace(/<circle.*4"\/>/, '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>')}</button></div><nav id="spis" aria-label="Działy w tej notatce" hidden></nav>
   <div class="kartka"><textarea id="tytul" rows="1" placeholder="Tytuł" aria-label="Tytuł"></textarea>
   ${n.zrodlo ? `<div class="meta"><span>${esc(n.zrodlo)}</span>${n.url ? `<a href="${esc(n.app)}">Otwórz w JW Library</a><a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">jw.org</a>` : ''}</div>` : ''}
   <div id="wbib" class="wbib" hidden></div>
   <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Treść notatki" data-pusta="Zacznij pisać"></div></div>
   <div class="et${g ? '' : ' pust'}" id="et"></div><div class="boczne${g ? '' : ' pust'}" id="boczne"></div>${narzH(true)}`;
-  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); $('#tresc').classList.toggle('opow', !!n.stronaTematu && !!stan.drzewo?.find(p => p.id === 'zyc')?.g.some(x => x.strona === n.guid)); razZrodlo(); if ($('#tresc').classList.contains('opow')) { const o = stan.drzewo.find(p => p.id === 'zyc').g.find(x => x.strona === n.guid).id; $('#tresc').insertAdjacentHTML('beforebegin', znakiH(o)); $('#tresc').insertAdjacentHTML('afterend', znakiH(o)); } wys(); if (g) { etykiety(); boczne(); } czyPusta(); noweKroki(); $('#rozdziel')?.toggleAttribute('hidden', !g); if (kartka) { $('#nkart').hidden = !g; $('#nkart').onclick = bezp(() => czysta(true)); }
+  $('#tytul').value = n.tytul; $('#tresc').innerHTML = n.html ? oczysc(n.html) : naHtml(n.tresc); $('#tresc').classList.toggle('tmat', !!n.stronaTematu); $('#tresc').classList.toggle('opow', !!n.stronaTematu && !!stan.drzewo?.find(p => p.id === 'zyc')?.g.some(x => x.strona === n.guid)); razZrodlo(); if ($('#tresc').classList.contains('opow')) { const o = stan.drzewo.find(p => p.id === 'zyc').g.find(x => x.strona === n.guid).id; $('#tresc').insertAdjacentHTML('beforebegin', znakiH(o)); $('#tresc').insertAdjacentHTML('afterend', znakiH(o)); } wys(); if (g) { etykiety(); boczne(); } czyPusta(); noweKroki(); $('#rozdziel')?.toggleAttribute('hidden', !g); if (kartka) { $('#nkart').hidden = !g; $('#nkart').onclick = bezp(async () => { if (kartka !== 'lista') return czysta(true); await zapisz(); pusto(); await odswiez(); }); }
   $('#wnast').onclick = e => { const b = e.target.closest('button'); if (!b || !celW) return; if (b.dataset.wx) { celW = null; return zolte(); } const ile = trafW().length; celW.i = (celW.i + +b.dataset.wn + ile) % ile; doSzukanego(); };
   if ($('#rozdziel')) $('#rozdziel').onclick = bezp(rozdziel); $('#nmenu').onclick = notatkaMenu; $('#nmenu').classList.toggle('bezn', !g);
   $('#skup').onclick = () => skupienie(!document.body.classList.contains('skup')); skupienie(document.body.classList.contains('skup'));
-  $('#edytor').scrollTop = 0; if ($('#wroc')) $('#wroc').onclick = wroc; if (slad.length && $('#wroc')) { $('#wroc').textContent = '‹ Wróć'; $('#wroc').classList.add('zawsze'); }
+  $('#edytor').scrollTop = 0; if ($('#wroc')) $('#wroc').onclick = wroc; if ((slad.length || document.body.classList.contains('wszSz')) && $('#wroc')) { $('#wroc').textContent = '‹ Wróć'; $('#wroc').classList.add('zawsze'); }
   podlaczEdytor();
   for (const p of document.querySelectorAll('.poz')) p.classList.toggle('on', p.dataset.g === g);
   spisLewy(n);
@@ -411,8 +431,8 @@ const wersetTu = (x, y) => miejscaW.find(([r]) => [...r.getClientRects()].some(q
   ed.addEventListener('mousemove', e => { const t = e.target.closest('#tresc'); if (t) t.style.cursor = wersetTu(e.clientX, e.clientY) ? 'pointer' : ''; });
 }
 /* Bez tekstu Biblii mówi wprost, czego brakuje, i od razu pozwala wybrać kopię. */
-const BRAK_B = () => '<div class="masz">Na tym urządzeniu nie ma jeszcze treści wersetów. Wczytaj „Ostatnia kopia.notatnik.zip” z Biblią w środku.<label class="zw szer plikS">Wybierz kopię<input type="file" data-kopb="1" aria-label="Kopia z Biblią"></label></div>';
-document.addEventListener('change', bezp(async e => { if (!e.target.dataset?.kopb) return; const f = e.target.files[0]; if (!f) return; const zB = filtr.widok === 'biblia' && !akt; $('#okno').close(); await importuj(f); if (!await Biblia.wez()) throw Error('W tym pliku nie ma Biblii. Wybierz nową „Ostatnia kopia.notatnik.zip”.'); if (zB && !$('#okno').open) await EKRANY.biblia(); }));
+const BRAK_B = () => '<div class="masz">Na tym urządzeniu nie ma jeszcze treści wersetów. Wczytaj najnowszą kopię Notatnika, ma Biblię w środku.<label class="zw szer plikS">Wybierz kopię<input type="file" data-kopb="1" aria-label="Kopia z Biblią"></label></div>';
+document.addEventListener('change', bezp(async e => { if (!e.target.dataset?.kopb) return; const f = e.target.files[0]; if (!f) return; const zB = filtr.widok === 'biblia' && !akt; $('#okno').close(); await importuj(f); if (!await Biblia.wez()) throw Error('W tym pliku nie ma Biblii. Wybierz najnowszą kopię Notatnika.'); if (zB && !$('#okno').open) await EKRANY.biblia(); }));
 async function pokazWerset(w) {
   const pyt = () => api('/api/werset?' + new URLSearchParams({b: w.b, c: w.c, w: w.W.join(), poza: w.zTej ? '' : akt?.guid || ''})), bylBib = filtr.widok === 'biblia' && !akt; let r = await pyt(), ileM = 6, ileN = 4, dop = '', nowaG = '';
   const TW = (await Promise.all(w.W.slice(0, 12).map(async x => [x, await Biblia.werset(w.b, w.c, x)]))).filter(x => x[1]), stud = 'finder?wtlocale=P&pub=nwtsty&bible=' + bibl(w.b, w.c, w.W[0]);
@@ -552,7 +572,7 @@ function zapisz() {
   if (n.mowa) { if (!t || mowa?.id !== n.mowa) return zapisuje; return zapisuje = Promise.resolve(zapiszKartke()).then(() => { if (akt === n && !n.brudna) $('#zapis').textContent = 'Zapisane'; }); }
   const d = {guid: n.guid, tytul: $('#tytul').value, tresc: naTekst(t), html: oczysc(t.innerHTML)};
   return zapisuje = zapisuje.catch(() => {}).then(async () => {
-    try { if (!n.guid) { if (!d.tytul.trim() && !/[^\s\u200b]/.test(d.tresc)) return; const x = await zrob('nowa', {tagi: []}); Object.assign(n, await api('/api/notatka?guid=' + encodeURIComponent(x.guid)), {brudna: n.brudna}); kartkaG = n.guid; if (akt === n) { for (const e of document.querySelectorAll('#edytor>.pust')) e.classList.remove('pust'); $('#rozdziel').hidden = $('#nkart').hidden = false; $('#nmenu').classList.remove('bezn'); etykiety(); } } d.guid = n.guid;
+    try { if (!n.guid) { if (!d.tytul.trim() && !/[^\s\u200b]/.test(d.tresc)) return; const x = await zrob('nowa', {tagi: n.nowyTag ? [n.nowyTag] : []}); Object.assign(n, await api('/api/notatka?guid=' + encodeURIComponent(x.guid)), {brudna: n.brudna}); kartkaG = n.guid; if (akt === n) { for (const e of document.querySelectorAll('#edytor>.pust')) e.classList.remove('pust'); $('#rozdziel').hidden = $('#nkart').hidden = false; $('#nmenu').classList.remove('bezn'); etykiety(); } } d.guid = n.guid;
       const w = await zrob('zapisz', d); if (akt === n) { n.wersety = w.wersety; if (!n.brudna) $('#zapis').textContent = 'Zapisane'; boczne(); } const l = lista.find(x => x.guid === n.guid); if (l) { l.tytul = d.tytul.trim(); l.skrot = d.tresc.slice(0, 190).replace(/\s+/g, ' '); l.zmieniono = w.zmieniono; rysuj(); } odswiez(!!l || !!$('#szukaj').value);
       if (!n.tagi.length) { const x = await api('/api/notatka?guid=' + encodeURIComponent(n.guid)); if (akt === n && !n.tagi.length) { n.propozycje = x.propozycje; if (document.activeElement?.id !== 'nowatag') etykiety(); } } }
     catch (e) { n.brudna = true; if (akt === n) $('#zapis').textContent = 'Nie zapisano!'; throw e; }
@@ -639,7 +659,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 74;  // ten sam numer co w sw.js
+const PROGRAM = 75;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -736,13 +756,13 @@ async function porzadki() {
 
 /* ---- drzewo myśli ---- */
 let powrot = '', sesja = null;
-const EKRANY = {pisz: () => czysta(), porzadki: () => porzadki(), drzewo: () => drzewoEkran(), temat: () => tematEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), biblia: () => bibliaEkran(), haslo: () => hasloEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran(), artykuly: () => artykulyEkran(), artykul: () => artykulEkran(), listaP: () => listaPEkran(), zmiany: () => zmianyEkran(), starsi: () => starsiEkran(), zbiorki: () => zbiorkiEkran(), wydarzenia: () => wydarzeniaEkran(), potrzeby: () => potrzebyEkran(), sprawy: () => sprawyEkran(), os: () => osEkran(), pytania: () => pytaniaEkran()};
+const EKRANY = {obsluga: () => obslugaEkran(), pisz: () => czysta(), porzadki: () => porzadki(), drzewo: () => drzewoEkran(), temat: () => tematEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), biblia: () => bibliaEkran(), haslo: () => hasloEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran(), artykuly: () => artykulyEkran(), artykul: () => artykulEkran(), listaP: () => listaPEkran(), zmiany: () => zmianyEkran(), starsi: () => starsiEkran(), zbiorki: () => zbiorkiEkran(), wydarzenia: () => wydarzeniaEkran(), potrzeby: () => potrzebyEkran(), sprawy: () => sprawyEkran(), os: () => osEkran(), pytania: () => pytaniaEkran()};
 async function ekran(nazwa, html) {
-  osStop();  await zapisz(); akt = null; powrot = ''; filtr = {widok: nazwa}; bok(); document.body.classList.remove('menu', 'skup'); document.body.classList.add('nota', 'ekran');
+  osStop(); szeroko(false);  await zapisz(); akt = null; powrot = ''; filtr = {widok: nazwa}; bok(); document.body.classList.remove('menu', 'skup'); document.body.classList.add('nota', 'ekran');
   $('#edytor').innerHTML = html; $('#edytor').scrollTop = 0;
-  if (['drzewo', 'wyklady', 'biblia', 'zmiany', 'potrzeby', 'sprawy', 'starsi', 'zbiorki'].includes(nazwa)) $('#edytor .por>h1:first-child')?.insertAdjacentHTML('afterend', KROPKI('kr'));
+  if (['drzewo', 'wyklady', 'biblia', 'zmiany', 'potrzeby', 'sprawy', 'starsi', 'zbiorki', 'obsluga'].includes(nazwa)) $('#edytor .por>h1:first-child')?.insertAdjacentHTML('afterend', KROPKI('kr'));
 }
-const doGalezi = async (id, nazwa) => { filtr = {gal: id, nazwa}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj(); };
+const doGalezi = async (id, nazwa) => { szeroko(false); filtr = {gal: id, nazwa}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj(); };
 let drzewoY = 0, dzialO = '';
 /* Życiorysy: przy każdej osobie można zaznaczyć, że jest przeczytana, i dodać ją do ulubionych. Znaki idą na inne urządzenia razem z notatkami. */
 const SERCE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 14.8 4 9.2A4.2 4.2 0 0 1 12 7.3 4.2 4.2 0 0 1 20 9.2C20 14.8 12 20 12 20z"/></svg>', PTASZEK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8 12.3 2.8 2.7L16 9.5"/></svg>';
@@ -764,22 +784,31 @@ const galazW = g => { const n = g.spis.filter(s => s[0] === 3).length; return `<
 const RODZ_T = {m: ['Myśli', 'myśl', 'myśli', 'myśli'], p: ['Przykłady', 'przykład', 'przykłady', 'przykładów'], d: ['Doświadczenia', 'doświadczenie', 'doświadczenia', 'doświadczeń']};
 let rodzT = 'm', zbT = null; const ileT = (k, n) => odm(n, ...RODZ_T[k].slice(1));
 const segT = (ile, ex = '') => `<div class="segT${ex ? ' cztery' : ''}" role="group" aria-label="Co pokazać">${Object.entries(RODZ_T).map(([k, r]) => `<button data-ro="${k}" aria-pressed="${rodzT === k}" class="${rodzT === k ? 'on' : ''}">${r[0]}${ile ? `<small>${ile[k].toLocaleString('pl-PL')}</small>` : ''}</button>`).join('')}${ex}</div>`;
+/* Myśl do czytania: początek wyróżniony, źródło osobno pod spodem, szukane słowa zaznaczone. Treść zostaje ta sama. */
+function myslH(x, q) {
+  let t = x.replace(/(\s*↗)+\s*$/, ''), zr = ''; const m = t.match(/^(.{12,}?)\s*\(((?:Strażnica|Przebudźcie|mój zapis|jw\.org|Broadcasting|Zgromadzenie|Kongres|Wnikliwe|film|wykład|książka|broszura)[^]*)\)$/i); if (m) { t = m[1]; zr = m[2]; }
+  const z = t.match(/^(.{12,110}?[.!?:][”)]?)\s+(?=[\p{Lu}„(])/u), zly = z && /(?:^|[\s(])(?:\p{L}{1,4}|\d+)\.$/u.test(z[1]), d = y => q.length ? podsw(y, q) : esc(y), g = z && !zly && t.length > z[1].length + 25 ? z[1] : '';
+  return `<span>${g ? `<b>${d(g)}</b>${d(t.slice(g.length))}` : d(t)}</span>${zr ? `<small>${d(zr)}</small>` : ''}`;
+}
 async function tematEkran(nowe) {
   if (nowe) zbT = {q: '', b: '', ile: 60, y: 0, ...nowe}; const z = zbT, g = z && z.gal && temat(z.gal); if (!g) return drzewoEkran(); pamietajTemat(g.id);
   const W = silnik.linieT(z.gal).L, S = poSekcjach(W, l => l.sek), ileA = new Set(W.flatMap(l => [...l.x.matchAll(ZRODLO)].map(idArt))).size; let AW = [], L = [], artT = null;  // same artykuły zbieram dopiero po dotknięciu kafelka
   await ekran('temat', `<div class="por tmt"><button class="link" data-c="wroc">‹ ${z.skad === 'wyd' ? 'Wydarzenie' : esc(dzialO ? g.pien.nazwa : 'Tematy')}</button><h1>${esc(g.nazwa)}</h1>
-    ${OSIE.some(([k]) => k === z.gal) ? '<button class="gl szer" data-c="os">Pokaż oś czasu</button>' : ''}${wydT(z.gal).length ? `<button class="wiersz" data-c="wyd"><span><b>Prawdziwe wydarzenia</b><small>${odm(wydT(z.gal).length, 'pasuje', 'pasują', 'pasuje')} do tego tematu</small></span><i>›</i></button>` : ''}<div class="srt" role="group" aria-label="Śródtytuły"></div><input id="tm-q" type="search" placeholder="Szukaj tutaj" aria-label="Szukaj tutaj" autocorrect="off" value="${esc(z.q)}"><div id="tm-l"></div><button class="zw szer" data-c="strona">Otwórz całą stronę tematu</button></div>`);
+    ${OSIE.some(([k]) => k === z.gal) ? '<button class="gl szer" data-c="os">Pokaż oś czasu</button>' : ''}${wydT(z.gal).length ? `<button class="wiersz" data-c="wyd"><span><b>Prawdziwe wydarzenia</b><small>${odm(wydT(z.gal).length, 'pasuje', 'pasują', 'pasuje')} do tego tematu</small></span><i>›</i></button>` : ''}<div class="srt" role="group" aria-label="Śródtytuły"></div><input id="tm-q" type="search" placeholder="Szukaj tutaj" aria-label="Szukaj tutaj" autocorrect="off" value="${esc(z.q)}"><details class="tspis" hidden><summary>Spis treści</summary><nav aria-label="Spis treści"></nav></details><div id="tm-l"></div><button class="zw szer" data-c="strona">Otwórz całą stronę tematu</button></div>`);
+  $('.tspis').open = matchMedia('(min-width:1250px)').matches;
   const rys = () => {
-    $('.tmt .srt').innerHTML = [['', 'Wszystko', W.length], ...S.map(([n, x]) => [n, n, x.length]), ...(ileA ? [['art', 'Artykuły', ileA]] : [])].map(([k, n, ile]) => `<button data-b="${esc(k)}" class="${z.b === k ? 'on' : ''}" aria-pressed="${z.b === k}">${esc(n)}<i>${ile.toLocaleString('pl-PL')}</i></button>`).join('');
-    const q = norm(z.q).split(/\s+/).filter(Boolean), wiec = n => n > z.ile ? `<button class="zw szer" data-c="wiec">Pokaż więcej (${(n - z.ile).toLocaleString('pl-PL')})</button>` : '';
+    $('.tspis').hidden = true; $('.tmt .srt').innerHTML = [['', 'Wszystko', W.length], ...S.map(([n, x]) => [n, n, x.length]), ...(ileA ? [['art', 'Artykuły', ileA]] : [])].map(([k, n, ile]) => `<button data-b="${esc(k)}" class="${z.b === k ? 'on' : ''}" aria-pressed="${z.b === k}">${esc(n)}<i>${ile.toLocaleString('pl-PL')}</i></button>`).join('');
+    const q = norm(z.q).split(/\s+/).filter(Boolean).map(s => /^[a-z]+$/.test(s) ? s.length > 9 ? s.slice(0, -4) : s.length > 6 ? s.slice(0, -2) : s.length > 4 ? s.slice(0, -1) : s : s), wszH = z.q ? '<button class="zw szer" data-c="wsz">Szukaj tego we wszystkich tematach i notatkach</button>' : '', wiec = n => n > z.ile ? `<button class="zw szer" data-c="wiec">Pokaż więcej (${(n - z.ile).toLocaleString('pl-PL')})</button>` : '';
     if (z.b === 'art') { artT ||= artykuly().L.filter(a => ['m', 'p', 'd'].some(k => a.R[k].some(x => x.w.some(l => l.g === z.gal)))); AW = artT.filter(a => q.every(s => a.n.includes(s))); $('#tm-l').innerHTML = AW.length ? `<div class="kaf dzi">${AW.slice(0, z.ile).map(kafelA).join('')}</div>${wiec(AW.length)}` : '<p class="male">Nie ma tu takiego artykułu.</p>'; return; }
     L = S.filter(([n]) => !z.b || n === z.b).flatMap(([n, x]) => x.filter(l => q.every(s => l.n.includes(s))).map(l => [n, l]));
-    let gl = '', pg = ''; $('#tm-l').innerHTML = L.length ? L.slice(0, z.ile).map(([a, l], i) => { let h = ''; if (a !== gl) { h += `<h2>${esc(a)}</h2>`; gl = a; pg = ''; } if (l.pod !== pg) { if (l.pod) h += `<h3>${esc(l.pod)}</h3>`; pg = l.pod; } return h + `<button class="mw" data-i="${i}"><span>${esc(l.x.replace(/(\s*↗)+\s*$/, ''))}</span></button>`; }).join('') + wiec(L.length) : '<p class="male">Nic tu nie pasuje do tego słowa.</p>';
+    let gl = '', pg = ''; $('#tm-l').innerHTML = L.length ? L.slice(0, z.ile).map(([a, l], i) => { let h = ''; if (a !== gl) { h += `<h2 data-h="${i}">${esc(a)}</h2>`; gl = a; pg = ''; } if (l.pod !== pg) { if (l.pod) h += `<h3 data-h="${i}">${esc(l.pod)}</h3>`; pg = l.pod; } return h + `<button class="mw" data-i="${i}">${myslH(l.x, q)}</button>`; }).join('') + wiec(L.length) + wszH : '<p class="male">Nic tu nie pasuje do tego słowa.</p>' + wszH;
+    const SP = L.flatMap(([a, l], i) => { const p = L[i - 1]; return [...(p?.[0] !== a ? [[2, a, i]] : []), ...(l.pod && (p?.[0] !== a || p[1].pod !== l.pod) ? [[3, l.pod, i]] : [])]; }); if (SP.length > 2) { $('.tspis').hidden = false; $('.tspis nav').innerHTML = SP.map(([p, n, i]) => `<button class="p${p}" data-sp="${i}" data-p="${p}">${esc(n)}</button>`).join(''); }
   }; rys(); $('#edytor').scrollTop = z.y;
   $('#tm-q').oninput = e => { z.q = e.target.value.trim(); z.ile = 60; rys(); };
   $('.tmt').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset, wroc = () => { powrot = 'temat'; $('#wroc').textContent = '‹ Wróć'; $('#wroc').classList.add('zawsze'); };
-    if (x.b !== undefined) { z.b = x.b; z.ile = 60; return rys(); } if (x.c === 'wiec') { z.ile += 100; return rys(); }
+    if (x.b !== undefined) { z.b = x.b; z.ile = 60; return rys(); } if (x.c === 'wiec') { z.ile += 100; return rys(); } if (x.c === 'wsz') return szukajWszedzie(z.q);
+    if (x.sp) { if (+x.sp >= z.ile) { z.ile = +x.sp + 60; rys(); } if (!matchMedia('(min-width:1250px)').matches) $('.tspis').open = false; $(`#tm-l h${x.p}[data-h="${x.sp}"]`)?.scrollIntoView({block: 'start'}); return; }
     if (x.a !== undefined) { z.y = $('#edytor').scrollTop; artA = AW[+x.a]; artA.y = 0; artA.b = ''; artZ.skad = 'temat'; return artykulEkran(); }
     if (x.c === 'wroc') { if (z.skad === 'wyd') return wydarzeniaEkran(); await drzewoEkran(); if (!dzialO) $('#edytor').scrollTop = drzewoY; return; } z.y = $('#edytor').scrollTop; if (x.c === 'wyd') { z.skad = ''; return wydarzeniaEkran({gal: z.gal, skad: 'temat'}); } if (x.c === 'os') return osEkran(z.gal); if (x.c === 'strona') { await doTematu(z.gal); return wroc(); }
     if (x.i !== undefined) { const l = L[+x.i][1]; await otworz(l.st); wroc(); const c = znajdzWiersz(l.x); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); } }
@@ -864,8 +893,8 @@ function zmianyDane() {
 }
 async function zmianyEkran() {
   const D = zmianyDane(), z = zmZ, duza = x => x ? x[0].toUpperCase() + x.slice(1) : '';
-  if (!D) return ekran('zmiany', '<div class="por zm"><h1>Zmiany</h1>' + ZBOR_S('zmiany') + '<p>Tutaj pojawią się zmiany w wierzeniach i organizacji. Wczytaj najnowszą kopię notatek.</p></div>');
-  await ekran('zmiany', `<div class="por zm"><h1>Zmiany</h1>${ZBOR_S('zmiany')}<p class="male">Wierzenia i organizacja, od najnowszych</p>
+  if (!D) return ekran('zmiany', '<div class="por zm"><button class="link" data-ek="drzewo">‹ Tematy</button><h1>Zmiany</h1><p>Tutaj pojawią się zmiany w wierzeniach i organizacji. Wczytaj najnowszą kopię notatek.</p></div>');
+  await ekran('zmiany', `<div class="por zm"><button class="link" data-ek="drzewo">‹ Tematy</button><h1>Zmiany</h1><p class="male">Wierzenia i organizacja, od najnowszych</p>
     <input id="zm-q" type="search" placeholder="Słowo, werset albo rok" aria-label="Szukaj w zmianach" autocorrect="off" value="${esc(z.q)}">
     <div class="segT" role="group" aria-label="Co pokazać">${[['', 'Wszystkie'], ['w', 'Wierzenia'], ['o', 'Organizacja']].map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('')}</div>
     <div id="zm-l"></div><button class="zw szer" data-c="strona">Otwórz jako notatkę</button></div>`);
@@ -881,7 +910,9 @@ async function zmianyEkran() {
   });
 }
 /* Potrzeby zboru: gotowe pomysły na dodatek do przemówienia, ułożone według kategorii. Treść jest w temacie „potrzeby”, czyli tylko w notatkach. */
-const ZBOR = [['potrzeby', 'Potrzeby'], ['sprawy', 'Sprawy'], ['zbiorki', 'Zbiórki'], ['starsi', 'Starsi'], ['zmiany', 'Zmiany']], ZBOR_S = k => `<div class="segT zbs" role="group" aria-label="Zbór">${ZBOR.map(([i, n]) => `<button data-ek="${i}" class="${i === k ? 'on' : ''}"${i === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</div>`;
+/* Na telefonie: wszystko do obsługi zborów w jednym miejscu. */
+const obslugaEkran = () => ekran('obsluga', `<div class="por obs"><h1>Obsługa</h1>${[['potrzeby', 'Potrzeby', 'Pomysły na potrzeby zboru', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.2 3.2 0 0 1 0 6.2M18 14.300c2.200.700 3.500 2.700 3.500 5.700"/>'], ['sprawy', 'Trudne sprawy', 'Krok po kroku, z publikacjami', '<path d="M12 4v16M7 20h10M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>'], ['zbiorki', 'Zbiórki', 'Gotowe zbiórki do służby', '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>'], ['starsi', 'Spotkanie starszych', 'Tematy i agenda', '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>']].map(([k, n, o, i]) => `<button data-ek="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg><span><b>${n}</b><small>${o}</small></span><i>›</i></button>`).join('')}</div>`);
+const ZBOR = [['potrzeby', 'Potrzeby'], ['sprawy', 'Sprawy'], ['zbiorki', 'Zbiórki'], ['starsi', 'Starsi']], ZBOR_S = k => `<div class="segT zbs" role="group" aria-label="Obsługa">${ZBOR.map(([i, n]) => `<button data-ek="${i}" class="${i === k ? 'on' : ''}"${i === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</div>`;
 let potZ = {q: '', id: '', y: 0};
 /* Waga spraw według Biblii: od tego, co zagraża przyjaźni z Jehową, do dobrych zwyczajów. */
 const WAGI = [['Zagraża przyjaźni z Jehową i czystości zboru', 'Biblia mówi o tym najostrzej. Nie warto z tym czekać.'], ['Może osłabić wiarę', 'Tu ktoś może powoli odpłynąć (Hebrajczyków 2:1).'], ['Miłość i opieka nad braćmi', 'Po miłości poznaje się uczniów Jezusa (Jana 13:35).'], ['Głoszenie, usługiwanie i dojrzałość', 'Zadania, które dał nam Jezus (Mateusza 28:19, 20).'], ['Dobre zwyczaje i porządek', 'Też potrzebne, ale nie kosztem ważniejszych spraw (Mateusza 23:23).']];
@@ -949,7 +980,7 @@ async function drzewoEkran() {
     const O = (await api('/api/lista?' + new URLSearchParams({widok: 'wszystkie', sort: 'zmienione', bezstron: 1}))).notatki.slice(0, 3);
     const R = ostatnie().map(temat).filter(Boolean), dol = `${dzisH()}
     ${O.length ? `<h2>Ostatnie notatki</h2>${O.map(n => `<button class="wiersz ost" data-ost="${esc(n.guid)}"><span><b>${esc(n.tytul || n.skrot.slice(0, 80) || 'Pusta notatka')}</b><small>${esc([data(n.zmieniono), n.tytul && n.skrot.slice(0, 90)].filter(Boolean).join(' · '))}</small></span><i>›</i></button>`).join('')}` : ''}<button class="link" data-c="wszystkie">Wszystkie notatki (${stan.licz.wszystkie.toLocaleString('pl-PL')})</button>`;
-    await ekran('drzewo', `<div class="por drz"><h1>Drzewo myśli</h1><button class="szukB" data-szuk="1">${LUPA}Szukaj myśli, tematu albo wersetu</button>${R.length ? `<h2>Ostatnio otwierane</h2><div class="osttem">${R.map(g => `<button data-gal="${g.id}">${esc(g.nazwa)}</button>`).join('')}</div>` : ''}${ma ? `<div class="bibl" role="group" aria-label="Zbiory">${[['art', '1', 'Artykuły', 1], ['wyd', '1', 'Wydarzenia', wydD().length], ['lip', 'p', 'Przysłowia', lisSa('p')], ['lip', 'h', 'Historie', lisSa('h')], ['os', '1', 'Oś czasu', osSa().length]].filter(x => x[3]).map(([d, v, n]) => `<button data-${d}="${v}"><b>${n}</b></button>`).join('')}</div>` : ''}${bezTematow()}
+    await ekran('drzewo', `<div class="por drz"><h1>Drzewo myśli</h1><button class="szukB" data-szuk="1">${LUPA}Szukaj myśli, tematu albo wersetu</button>${R.length ? `<h2>Ostatnio otwierane</h2><div class="osttem">${R.map(g => `<button data-gal="${g.id}">${esc(g.nazwa)}</button>`).join('')}</div>` : ''}${ma ? `<div class="bibl" role="group" aria-label="Zbiory">${[['art', '1', 'Artykuły', 1], ['wyd', '1', 'Wydarzenia', wydD().length], ['lip', 'p', 'Przysłowia', lisSa('p')], ['lip', 'h', 'Historie', lisSa('h')], ['os', '1', 'Oś czasu', osSa().length], ['ek', 'zmiany', 'Zmiany', 1]].filter(x => x[3]).map(([d, v, n]) => `<button data-${d}="${v}"><b>${n}</b></button>`).join('')}</div>` : ''}${bezTematow()}
     ${inne ? wszT(silnik.zbiorR()[rodzT].length, 'Wszystkie ' + RODZ_T[rodzT][0].toLowerCase()) : ''}${ma ? dzialyH(K) : `<div class="kaf dzi">${stan.drzewo.filter(p => !inne || K['#' + p.id]).map(p => `<button data-pien="${p.id}"><b>${esc(p.nazwa)}</b><small>${inne ? ileT(rodzT, K['#' + p.id]) : tematow(p.g.length)}</small></button>`).join('')}</div>`}<div class="pcz"><button class="zw" data-mysl="1">Dopisz myśl do tematu</button><button class="zw" data-nowa="1">Nowy temat</button></div>
     ${dol}
     <h2>Do studium</h2>${[['studium', 'Pomysły na studium', 'Tematy, o których masz najmniej myśli'], ['zebranie', 'Przygotuj się do zebrania', 'Myśli do materiału z zebrania'], ['sluzba', 'Pytania w służbie', 'Odpowiedzi z Twoich notatek']].map(([k, n, o]) => `<button class="wiersz" data-st="${k}"><span><b>${n}</b><small>${o}</small></span><i>›</i></button>`).join('')}
@@ -957,7 +988,7 @@ async function drzewoEkran() {
   }
   $('.drz').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const x = b.dataset;
-    if (x.znak) return; if (x.zf !== undefined) { zycF = x.zf; return drzewoEkran(); }
+    if (x.znak || x.ek) return; if (x.zf !== undefined) { zycF = x.zf; return drzewoEkran(); }
     if (x.lip) { drzewoY = $('#edytor').scrollTop; return listaPEkran(x.lip); } if (x.wyd) { drzewoY = $('#edytor').scrollTop; return wydarzeniaEkran({}); }
     if (x.ro) { rodzT = x.ro; const y = $('#edytor').scrollTop; await drzewoEkran(); $('#edytor').scrollTop = y; return; } if (x.zb) { if (!dzialO) drzewoY = $('#edytor').scrollTop; return tematEkran({pien: dzialO}); }
     if (x.wk) return kopieOkno(); if (x.art) { drzewoY = $('#edytor').scrollTop; return artykulyEkran(); } if (x.os) { drzewoY = $('#edytor').scrollTop; return osEkran(); } if (x.md) { await dzisKlik(x.md); if (x.md === 'otworz') powrot = 'drzewo'; return; }
@@ -1010,7 +1041,7 @@ async function przeglad() {
   ${g.pewne ? `<div class="uw"><b>${notatek(g.pewne)} bez treści lub powtórzone</b><p>Nie mają etykiety. Możesz usunąć je od razu.</p><button class="gl" data-pewne="1">Przenieś do kosza</button> <button class="link" data-gr="pewne">Zobacz</button></div>` : ''}
   ${g.program + g.tytul + g.krotkie ? '<h2>Zacznij od tych</h2>' : ''}${['program', 'tytul', 'krotkie'].map(k => w(k, ...GRUPY[k])).join('')}
   <h2>Według tematu</h2>${p.pnie.map(x => w('pien-' + x.id, x.nazwa)).join('')}${w('reszta', ...GRUPY.reszta)}</div>`);
-  $('.prz').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.nowe) return noweEkran(); if (b.dataset.praca) return pracaEkran(); if (b.dataset.ai) return aiEkran(); if (b.dataset.gr) return zacznij(b.dataset.gr);
+  $('.prz').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.nowe) return noweEkran(); if (b.dataset.praca) return pracaEkran(); if (b.dataset.ai) { aiZ = ''; return aiEkran(); } if (b.dataset.gr) return zacznij(b.dataset.gr);
     if (b.dataset.pewne) okno(`<h2>Przenieść do kosza ${notatek(g.pewne)}?</h2><p>Możesz to cofnąć albo przywrócić je z kosza.</p>`, 'Przenieś', async () => { const r = await zrob('usun_pewne'); await odswiez(); await przeglad(); dymek('Do kosza: ' + notatek(r.ile), 1); }); });
 }
 async function zacznij(gr) { const w = await api('/api/kolejka?grupa=' + encodeURIComponent(gr)); sesja = {gr, k: w.guidy, i: 0, w: [], porcja: 0, n: {kosz: 0, zostaw: 0, galaz: 0}}; await karta(); }
@@ -1035,12 +1066,12 @@ async function karta() {
   k.onpointerup = bezp(async () => { const d = dx; x0 = null; dx = 0; if (Math.abs(d) >= 100) return dec(d < 0 ? 'kosz' : 'zostaw'); k.style.transform = ''; k.dataset.ruch = ''; }); k.onpointercancel = () => { x0 = null; dx = 0; k.style.transform = ''; k.dataset.ruch = ''; };
 }
 document.addEventListener('click', bezp(async e => {
-  const b = e.target.closest?.('[data-ek]'); if (!b) return; if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') { dzialO = ''; return drzewoEkran(); } if (c === 'wyklady') return wykladyEkran(); if (c === 'zbor' || c === 'potrzeby') { if (filtr.widok === 'potrzeby') potZ = {q: '', id: '', y: 0, u: potZ.u}; return potrzebyEkran(); } if (c === 'zbiorki') { zbZ = filtr.widok === 'zbiorki' ? {q: '', f: '', id: '', y: 0} : zbZ; return zbiorkiEkran(); } if (c === 'starsi') { stZ = filtr.widok === 'starsi' ? {q: '', id: '', ag: false, y: 0} : {...stZ, ag: false}; return starsiEkran(); } if (c === 'sprawy') { if (filtr.widok === 'sprawy') sprZ = {opis: '', wyb: null, y: 0, wynik: null, nowe: ''}; else sprZ.y = 0; return sprawyEkran(); } if (c === 'zmiany') { if (filtr.widok === 'zmiany') zmZ = {q: '', k: '', y: 0}; return zmianyEkran(); } if (c === 'biblia') { if (filtr.widok === 'biblia') bib = {}; return bibliaEkran(); }
+  const b = e.target.closest?.('[data-ek]'); if (!b) return; if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') { dzialO = ''; return drzewoEkran(); } if (c === 'wyklady') return wykladyEkran(); if (c === 'zbor') return obslugaEkran(); if (c === 'potrzeby') { if (filtr.widok === 'potrzeby') potZ = {q: '', id: '', y: 0, u: potZ.u}; return potrzebyEkran(); } if (c === 'zbiorki') { zbZ = filtr.widok === 'zbiorki' ? {q: '', f: '', id: '', y: 0} : zbZ; return zbiorkiEkran(); } if (c === 'starsi') { stZ = filtr.widok === 'starsi' ? {q: '', id: '', ag: false, y: 0} : {...stZ, ag: false}; return starsiEkran(); } if (c === 'sprawy') { if (filtr.widok === 'sprawy') sprZ = {opis: '', wyb: null, y: 0, wynik: null, nowe: ''}; else sprZ.y = 0; return sprawyEkran(); } if (c === 'zmiany') { if (filtr.widok === 'zmiany') zmZ = {q: '', k: '', y: 0}; return zmianyEkran(); } if (c === 'biblia') { if (filtr.widok === 'biblia') bib = {}; return bibliaEkran(); }
   return listaNotatek();
 }));
 /* Notatki to lista. Czysta kartka jest pod plusem i pod przyciskiem „Nowa notatka”. */
 async function listaNotatek() {
-  await zapisz(); slad = []; powrot = ''; document.body.classList.remove('menu', 'spisT'); filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj();
+  szeroko(false); await zapisz(); slad = []; powrot = ''; document.body.classList.remove('menu', 'spisT'); filtr = {widok: 'wszystkie'}; $('#szukaj').value = ''; pusto(); bok(); await wczytaj();
 }
 
 /* ---- strony tematów ---- */
@@ -1141,11 +1172,12 @@ const doWersu = w => { const e = document.querySelector(`.bib [data-v="${w}"]`);
 let szukW = '';
 let ileMow = 5;
 const nowaMowa = () => { mowaRob = null; mowa = null; mowaZap(); return mowaEkran(); };
+let szkiceO = false;
 async function wykladyEkran() {
   // Przemówienie zaczęte w starszej wersji Notatnika było tylko jedno i bez listy.
   try { const s = JSON.parse(localStorage.mowa || 'null'); if (s?.tekst && !s.id) { s.id = crypto.randomUUID(); s.kiedy = new Date().toISOString(); await zrob('mowa_zapisz', s); localStorage.mowa = JSON.stringify(s); } } catch {}
   await mowaKol; const Z = silnik.mowy();
-  const {szkice: S, moje: M} = await api('/api/szkice'), wiersze = () => { const q = norm(szukW), L = S.filter(s => !q || String(s.nr).startsWith(q) || q.split(' ').every(w => norm(s.tytul).includes(w))); return L.map(s => { const m = M.filter(x => x.nr === s.nr); return `<button class="wiersz" data-nr="${s.nr}"><span><b>${s.nr}. ${esc(s.tytul)}</b>${m.length ? `<small>Masz notatki: ${esc(m.flatMap(x => x.dni.map(data)).join(', '))}</small>` : ''}</span><i>›</i></button>`; }).join('') || '<p class="male">Nie ma takiego wykładu.</p>'; };
+  const {szkice: S, moje: M} = await api('/api/szkice'), wiersze = () => { const q = norm(szukW); if (!q && !szkiceO) return `<button class="link" data-szk="1">Pokaż całą listę (${S.length})</button>`; const L = S.filter(s => !q || String(s.nr).startsWith(q) || q.split(' ').every(w => norm(s.tytul).includes(w))); return L.map(s => { const m = M.filter(x => x.nr === s.nr); return `<button class="wiersz" data-nr="${s.nr}"><span><b>${s.nr}. ${esc(s.tytul)}</b>${m.length ? `<small>Masz notatki: ${esc(m.flatMap(x => x.dni.map(data)).join(', '))}</small>` : ''}</span><i>›</i></button>`; }).join('') + (q ? '' : '<button class="link" data-szk="">Zwiń listę</button>') || '<p class="male">Nie ma takiego wykładu.</p>'; };
   await ekran('wyklady', `<div class="por wyk"><h1>Przemówienia</h1><button class="gl szer" data-c="mowa">Napisz przemówienie</button>
   ${Z.length ? `<h2>Zaczęte przemówienia</h2>${Z.slice(0, ileMow).map(m => `<div class="zacz"><button class="wiersz" data-mow="${esc(m.id)}"><span><b>${esc(m.tytul || 'Przemówienie')}</b><small>${esc([data(m.kiedy), m.html ? odm(ileSlow(jakoTekst(m.html)), 'słowo', 'słowa', 'słów') : m.wyb.length ? 'wybrane i napisane: ' + m.wyb.length : 'nic jeszcze nie wybrane'].join(' · '))}</small></span></button><button class="iks" data-mu="${esc(m.id)}" aria-label="Usuń z zaczętych: ${esc(m.tytul)}">×</button></div>`).join('')}${Z.length > ileMow ? `<button class="link" data-mw="1">Pokaż wszystkie (${Z.length})</button>` : ''}` : ''}
   ${wygloszH()}
@@ -1153,7 +1185,7 @@ async function wykladyEkran() {
   <h2>Słucham wykładu</h2>${S.length ? `<input id="wy-q" type="search" placeholder="Numer albo tytuł" aria-label="Znajdź szkic" value="${esc(szukW)}" autocorrect="off"><div id="wy-l">${wiersze()}</div>` : '<p>Lista szkiców pojawi się, gdy wczytasz kopię Notatnika ze szkicami.</p>'}</div>`);
   $('#mo-w2').onchange = bezp(async e => { const f = e.target.files[0]; e.target.value = ''; if (f && !await wczytajPrzemowienie(f)) throw Error('To nie jest plik z przemówieniem. Całą kopię wczytasz w „Kopie”.'); });
   if (S.length) $('#wy-q').oninput = e => { szukW = e.target.value; $('#wy-l').innerHTML = wiersze(); };
-  $('.wyk').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.c) { if (!mowaRob || mowa) return nowaMowa(); return mowaEkran(); }
+  $('.wyk').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.szk !== undefined) { szkiceO = !!b.dataset.szk; $('#wy-l').innerHTML = wiersze(); if (!szkiceO) $('#wy-q').scrollIntoView({block: 'center'}); return; } if (b.dataset.c) { if (!mowaRob || mowa) return nowaMowa(); return mowaEkran(); }
     if (b.dataset.wg) return pokazWygl(b.dataset.wg); if (b.dataset.mow) return wrocDoMowy(b.dataset.mow); if (b.dataset.mw) { ileMow = 1e4; return wykladyEkran(); }
     if (b.dataset.mu) { const m = Z.find(x => x.id === b.dataset.mu); return okno(`<h2>Usunąć z zaczętych?</h2><p>„${esc(m.tytul)}” i zaznaczenia znikną z tej listy. Twoje myśli w tematach zostaną.</p>`, 'Usuń', async () => { await zrob('mowa_zapisz', {id: m.id, usun: 1}); if (mowa?.id === m.id) mowa = null; try { if (JSON.parse(localStorage.mowa || 'null')?.id === m.id) localStorage.removeItem('mowa'); } catch {} await wykladyEkran(); }, null, 1); }
     if (b.dataset.moj) return sluchaj(+b.dataset.n, b.dataset.moj); if (b.dataset.nr) { szukW = ''; return sluchaj(+b.dataset.nr); } });
@@ -1382,9 +1414,10 @@ async function pracaEkran() {
     if (c === 'dalej') { if (!ust.klucz) return aiEkran(); if (praca.granica && praca.koszt >= praca.granica) praca.granica = praca.koszt + Math.max(1, praca.granica / 2); return aiRusz(); }
     if (c === 'porzuc') okno('<h2>Porzucić tę pracę?</h2><p>Notatki zostaną bez zmian. Koszt, który już powstał, nie wróci.</p>', 'Porzuć', async () => { praca = null; await zrob('ai_stan', {praca: null}); await odswiez(true); await przeglad(); }); });
 }
+let aiZ = '';
 async function aiEkran() {
   const ma = !!ust.klucz, L = silnik.aiWszystkie(), zn = silnik.aiZnaki(L), ukr = () => { const P = frazy(); return P.length ? [...silnik.n.values()].filter(n => silnik.aiPrywatna(n, P)).length : 0; };
-  await ekran('ai', `<div class="por aiu"><button class="link" data-c="wroc">‹ Przegląd</button><h1>Claude</h1><p>Claude czyta nowe notatki i sam dopisuje je do pasujących tematów. Pomija powtórki, także zapisane innymi słowami.</p>
+  await ekran('ai', `<div class="por aiu"><button class="link" data-c="wroc">‹ ${aiZ ? 'Notatki' : 'Przegląd'}</button><h1>Claude</h1><p>Claude czyta nowe notatki i sam dopisuje je do pasujących tematów. Pomija powtórki, także zapisane innymi słowami.</p>
   <h2>Klucz</h2>${ma ? `<p>Klucz jest zapisany na tym urządzeniu (…${esc(ust.klucz.slice(-4))}).</p><button class="zw" data-c="usunk">Usuń klucz</button>` : `<ol><li>Wejdź na <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a> i załóż konto.</li><li>Doładuj je w części Billing. To osobna płatność, poza abonamentem Claude.</li><li>W części API keys utwórz klucz i wklej go tutaj.</li></ol><input id="ai-klucz" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-…" aria-label="Klucz Claude"><button class="gl" data-c="klucz">Sprawdź i zapisz</button><p class="male">Treść notatek będzie wysyłana do firmy Anthropic. Klucz zostaje tylko tutaj, nie trafia do żadnej kopii. Nikomu go nie pokazuj.</p>`}
   <h2>Prywatne</h2><p>Notatek z tymi etykietami program nigdy nie wyśle. Wpisz jedną w wierszu, wystarczy fragment.</p><textarea id="ai-pryw" rows="4" aria-label="Prywatne etykiety" placeholder="Na przykład:
 wizyta pasterska">${esc(ust.prywatne.join('\n'))}</textarea><p class="male" id="ai-ukr">Ukryte notatki: ${ukr()}.</p>
@@ -1394,7 +1427,7 @@ wizyta pasterska">${esc(ust.prywatne.join('\n'))}</textarea><p class="male" id="
   $('#ai-pryw').onchange = e => { zapiszAI({prywatne: e.target.value.split('\n').map(x => x.trim()).filter(Boolean)}); const kr = ust.prywatne.filter(x => norm(x).length < 3); $('#ai-ukr').textContent = 'Ukryte notatki: ' + ukr() + '.' + (kr.length ? ' Za krótkie, wpisz co najmniej 3 litery: ' + kr.join(', ') : ''); };
   $('#ai-limit').onchange = e => zapiszAI({limit: +e.target.value});
   $('.aiu').onclick = bezp(async e => {
-    const b = e.target.closest('button'); if (!b) return; const c = b.dataset.c; if (c === 'wroc') return przeglad(); if (b.dataset.model) { zapiszAI({model: b.dataset.model}); const sc = $('#edytor').scrollTop; await aiEkran(); $('#edytor').scrollTop = sc; return; }
+    const b = e.target.closest('button'); if (!b) return; const c = b.dataset.c; if (c === 'wroc') { if (!aiZ) return przeglad(); aiZ = ''; return listaNotatek(); } if (b.dataset.model) { zapiszAI({model: b.dataset.model}); const sc = $('#edytor').scrollTop; await aiEkran(); $('#edytor').scrollTop = sc; return; }
     if (c === 'klucz') { const klucz = $('#ai-klucz').value.trim(); if (!klucz) throw Error('Wklej klucz.'); b.disabled = true; b.textContent = 'Sprawdzam…'; try { await sprawdzKlucz({klucz, model: ust.model}); } finally { b.disabled = false; b.textContent = 'Sprawdź i zapisz'; } zapiszAI({klucz}); await aiEkran(); return dymek('Klucz działa'); }
     if (c === 'usunk') return okno('<h2>Usunąć klucz z tego urządzenia?</h2><p>Nowe notatki znów będą rozkładane bez Claude. Klucz możesz też wyłączyć na platform.claude.com.</p>', 'Usuń', async () => { zapiszAI({klucz: ''}); await aiEkran(); });
     if ((c === 'proba' || c === 'wszystko') && praca) { dymek('Najpierw dokończ rozpoczętą pracę'); return pracaEkran(); }

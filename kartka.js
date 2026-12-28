@@ -74,6 +74,8 @@ function zapiszKartke() {
 }
 
 /* ---- ekran ---- */
+/* Na szerokim ekranie najważniejsza jest kartka. Myśli otwierają się obok przyciskiem i program pamięta wybór. */
+const mysliObok = tak => { document.body.classList.toggle('zMysl', tak); const b = $('#edytor .kmy'); if (b && szeroki()) b.setAttribute('aria-pressed', tak); try { localStorage.mysliObok = tak ? '1' : ''; } catch {} };
 let tPunkt = 0;
 document.addEventListener('selectionchange', () => { clearTimeout(tPunkt); tPunkt = setTimeout(() => { const k = mowa && zywa(); if (!k || document.activeElement !== k) return; const i = punktTu(k); if (i === null || i === mowa.tu) return; mowa.tu = i; if (szeroki()) rysMysli(i); }, 220); });
 const poSzer = () => { const k = $('#edytor .kmowa'); if (k) document.body.classList.toggle('ekran', !waski.matches); };
@@ -83,7 +85,7 @@ async function kartkaEkran() {
   $('#edytor').innerHTML = `<div class="pasek"><button data-km="wyk" class="kwr">‹ Przemówienia</button><span class="od"></span><span id="zapis">Zapisane</span><button data-km="mysli" class="kmy">Myśli</button><button data-km="wyglos">Wygłoś</button><button data-km="wiecej" aria-label="Więcej">•••</button></div><nav id="spis" aria-label="Części przemówienia" hidden></nav>
   <div class="kartka kmowa"><textarea id="tytul" rows="1" placeholder="Tytuł" aria-label="Tytuł"></textarea><button class="link kczas" data-km="czas" id="m-czas"></button>
   <div id="tresc" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Przemówienie" data-pusta="Zacznij pisać"></div></div>${narzH(false)}`;
-  $('#tytul').value = mowa.tytul; $('#tresc').innerHTML = oczysc(mowa.html); oznacz($('#tresc'), mowa.P); zakres = null; wys(); podlaczEdytor(); czyPusta(); noweKroki(); $('#edytor').scrollTop = stary ?? 0; odswiezPasek(); rysMysli();
+  $('#tytul').value = mowa.tytul; $('#tresc').innerHTML = oczysc(mowa.html); oznacz($('#tresc'), mowa.P); zakres = null; wys(); podlaczEdytor(); czyPusta(); noweKroki(); $('#edytor').scrollTop = stary ?? 0; odswiezPasek(); rysMysli(); mysliObok(localStorage.mysliObok === '1');
   for (const b of document.querySelectorAll('#edytor [data-km]')) b.onclick = bezp(() => kartkaKlik(b.dataset.km));
 }
 const doPunktu = i => { const k = zywa(); if (!k) return; let e = null; for (let n = i; n >= 0 && !e; n--) e = k.querySelector(`[data-pp="${n}"]`); if (e) doElementu(e); };
@@ -93,7 +95,7 @@ let tMowa = 0; document.addEventListener('scroll', e => {
   if (e.target.id !== 'edytor' || !mowa || !zywa()) return; clearTimeout(tMowa); tMowa = setTimeout(() => { const k = mowa && zywa(); if (!k) return; const g = $('#edytor').getBoundingClientRect().top + 190, h = [...k.querySelectorAll('[data-pp]')].filter(x => x.getBoundingClientRect().top <= g).at(-1), n = $('#edytor').scrollTop < 40 ? 0 : +(h?.dataset.pp || 0); if (n !== (mowa.poz || 0)) { mowa.poz = n; mowaZap(); } }, 600);
 }, {passive: true, capture: true});
 async function kartkaKlik(co) {
-  if (co === 'mysli') return szuflada(!$('#mysli').classList.contains('otw'));
+  if (co === 'mysli' && szeroki()) { mysliObok(!document.body.classList.contains('zMysl')); return $('#tresc').focus({preventScroll: true}); } if (co === 'mysli') return szuflada(!$('#mysli').classList.contains('otw'));
   if (co === 'wyk') { await zapisz(); return wykladyEkran(); } if (co === 'czas') { await zapisz(); return oknoCzasu(); }
   if (co !== 'wiecej') { await zapisz(); return mowaKlik(co); }
   const L = [['wersety', 'Wersety', 'Treść wszystkich wersetów z kartki'], ['druk', 'Drukuj albo zapisz jako PDF', ''], ['wyslij', 'Wyślij na drugie urządzenie', ''], ['wst', 'Pomysły na wstęp', 'Z Twoich myśli'], ['zak', 'Pomysły na zakończenie', 'Z Twoich myśli'], ...(ust.klucz ? [['claude', 'Dobierz myśli dokładniej z Claude', '']] : []), ['popraw', 'Zmień szkic', 'To, co napisane, zostanie'], ['uloz', 'Zapisz jako zwykłą notatkę', 'Gdy przemówienie jest gotowe'], ['nowy', 'Nowy szkic', 'To przemówienie zostanie w zaczętych']];
@@ -149,3 +151,45 @@ async function mysliKlik(e) {
   if (x.h) { const [i, j] = x.h.split('|').map(Number), h = P[i].has[j]; mowa.tu = i; await zapisz(); return pokazHaslo({i, q: h.q, nazwa: h.nazwa, w: h.w, ey: $('#edytor').scrollTop}); }
   if (x.w) { const [i, j] = x.w.split('|').map(Number), m = P[i].prop[j], k = kluczM(i, m); if (wyb.has(k)) await zdejmijMysl(k); else { await wstawMysl(i, m); if (!szeroki()) dymek('Wstawione do kartki'); } rysMysli(); }
 }
+
+/* Werset wpisany w notatce albo w przemówieniu, np. „mt 12:41”. Sam w wierszu: Enter wstawia jego treść.
+   W środku zdania obok kursora pojawia się przycisk, a na Macu wystarczy Tab. Bez tego wpis zostaje zwykłą wzmianką. */
+let wstW = null, wstNr = 0, wstBrak = false;
+const schowajWst = () => { wstNr++; wstW = null; const e = document.getElementById('wstw'); if (e) e.hidden = true; };
+function wersetPrzed() {
+  const s = getSelection(), t = document.getElementById('tresc'); if (!t || !s.rangeCount || !s.isCollapsed || !t.contains(s.anchorNode)) return null;
+  const e = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement, b = e.closest('p,li,h2,h3,blockquote,div'), blok = b && t.contains(b) ? b : t, r = document.createRange(); r.setStart(blok, 0); r.setEnd(s.anchorNode, s.anchorOffset);
+  const przed = r.toString().replace(/\u00a0/g, ' ').split('\n').at(-1), m = przed.match(/(?:[^\s(„"\[]+\s+){0,4}[^\s(„"\[]*\d$/u); if (!m || !/[:,.]\d|\d[-–]\d/.test(m[0])) return null;
+  for (let q = m[0]; q; q = q.replace(/^\S+\s*/, '')) { const w = wersetZ(q.replace(/^(\d)(?=\p{L})/u, '$1 ')); if (w && w.W?.length && /\p{L}/u.test(q)) return {w, q, sam: przed.trim() === q.trim() && !blok.textContent.replace(/\u00a0/g, ' ').slice(r.toString().length).trim()}; if (!/\s/.test(q)) break; }
+  return null;
+}
+async function wersetDoTresci(w) {
+  const L = []; for (const x of w.W.slice(0, 20)) { const t = await Biblia.werset(w.b, w.c, x); if (t) L.push([x, t.t.replace(/\*/g, '').replace(/\s+/g, ' ').trim()]); }
+  return L.length ? L.map(([x, t]) => (L.length > 1 ? `(${x}) ` : '') + t).join(' ') : '';
+}
+async function sprawdzWerset() {
+  const p = wersetPrzed(); if (!p) return schowajWst(); const nr = ++wstNr, d = await Biblia.wez().catch(() => null); if (nr !== wstNr) return; if (!d && wstBrak) return;
+  const t = d ? await wersetDoTresci(p.w) : ''; if (nr !== wstNr || d && !t) return; const s = getSelection(); if (!s.rangeCount) return; wstW = d ? {...p, t} : null;
+  let e = document.getElementById('wstw'); if (!e) { e = document.createElement('button'); e.id = 'wstw'; e.onpointerdown = z => z.preventDefault(); e.onclick = () => { if (wstW) return wstawWerset(); wstBrak = true; schowajWst(); document.querySelector('[data-ek=biblia]')?.click(); }; document.body.append(e); }
+  e.innerHTML = d ? `<b>Wstaw ${esc(p.w.nazwa)}</b>${naMacu ? `<kbd>${p.sam ? 'Enter' : 'Tab'}</kbd>` : ''}<small>${esc(t.length > 90 ? t.slice(0, 90) + '…' : t)}</small>` : '<b>Nie mam tu treści Biblii</b><small>Wczytaj ją w zakładce Biblia.</small>'; e.hidden = false;
+  const r = s.getRangeAt(0).cloneRange(); let k = r.getBoundingClientRect(); if (!k.height) k = (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).getBoundingClientRect(); const v = window.visualViewport, dol = (v ? v.offsetTop + v.height : innerHeight) - 8;
+  e.style.left = Math.max(10, Math.min(k.left - 20, innerWidth - e.offsetWidth - 10)) + 'px'; e.style.top = (k.bottom + 8 + e.offsetHeight > dol ? Math.max(8, k.top - e.offsetHeight - 8) : k.bottom + 8) + 'px';
+}
+function wstawWerset(nowy) {
+  const p = wersetPrzed(), g = wstW; if (!p || !g || p.w.nazwa !== g.w.nazwa) return false; const s = getSelection(); let ile = p.q.length; schowajWst();
+  // Zaznacza sam wpisany skrót, żeby treść weszła w jego miejsce i dała się cofnąć jednym krokiem.
+  const t = document.getElementById('tresc'), W = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), T = []; while (W.nextNode()) T.push(W.currentNode); const kon = s.getRangeAt(0), r = document.createRange(); r.setEnd(kon.endContainer, kon.endOffset);
+  let i = T.indexOf(kon.endContainer), o = kon.endOffset; if (i < 0) return false; while (ile > o && i > 0) { ile -= o; o = T[--i].length; } r.setStart(T[i], Math.max(0, o - ile)); s.removeAllRanges(); s.addRange(r);
+  document.execCommand('insertHTML', false, p.sam ? `<b>${esc(g.w.nazwa)}</b> ${esc(g.t)}` : `${esc(g.w.nazwa)}: ${/[„”]/.test(g.t) ? esc(g.t) : '„' + esc(g.t) + '”'}`);
+  if (nowy) { document.execCommand('insertParagraph'); if (document.queryCommandState('bold')) document.execCommand('bold'); } return true;
+}
+let tWst = 0;
+document.addEventListener('input', e => { if (e.target.id !== 'tresc') return; clearTimeout(tWst); wstNr++; const el = document.getElementById('wstw'); if (el && !el.hidden) { el.hidden = true; } wstW = null; tWst = setTimeout(sprawdzWerset, 160); });
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'tresc' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return; if (e.key === 'Escape' && wstW) { e.preventDefault(); return schowajWst(); }
+  if (e.shiftKey || e.key !== 'Enter' && e.key !== 'Tab') return; const p = wersetPrzed(); if (!p || e.key === 'Enter' && !p.sam || !Biblia.d && !wstW) return;
+  const enter = e.key === 'Enter'; if (wstW) { e.preventDefault(); e.stopPropagation(); wstawWerset(enter); return; }
+  e.preventDefault(); e.stopPropagation(); clearTimeout(tWst); sprawdzWerset().then(() => { if (!wstawWerset(enter) && enter) document.execCommand('insertParagraph'); });
+}, true);
+document.addEventListener('scroll', () => { if (wstW) schowajWst(); }, {passive: true, capture: true}); document.addEventListener('focusout', e => { if (e.target.id === 'tresc') { clearTimeout(tWst); schowajWst(); } });
+document.addEventListener('pointerdown', e => { if (!e.target.closest?.('#wstw')) schowajWst(); });
