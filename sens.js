@@ -98,7 +98,7 @@ madrosc madrosci madry madrze rozsad roztrop rozwag rozezn
 glup= glupi glupot nierozsad lekkomysl
 mowa= mowy= jezyk_ slowami slowa= slowka slowek mowicie mowienia zranic_slow obmaw plotk oczern obelg
 komunik rozmow rozmawi wysluch sluchac slucha=
-cel= cele celow priorytet pierwszenst najwazniejsz
+cel= cele celow priorytet pierwszenst najwazniejsz wazniejsz co_wazne rzeczy_wazne pierwszym_miejsc
 sens_zycia sens= cel_zycia sensu
 czujn czuwa obudz przygotowa gotowi= gotowosc
 dni_ostatn ostatnich_dni koniec_swiata koniec= konca= znak_czas znak= bliskosc_kon
@@ -130,7 +130,8 @@ pamiatk pomazan niebianskie_powol
 wolnosc wolna_wola wolnej_woli wolni=
 sluzyc sluzba= sluzbe= sluzby= uslug sluga slugami poslugiw
 bojazn bojazni czesc_dla szacun szacunk szanow uszanow respekt
-krytyk osadza osadzan narzek szemra`.split('\n').map(x => x.split(' ').map(p => p.replace(/_/g, ' ')));
+krytyk osadza osadzan narzek szemra oceniamy oceniam= ocenianie surowi= surowo= bledy_innych bledow_innych wady_innych wad_innych bledy_swoje cudze_bledy cudzych_bled
+dotrzym niedotrzym przysieg przysiag zobowiaz slubowan slubowal obiecam obiecuj obiecalem obiecales obiecalismy =slowny =slowni slownosc tak_znaczy_tak nie_znaczy_nie dane_slowo danego_slowa danym_slowie zlaman_obietnic`.split('\n').map(x => x.split(' ').map(p => p.replace(/_/g, ' ')));
 const POJ_1 = new Map(), POJ_F = [], pojS = new Map(); POJECIA.forEach((L, i) => { for (const p of L) { const q = p.replace(/^=|=$/g, ''), cale = q !== p; if (q.includes(' ')) POJ_F.push([' ' + q, i]); else { const k = q.slice(0, 3); (POJ_1.get(k) || POJ_1.set(k, []).get(k)).push([q, cale, i]); } } });
 const pojecia = w => { let r = pojS.get(w); if (!r) { r = []; for (const [q, cale, i] of POJ_1.get(w.slice(0, 3)) || []) if ((cale ? w === q : w.startsWith(q)) && !r.includes(i)) r.push(i); pojS.set(w, r = r.map(i => '#' + i)); } return r; };
 const PRZYP = /\((?:[^()]*\d[^()]*)\)|\[[^\]]*\]/g, bezPrzyp = t => { if (t.includes(':')) t = t.replace(WERSET, ' '); if (/[([]/.test(t)) t = t.replace(PRZYP, ' '); t = normS(t); if (t.includes(' sobie')) t = t.replace(/\b(po)?radz(ic|imy|i|a)? sobie\b/g, 'problem'); return (t.match(/[a-z0-9]+/g) || []).join(' '); };

@@ -45,14 +45,35 @@ const Biblia = {
   /* Tekst wersetu razem z przypisami i hasłami ze słowniczka. */
   async werset(b, c, w) { const d = await this.wez().catch(() => null), r = d?.R[b - 1]?.[c - 1]; if (!r?.w[w]) return null; const f = r.f.filter(x => x[0] === w); return {t: r.w[w].trim(), f: f.map(x => x[1]), s: [...new Set(f.flatMap(x => x[2] || []))].map(k => d.S[k])}; }
 };
+/* „werset 41” po „Mat 26:31” to nadal ten sam rozdział. */
+const TENROZDZ = /(?<!\p{L})(?:werset|wersec|wers|w\.)\p{L}{0,4}\.?\s(\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?(?![\d:])/giu;
+const zDuzej = t => t.replace(/\p{L}/u, l => l.toUpperCase()), jestW_ = (b, c, w) => w > 0 && w <= (LICZBA_W[b - 1]?.[c - 1] || 0);
 Object.assign(Silnik.prototype, {
+  /* Do których wersetów należy notatka. Werset w tytule zabiera całą treść, a werset w środku to, co jest za nim, aż do następnego wersetu. */
+  przyWersie(n) {
+    const t = n.tresc, p = n._pw; if (p && p.t === t && p.ty === n.tytul) return p.L; const L = [], nazwa = (b, c, W) => `${KSIEGI[b - 1]} ${c}:${W[0]}${W.length > 1 ? (W.at(-1) - W[0] === W.length - 1 ? '-' : ', ') + W.at(-1) : ''}`, dod = (b, c, W, tekst, caly) => { W = W.filter(w => jestW_(b, c, w)); if (W.length) L.push({b, c, W, tekst, caly, nazwa: nazwa(b, c, W)}); };
+    const T = wersetyW(zDuzej(n.tytul.trim())); for (const x of T) dod(x.b, x.c, x.W, t.trim(), 1); if (n.b && n.w && !T.some(x => x.b === n.b && x.c === n.c && x.W.includes(n.w))) dod(n.b, n.c, [n.w], t.trim(), 1);
+    if (t.trim()) {
+      const M = wersetyW(t).map(x => ({i: x.i, k: x.k, b: x.b, c: x.c, W: x.W})), zR = /wers|\bw\./i.test(t) ? [...t.matchAll(TENROZDZ)] : [];
+      for (const m of zR) { if (M.some(x => m.index < x.k && m.index + m[0].length > x.i)) continue; const o = M.filter(x => x.i < m.index && !x.r).at(-1) || T[0]; if (!o) continue; const a = +m[1], z = Math.min(+(m[2] || a), a + 40); M.push({i: m.index, k: m.index + m[0].length, b: o.b, c: o.c, W: Array.from({length: Math.max(1, z - a + 1)}, (_, i) => a + i), r: 1}); }
+      M.sort((x, y) => x.i - y.i); const pocz = (i, od) => { const c = t.slice(od, i), k = Math.max(c.lastIndexOf('\n'), ...[...c.matchAll(/[.!?…]["”)]*\s+(?=[\p{Lu}„"(]|$)/gu)].slice(-1).map(m => m.index + m[0].length - 1)); return od + k + 1; };
+      // Kilka wersetów obok siebie („Mat 5:37; Jak 5:12”) ma wspólny komentarz.
+      const G = []; for (const x of M) { const g = G.at(-1); if (g && !/[\p{L}\d]{2}|\n/u.test(t.slice(g.k, x.i))) { g.V.push(x); g.k = x.k; } else G.push({i: x.i, k: x.k, V: [x]}); }
+      G.forEach((g, j) => {
+        const od = j ? G[j - 1].k : 0, a = Math.max(od, pocz(g.i, od)), nast = G[j + 1], kA = t.indexOf('\n', g.k), koniecA = kA < 0 ? t.length : kA, za = t.slice(g.k, nast ? Math.min(koniecA, nast.i) : koniecA).replace(/[^\p{L}\d]/gu, ''), prz = t.slice(Math.max(od, t.lastIndexOf('\n', g.i) + 1), g.i);
+        let x; if (!za && ileSlow(prz) >= 4) x = t.slice(Math.max(od, t.lastIndexOf('\n', g.i) + 1), koniecA); else { let d = nast ? Math.max(g.k, pocz(nast.i, g.k)) : t.length; x = t.slice(a, d); }
+        x = x.replace(/^[\s•☐☑)\].,;:–-]+/, '').replace(/[\s(„]+$/, ''); for (const v of g.V) dod(v.b, v.c, v.W, x, 0);
+      });
+    }
+    n._pw = {t, ty: n.tytul, L}; return L;
+  },
   /* Ile własnych myśli i notatek jest przy każdym wersecie. Klucz: księga, rozdział, werset. */
   przyWersetach() {
     const I = this._wi ||= new Map(), A = this._wa ||= new Map(), dod = (K, z) => { for (const [k, x] of K) { const s = (A.get(k) || 0) + z * x; s ? A.set(k, s) : A.delete(k); } }, T = new Set(this.D.temat.values());
     for (const [g, x] of I) if (!this.n.has(g)) { dod(x.K, -1); I.delete(g); }
     for (const n of this.n.values()) {
       const s = I.get(n.guid), str = T.has(n.guid); if (s && s.t === n.tytul && s.c === n.tresc && s.str === str) continue; if (s) dod(s.K, -1); const K = new Map(), zb = t => { const S = new Set(); if (t.includes(':')) for (const x of wersetyW(t)) for (const w of x.W) S.add([x.b, x.c, w].join()); return S; };
-      if (str) { for (const l of n.tresc.split('\n')) for (const k of zb(l)) K.set(k, (K.get(k) || 0) + 1); } else if (n.nt || n.nc) { const S = zb(n.tytul + '\n' + n.tresc); if (n.b && n.w) S.add([n.b, n.c, n.w].join()); for (const k of S) K.set(k, 1); }
+      if (str) { for (const l of n.tresc.split('\n')) for (const k of zb(l)) K.set(k, (K.get(k) || 0) + 1); } else if (n.nt || n.nc) { const S = zb(n.tytul + '\n' + n.tresc); if (n.b && n.w) S.add([n.b, n.c, n.w].join()); if (!this.raw.noty.has(n.guid)) for (const x of this.przyWersie(n)) for (const w of x.W) S.add([x.b, x.c, w].join()); for (const k of S) K.set(k, 1); }
       I.set(n.guid, {t: n.tytul, c: n.tresc, str, K}); dod(K, 1);
     }
     return A;

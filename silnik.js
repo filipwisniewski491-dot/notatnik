@@ -303,9 +303,12 @@ class Silnik {
     for (const n of this.n.values()) {
       if (n.guid === poza) continue; const gal = strony.get(n.guid);
       if (gal) { if (n.tresc.includes(c + ':')) for (const l of n.tresc.split('\n')) if (ma(l)) mysli.push({guid: n.guid, gal, temat: n.tytul.trim(), tekst: l.replace(/^[•☐☑\s]+/, '')}); continue; }
-      const przy = n.b === b && n.c === c && S.has(n.w); if ((przy || ma(n.tytul + '\n' + n.tresc)) && (n.nt || n.nc)) noty.push({guid: n.guid, tytul: n.tytul.trim(), skrot: okolicaW(n.tresc.trim(), b, c, S), przy, tz: n.tz});
+      if (!n.nt && !n.nc) continue; const P = n.b === b && n.c === c && S.has(n.w) || /\d:\d/.test(n.tytul) || n.tresc.includes(c + ':') ? this.przyWersie(n).filter(x => x.b === b && x.c === c && x.W.some(v => S.has(v))) : []; if (!P.length) continue;
+      const caly = P.some(x => x.caly), tekst = caly ? n.tresc.trim() : [...new Set(P.map(x => x.tekst))].join('\n'); noty.push({guid: n.guid, tytul: n.tytul.trim(), skrot: okolicaW(n.tresc.trim(), b, c, S), przy: caly, moja: !this.raw.noty.has(n.guid), tekst, tz: n.tz});
     }
-    return {mysli, noty: noty.sort((x, y) => y.przy - x.przy || y.tz - x.tz)};
+    // Ta sama myśl dopisana z notatki do tematu nie pokazuje się drugi raz obok niej.
+    const N = noty.map(x => normS(x.tekst)).filter(x => x.length > 30), bezZr = t => normS(t.replace(/\s*\([^()]*\)\s*$/, ''));
+    return {mysli: N.length ? mysli.filter(m => { const x = bezZr(m.tekst); return x.length < 20 || !N.some(y => y.includes(x)); }) : mysli, noty: noty.sort((x, y) => y.przy - x.przy || y.moja - x.moja || y.tz - x.tz)};
   }
   /* Stare notatki: wszystko z ostatniej wczytanej kopii JW Library poza stronami tematów i przypiętymi. Nowsze zostają widoczne. */
   staraDo() { return Math.max(czas(this.meta('baza_zm')), czas(this.meta('kopia_z'))); }

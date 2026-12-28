@@ -19,6 +19,8 @@ Zasady:
 - Z długiej notatki, na przykład całego wykładu, wybierz najwyżej 6 najcenniejszych myśli. Z krótkiej weź wszystko, co ma treść.
 - Pomiń (pusta lista „mysli”) notatki bez treści: same nazwiska, daty, punkty programu, numery pieśni, linki, urwane słowa.
 
+Pole „tytul” to często werset, do którego jest cały komentarz. Pole „calosc”, jeśli jest w odpowiedzi, to jeden temat, o którym mówi cała notatka. Tego samego tematu nie podawaj już przy pojedynczych myślach. Przy nich podaj temat tylko wtedy, gdy myśl przyda się także gdzie indziej, a jeśli nie, zostaw pustą listę.
+
 Pole „dzial”:
 - Definicja: wyjaśnia, czym coś jest albo co znaczy słowo.
 - Co mówi Biblia: objaśnia werset, zasadę biblijną albo postępowanie postaci.
@@ -35,7 +37,7 @@ Strony tematów (identyfikator: nazwa):
 ${drzewo.map(p => `[${p.nazwa}]\n` + p.g.map(g => `${g.id}: ${g.nazwa}`).join('\n')).join('\n')}`;
 const AI_POWTORKI = `Dostajesz ponumerowane myśli z jednej strony notatnika. Znajdź nowe myśli, które mówią to samo co inna myśl z listy, choćby innymi słowami, i niczego nie wnoszą. To nie jest powtórka, jeśli myśl dodaje inny werset, przykład, szczegół, zastosowanie albo wniosek. Gdy nie masz pewności, nie zgłaszaj jej. Dla każdej powtórki podaj jej numer („nowa”) i numer myśli, którą powtarza („jak”).`;
 const obiekt = (p) => ({type: 'object', properties: p, required: Object.keys(p), additionalProperties: false}), lista_ = items => ({type: 'array', items});
-const schematMysli = ids => obiekt({notatki: lista_(obiekt({nr: {type: 'integer'}, mysli: lista_(obiekt({akapity: lista_({type: 'integer'}), tematy: lista_({type: 'string', enum: ids}), dzial: {type: 'string', enum: SEKCJE.filter(s => s !== WYKLADY)}, ocena: {type: 'string', enum: OCENY}}))}))});
+const schematMysli = (ids, cal) => obiekt({notatki: lista_(obiekt({nr: {type: 'integer'}, ...(cal ? {calosc: {type: 'string', enum: ids}} : {}), mysli: lista_(obiekt({akapity: lista_({type: 'integer'}), tematy: lista_({type: 'string', enum: ids}), dzial: {type: 'string', enum: SEKCJE.filter(s => s !== WYKLADY)}, ocena: {type: 'string', enum: OCENY}}))}))});
 const SCHEMAT_POWT = obiekt({powtorki: lista_(obiekt({nowa: {type: 'integer'}, jak: {type: 'integer'}}))});
 
 /* u: {klucz, model}; licz(usd) dostaje koszt każdej odpowiedzi, stop() mówi, czy przerwano. */
@@ -88,8 +90,9 @@ Object.assign(Silnik.prototype, {
     N.forEach((n, i) => {
       const o = O.get(i + 1); if (!o || !Array.isArray(o.mysli)) { brak.push(n); return; } const uzyte = new Set(), M = [];
       for (const m of o.mysli) { const A = [...new Set(m.akapity || [])].filter(a => Number.isInteger(a) && n.A[a - 1] && !uzyte.has(a)).sort((a, b) => a - b), gale = [...new Set(m.tematy || [])].filter(g => this._gal.has(g)).slice(0, 3); if (!A.length) continue; A.forEach(a => uzyte.add(a)); const t = A.map(a => n.A[a - 1]).join(' '); M.push({guid: n.guid, tekst: t, zrodlo: t === n.zrodlo ? '' : n.zrodlo, etyk: n.etyk, gale, prop: gale, sekcja: SEKCJE.includes(m.dzial) ? m.dzial : 'Inne myśli', ocena: OCENY.includes(m.ocena) ? m.ocena : 'dobra', stan: gale.length ? 'dopisz' : 'bez'}); }
+      if (o.calosc && this._gal.has(o.calosc) && n.guid) { const x = this.n.get(n.guid), jest = this.gdzieCala(n.guid), gale = jest.length ? jest : [o.calosc]; for (const m of M) { m.gale = m.gale.filter(g => !gale.includes(g)); m.prop = m.gale; m.stan = m.gale.length ? 'dopisz' : 'bez'; } wy.push({guid: n.guid, cal: 1, nazwa: x.tytul.trim() || n.A[0].slice(0, 60).replace(/\s\S*$/, '') + '…', tekst: x.tresc.trim(), zrodlo: '', etyk: n.etyk, sekcja: M[0]?.sekcja || 'Inne myśli', gale, prop: gale, stan: 'dopisz'}); }
       if (!M.length) { wy.push({guid: n.guid, tekst: n.A.join(' ').slice(0, 500), zrodlo: n.zrodlo, etyk: n.etyk, prop: [], stan: 'krotkie'}); return; }
-      const dl = ileSlow(n.A.join(' ')); if (n.guid && dl > 200 && uzyte.size < n.A.length && M[0].gale.length) M.push({guid: n.guid, link: 1, nazwa: n.tyt || n.A[0].slice(0, n.A[0].lastIndexOf(' ', 90)) + '…', tekst: n.A.join(' ').slice(0, 500), zrodlo: n.zrodlo, etyk: n.etyk, gale: [M[0].gale[0]], prop: [], sekcja: WYKLADY, ocena: 'dobra', stan: 'dopisz'}); wy.push(...M);
+      const dl = ileSlow(n.A.join(' ')); if (n.guid && !o.calosc && dl > 200 && uzyte.size < n.A.length && M[0].gale.length) M.push({guid: n.guid, link: 1, nazwa: n.tyt || n.A[0].slice(0, n.A[0].lastIndexOf(' ', 90)) + '…', tekst: n.A.join(' ').slice(0, 500), zrodlo: n.zrodlo, etyk: n.etyk, gale: [M[0].gale[0]], prop: [], sekcja: WYKLADY, ocena: 'dobra', stan: 'dopisz'}); wy.push(...M);
     }); return {wpisy: wy, brak};
   },
   /* Zdejmuje myśl z tematu, w którym już jest. */
@@ -125,13 +128,13 @@ function aiPaczka(silnik, czeka, zajete, P, znakow = 12000, ile = 15) {
   for (const x of czeka) { if (zajete.has(x)) continue; const n = silnik.aiNotatka(x, P); if (!n || n.pusta || n.pryw) { od.push([x, n]); if (od.length > 60) break; continue; } const d = n.A.reduce((a, t) => a + t.length, 0); if (N.length && (s + d > znakow || N.length >= ile)) break; N.push(n); poz.push(x); s += d; if (s > znakow) break; }
   return {N, poz, od};
 }
-const aiDane = N => ({notatki: N.map((n, i) => ({nr: i + 1, zrodlo: n.zrodlo || undefined, etykiety: n.etyk.length ? n.etyk : undefined, akapity: Object.fromEntries(n.A.map((t, j) => [j + 1, t]))}))});
+const aiDane = N => ({notatki: N.map((n, i) => ({nr: i + 1, tytul: n.tyt || undefined, zrodlo: n.zrodlo || undefined, etykiety: n.etyk.length ? n.etyk : undefined, akapity: Object.fromEntries(n.A.map((t, j) => [j + 1, t]))}))});
 /* Wykonuje całą pracę. o: {u, prywatne, postep(), licz(usd), stop(), zapisz()} */
 async function aiRozloz(silnik, praca, o) {
-  const drzewo = silnik.drzewo(), ids = drzewo.flatMap(p => p.g.map(g => g.id)), system = aiInstrukcja(drzewo), P = o.prywatne, zajete = new Set(), wys = praca.tryb === 'wszystko' ? 'low' : 'medium'; let blad = null;
+  const cal = praca.tryb === 'mysl' && !!praca.czeka[0]?.guid, drzewo = silnik.drzewo().filter(p => p.id !== 'zyc').map(p => ({...p, g: p.g.filter(g => !FILMOWY(g.id) && !['w-ulubione', 'sprawy', 'potrzeby'].includes(g.id))})).filter(p => p.g.length), ids = drzewo.flatMap(p => p.g.map(g => g.id)), system = aiInstrukcja(drzewo), P = o.prywatne, zajete = new Set(), wys = praca.tryb === 'wszystko' ? 'low' : 'medium'; let blad = null;
   const stop = () => !!blad || o.stop(), gotowe = async (X, W) => { const s = new Set(X); praca.czeka = praca.czeka.filter(x => !s.has(x)); X.forEach(x => zajete.delete(x)); const nowa = new Set(X.filter(x => x.nowa).map(x => x.guid)); for (const w of W) { if (w.ocena === 'slaba' && w.stan === 'dopisz' && !nowa.has(w.guid) && praca.tryb !== 'mysl') w.stan = 'slabe'; praca.wpisy.push(w); } await o.zapisz(praca); o.postep(praca); };
   const pytaj = async N => {
-    try { const {wpisy, brak} = silnik.aiWpisy(N, await zapytajAI(o.u, {system, dane: aiDane(N), schemat: schematMysli(ids), wysilek: wys}, o.licz, stop)); return brak.length ? brak.length < N.length ? [...wpisy, ...await pytaj(brak)] : N.length > 1 ? (await Promise.all(N.map(n => pytaj([n])))).flat() : [bez(N[0])] : wpisy; }
+    try { const {wpisy, brak} = silnik.aiWpisy(N, await zapytajAI(o.u, {system, dane: aiDane(N), schemat: schematMysli(ids, cal), wysilek: wys}, o.licz, stop)); return brak.length ? brak.length < N.length ? [...wpisy, ...await pytaj(brak)] : N.length > 1 ? (await Promise.all(N.map(n => pytaj([n])))).flat() : [bez(N[0])] : wpisy; }
     catch (e) { if (!['dlugie', 'odmowa', 'ksztalt'].includes(e.kod)) throw e; if (N.length === 1) return [bez(N[0])]; const k = N.length >> 1; return [...await pytaj(N.slice(0, k)), ...await pytaj(N.slice(k))]; }
   }, bez = n => ({guid: n.guid, tekst: n.A.join(' ').slice(0, 1500), zrodlo: n.zrodlo, etyk: n.etyk, prop: [], stan: 'bez'});
   const robotnik = async () => {
@@ -142,7 +145,7 @@ async function aiRozloz(silnik, praca, o) {
   };
   await Promise.all(Array.from({length: 4}, robotnik)); if (blad) throw blad; if (o.stop()) throw new BladAI('stop', 'Przerwano.');
   // Porównanie z tym, co już jest na stronach.
-  const W = praca.wpisy.map(w => ({...w, gale: w.gale && [...w.gale]})), T = silnik.aiTematy(W), U = silnik.aiUkryte(P), K = T.flatMap(x => silnik.aiPorownania(x, U).map(L => [x.gal, L])), wyn = []; praca.faza = 2; praca.kroki = K.length; praca.krok = 0; o.postep(praca); let nast = 0;
+  const W = praca.wpisy.map(w => ({...w, gale: w.gale && [...w.gale]})), T = silnik.aiTematy(W.filter(w => !w.cal)), U = silnik.aiUkryte(P), K = T.flatMap(x => silnik.aiPorownania(x, U).map(L => [x.gal, L])), wyn = []; praca.faza = 2; praca.kroki = K.length; praca.krok = 0; o.postep(praca); let nast = 0;
   await Promise.all(Array.from({length: 4}, async () => { while (nast < K.length && !stop()) { const i = nast++, [, L] = K[i]; try { wyn[i] = await zapytajAI(o.u, {system: AI_POWTORKI, dane: {mysli: L.map((m, j) => ({nr: j + 1, nowa: !!m.w, tekst: m.t}))}, schemat: SCHEMAT_POWT, wysilek: wys}, o.licz, stop); } catch (e) { if (!['dlugie', 'odmowa', 'ksztalt'].includes(e.kod)) { blad ||= e; return; } } praca.krok++; o.postep(praca); } }));
   if (blad) throw blad; if (o.stop()) throw new BladAI('stop', 'Przerwano.'); K.forEach(([gal, L], i) => silnik.aiPorownane(gal, L, wyn[i])); return W;
 }

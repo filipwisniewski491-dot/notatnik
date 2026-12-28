@@ -2,7 +2,9 @@
 /* Zbiórki do służby: lista, a każda zbiórka na osobnej stronie do prowadzenia z telefonu. Treść jest tylko w notatkach (meta „zbiorki”), tu jest sam ekran. */
 let zbZ = {q: '', f: '', id: '', y: 0};
 const zbD = () => silnik.meta('zbiorki')?.T || [], zbCz = N => (N[1] ? 'pozycje ' : 'pozycja ') + (N[1] ? N.slice(0, -1).join(', ') + ' i ' + N.at(-1) : N[0]);
-const zbFilm = ([, N, ile, , t, film, url]) => (N[0] < 200 ? `Twoja playlista, ${zbCz(N)}` : `Film „${film.replace(/„/g, '‚').replace(/”/g, '’')}”`) + `, ${ile}`;
+/* Co odpalić: playlista, numer i nazwa dokładnie takie, jak na niej. Gdy filmu na niej nie ma, mówi to wprost. */
+const zbNazwy = s => s[7].map(x => x[1]).join(' + ');
+const zbGdzie = s => s[8] ? `Playlista „${s[8]}”, ${zbCz(s[7].map(x => x[0]))}` : s[1][0] < 200 ? `Twoja playlista, ${zbCz(s[1])}` : 'Nie ma go na Twoich playlistach';
 async function zbiorkiEkran() {
   const z = zbZ, D = zbD(), t = z.id && D.find(x => x.id === z.id); if (t) return zbiorkaEkran(t);
   if (!D.length) return ekran('zbiorki', `<div class="por pot"><h1>Zbiórki</h1>${ZBOR_S('zbiorki')}<p>Tutaj pojawią się zbiórki do służby. Wczytaj najnowszą kopię notatek.</p></div>`);
@@ -24,7 +26,7 @@ async function zbiorkaEkran(t) {
   const W = t.s.filter(s => s[0] === 'W').map(s => wersetSt(s[1])); let wi = 0;
   const krok = s => ({
     O: () => `<p>${esc(s[1])}</p>`, P: () => `<p>${esc(s[1])}</p>`,
-    F: () => `<article class="zbf"><b>▶ ${esc(zbFilm(s))}</b>${s[4] ? `<p>Pokaż tylko ${esc(s[4].replace('–', ' do ').replace(/^/, 'od '))}.</p>` : ''}<p>Zwróćmy uwagę: ${esc(s[3])}</p>${s[1][0] >= 200 && s[6] ? `<a href="${esc(s[6])}" target="_blank" rel="noopener">Otwórz film</a>` : ''}</article>`,
+    F: () => `<article class="zbf"><small>▶ Odpal film · ${s[2]}</small>${(s[7] || []).length ? s[7].map(([nr, n]) => `<b>${esc(s[8] === 'ZSNO' ? n : nr + '. ' + n)}</b>`).join('') : `<b>${esc(s[5])}</b>`}<small>${esc(zbGdzie(s))}</small>${s[8] === 'ZSNO' ? `<small>Film: ${esc(s[5])}</small>` : ''}${s[4] ? `<p>Pokaż tylko ${esc(s[4].replace('–', ' do ').replace(/^/, 'od '))}.</p>` : ''}<p>Zwróćmy uwagę: ${esc(s[3])}</p>${s[1][0] >= 200 && s[6] ? `<a href="${esc(s[6])}" target="_blank" rel="noopener">Otwórz film</a>` : ''}</article>`,
     Q: () => `<div class="zbq"><p><b>${esc(s[1])}</b></p><p>${esc(s[2])}</p></div>`,
     W: () => `<p><button class="wl" data-wi="${wi++}">${esc(s[1][0])}</button>: ${esc(s[2])}. ${esc(s[3])}</p>`,
     D: () => `<h2>Na dziś</h2><p>${esc(s[1])}</p>`, E: () => `<h2>Na koniec</h2><p>${esc(s[1])}</p>`
@@ -35,6 +37,6 @@ async function zbiorkaEkran(t) {
     <p class="male">Treść scen pochodzi z filmów. Obrazy z życia, pytania, możliwe odpowiedzi, przejścia i czasy to propozycja, nie z publikacji.</p></div>`);
   $('.zbi').onclick = bezp(async e => {
     const x = e.target.closest('button')?.dataset; if (!x || x.znak) return; if (x.wi) return pokazWerset(W[x.wi]); if (x.c === 'wroc') { zbZ.id = ''; return zbiorkiEkran(); }
-    if (x.c === 'kopiuj') { await navigator.clipboard.writeText([t.t, t.g, ...t.s.map(s => ({F: () => `[${zbFilm(s)}${s[4] ? ', pokaż ' + s[4] : ''}] ${s[3]}`, Q: () => `${s[1]}\n(${s[2]})`, W: () => `${s[1][0]}: ${s[2]}. ${s[3]}`, D: () => 'Na dziś: ' + s[1]})[s[0]]?.() ?? s[1])].join('\n\n')); return dymek('Skopiowano'); }
+    if (x.c === 'kopiuj') { await navigator.clipboard.writeText([t.t, t.g, ...t.s.map(s => ({F: () => `[Film: ${s[7]?.length && s[8] !== 'ZSNO' ? zbNazwy(s) : s[5]} (${zbGdzie(s)}), ${s[2]}${s[4] ? ', pokaż ' + s[4] : ''}] ${s[3]}`, Q: () => `${s[1]}\n(${s[2]})`, W: () => `${s[1][0]}: ${s[2]}. ${s[3]}`, D: () => 'Na dziś: ' + s[1]})[s[0]]?.() ?? s[1])].join('\n\n')); return dymek('Skopiowano'); }
   });
 }
