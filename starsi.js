@@ -93,16 +93,32 @@ async function agendaEkran(D) {
   if (!s.L.length) { stZ.ag = false; return starsiEkran(); }
   await ekran('starsi', `<div class="por pot sta"><button class="link" data-c="wroc">‹ Tematy</button><h1>Agenda spotkania</h1><div class="stp"><label>Zbór<input id="st-z" value="${esc(s.zbor || '')}" autocorrect="off"></label><label>Data<input id="st-d" type="date" value="${esc(s.data || '')}"></label></div><p class="male">${odm(s.L.length, 'temat', 'tematy', 'tematów')}, razem ${s.L.reduce((a, x) => a + x.min, 0)} min</p>
     ${s.L.map((x, i) => { const t = M.get(x.id), n = t.z.filter(q => !x.bez.includes(q[0])).length; return `<article><button class="wl" data-p="${esc(x.id)}">${i + 1}. ${esc(t.t)}</button><small>${odm(n, 'wskazówka', 'wskazówki', 'wskazówek')}${x.w.length ? ', ' + odm(x.w.length, 'werset', 'wersety', 'wersetów') : ''}</small><div class="stn">${minutySt(x)}<button data-g="-1" data-id="${esc(x.id)}" aria-label="Wyżej"${i ? '' : ' disabled'}>↑</button><button data-g="1" data-id="${esc(x.id)}" aria-label="Niżej"${i < s.L.length - 1 ? '' : ' disabled'}>↓</button><button data-u="${esc(x.id)}" aria-label="Usuń z agendy">×</button></div></article>`; }).join('')}
-    <h2>Plik PDF</h2><div class="segT" role="group" aria-label="Wersja pliku">${[['', 'Dla braci'], ['1', 'Dla mnie']].map(([v, n]) => `<button data-wer="${v}" class="${(s.moja || '') === v ? 'on' : ''}" aria-pressed="${(s.moja || '') === v}">${n}</button>`).join('')}</div><p class="male">${s.moja ? 'Pełna: wszystkie wskazówki, wersety i rozwinięte źródła. Zostaje u Ciebie.' : 'Krótka: tylko punkt główny, czas i źródła w skrócie. Podkreślony skrót otwiera źródło.'}</p><div id="st-pdf"></div><button class="zw szer" data-c="czysc">Wyczyść agendę</button></div>`);
-  oddajPlik($('#st-pdf'), s.moja ? 'Utwórz PDF dla mnie' : 'Utwórz PDF dla braci', async () => { const a = starsiStan(), dane = await agendaPDF(a, M); return {dane, nazwa: `Agenda spotkania${a.data ? ' ' + a.data : ''}${a.moja ? ' (moja wersja)' : ''}.pdf`}; }, async () => { const a = starsiStan(); if (a.moja) return; a.uz ||= {}; for (const x of a.L) a.uz[x.id] = 'Było: ' + ([a.zbor, DATA_PL(a.data || new Date().toLocaleDateString('sv'))].filter(Boolean).join(', ')); starsiPisz(a); });
+    <h2>Gotowa agenda</h2><div class="segT" role="group" aria-label="Wersja agendy">${[['', 'Dla braci'], ['1', 'Dla mnie']].map(([v, n]) => `<button data-wer="${v}" class="${(s.moja || '') === v ? 'on' : ''}" aria-pressed="${(s.moja || '') === v}">${n}</button>`).join('')}</div><p class="male">${s.moja ? 'Pełna: wszystkie wskazówki, wersety i rozwinięte źródła. Zostaje u Ciebie.' : 'Krótka: tylko punkt główny, czas i źródła w skrócie. Podkreślony skrót otwiera źródło.'}</p><button class="gl szer" data-c="kopiuj">Kopiuj z linkami</button><p class="male">Potem wklej do swojego dokumentu. Linki zostaną.</p><div id="st-pdf"></div><button class="zw szer" data-c="czysc">Wyczyść agendę</button></div>`);
+  const bylo = async () => { const a = starsiStan(); if (a.moja) return; a.uz ||= {}; for (const x of a.L) a.uz[x.id] = 'Było: ' + ([a.zbor, DATA_PL(a.data || new Date().toLocaleDateString('sv'))].filter(Boolean).join(', ')); starsiPisz(a); };
+  oddajPlik($('#st-pdf'), s.moja ? 'Utwórz PDF dla mnie' : 'Utwórz PDF dla braci', async () => { const a = starsiStan(), dane = await agendaPDF(a, M); return {dane, nazwa: `Agenda spotkania${a.data ? ' ' + a.data : ''}${a.moja ? ' (moja wersja)' : ''}.pdf`}; }, bylo);
   const odN = f => { const y = $('#edytor').scrollTop; s = starsiStan(); f(s); starsiPisz(s); return agendaEkran(D).then(() => { $('#edytor').scrollTop = y; }); };
   $('#st-z').onchange = e => odN(a => { a.zbor = e.target.value.trim(); }); $('#st-d').onchange = e => odN(a => { a.data = e.target.value; });
   $('.sta').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset, i = s.L.findIndex(x => x.id === (d.id || d.u));
     if (d.c === 'wroc') { stZ.ag = false; stZ.id = ''; return starsiEkran(); } if (d.wer !== undefined) return odN(a => { a.moja = d.wer; }); if (d.p) { stZ.ag = false; stZ.id = d.p; return starsiEkran(); }
+    if (d.c === 'kopiuj') {  // Safari wymaga zapisu od razu po dotknięciu, więc treść idzie do schowka jako obietnica
+      const w = agendaTekst(starsiStan(), M), bl = (k, typ) => w.then(q => new Blob([q[k]], {type: typ})); await navigator.clipboard.write([new ClipboardItem({'text/html': bl('html', 'text/html'), 'text/plain': bl('tekst', 'text/plain')})]); await bylo(); return dymek('Skopiowano. Wklej do swojego dokumentu');
+    }
     if (d.c === 'czysc') return b.dataset.pewny ? odN(a => { a.L = []; }) : void (b.dataset.pewny = 1, b.textContent = 'Na pewno wyczyścić? Dotknij jeszcze raz');
     if (d.m) return odN(a => { a.L[i].min = Math.max(1, zmMin(a.L[i].min, +d.m)); }); if (d.g) return odN(a => { const [x] = a.L.splice(i, 1); a.L.splice(i + +d.g, 0, x); }); if (d.u) return odN(a => { a.L.splice(i, 1); });
   });
+}
+/* Agenda do wklejenia do własnego dokumentu: bez nagłówka i kroju pisma, żeby przejęła wygląd dokumentu. Linki zostają klikalne. */
+async function agendaTekst(s, M) {
+  await wczytajStrony(); const H = [], T = [], od = (n, u) => u ? `<a href="${esc(u)}">${esc(n)}</a>` : esc(n);
+  for (const [i, x] of s.L.filter(x => !tylkoNO(M.get(x.id))).entries()) {
+    const t = M.get(x.id), Z = t.z.filter(q => !x.bez.includes(q[0])), W = t.b.filter(q => x.w.includes(q[0])).map(wersetSt); H.push(`<p><b>${i + 1}. ${esc(t.t)}</b> – ${x.min} min`); T.push(`${i + 1}. ${t.t} – ${x.min} min`);
+    if (!s.moja) { const O = [...skrotySt(Z), ...W.map(w => [[w.nazwa, w.url]])]; H.push((O.length ? '<br>' + O.map(K => K.map(([n, u]) => od(n, u)).join(', ')).join(' • ') : '') + '</p>'); T.push(...(O.length ? [O.map(K => K.map(q => q[0]).join(', ')).join(' • ')] : []), ''); continue; }
+    H.push('</p><ul>'); for (const [tx, zr, u] of Z) { H.push(`<li>${esc(tx)} (${od(zr, u)})</li>`); T.push(`• ${tx} (${zr})`); }
+    for (const w of W) { const V = (await Promise.all(w.W.slice(0, 20).map(async n => [n, await Biblia.werset(w.b, w.c, n)]))).filter(q => q[1]).map(([n, q], _, A) => (A.length > 1 ? n + ' ' : '') + q.t.replace(/\*/g, '')).join(' '); H.push(`<li>${od(w.nazwa, w.url)}${V ? ': ' + esc(V) : ''}</li>`); T.push(`• ${w.nazwa}${V ? ': ' + V : ''}`); }
+    H.push('</ul>'); T.push('');
+  }
+  return {html: H.join(''), tekst: T.join('\n').trim()};
 }
 /* PDF powstaje tutaj, a nie przez drukowanie, bo wydruk na iPhonie gubi klikalne linki. */
 async function agendaPDF(s, M) {
