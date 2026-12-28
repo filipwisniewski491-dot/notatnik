@@ -668,7 +668,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 78;  // ten sam numer co w sw.js
+const PROGRAM = 79;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -1525,6 +1525,8 @@ const vv = window.visualViewport;  // klawiatura iOS nie może zasłaniać paska
 if (vv) { let bylaW = 0; const dop = () => { if (vv.scale > 1.02) return; const k = innerHeight - vv.height > 120, s = document.body.style; document.body.classList.toggle('klaw', k); s.setProperty('--kl', k ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : '0px'); s.height = k ? vv.height + 'px' : ''; s.top = k ? vv.offsetTop + 'px' : ''; if (k) { if (scrollY) scrollTo(0, 0); if (Math.abs(vv.height - bylaW) > 1) widacZaraz(); } bylaW = k ? vv.height : 0; }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); addEventListener('orientationchange', () => setTimeout(dop, 350)); }
 { let byl = !!navigator.serviceWorker?.controller; navigator.serviceWorker?.addEventListener('controllerchange', () => { if (byl && (!akt || !akt.guid && !akt.brudna && !akt.mowa) && !$('#okno').open && filtr.widok !== 'przeglad' && !idzie && filtr.widok !== 'ai') location.reload(); byl = true; }); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* Okno otwarte od rana też ma dostać nową wersję, więc sprawdza ją po każdym powrocie, najwyżej raz na 10 minut. */
+{ let kiedySW = Date.now(); document.addEventListener('visibilitychange', () => { if (document.hidden || Date.now() - kiedySW < 6e5) return; kiedySW = Date.now(); navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); }); }
 function start() {
   return (async () => {
     try { const SQL = initSqlJs({locateFile: f => f}); SQL.catch(() => {}); silnik = new Silnik(null, new MagazynIDB()); await silnik.start(SQL); silnik.SQL = await SQL; setTimeout(() => silnik.mag.archiwum().catch(e => console.error(e)), 8000); history.replaceState(null, ''); await odswiez(); setTimeout(() => stan.gotowe && silnik.spisSlow().V, 900); grzejZnaczenia(); if (stan.gotowe) await listaNotatek(); else pusto(); praca = silnik.meta('ai_praca') || null; if (praca && ust.klucz && praca.tryb === 'nowe') aiRusz().catch(e => dymek(e.message)); }
