@@ -9,26 +9,31 @@ const tylkoNO = t => t.z.some(x => /\(tg\)/.test(x[1]));
 /* Listy „Czy to robimy?”: co zrobione, osobno dla każdego zboru. */
 const zrobSt = (s, t) => (s.zr?.[s.zbor || '']?.[t.id] || []).filter(x => t.z.some(y => y[0] === x));
 const zrobStP = (t, f) => { const s = starsiStan(), z = ((s.zr ||= {})[s.zbor || ''] ||= {}); z[t.id] = f(zrobSt(s, t)); if (!z[t.id].length) delete z[t.id]; starsiPisz(s); };
-/* Źródło w skrócie, na przykład „w13 15.11 ak. 14”. Dokładny symbol wydania jest czwartym polem wskazówki, a bez niego zostaje sam rok. */
+/* Źródło w skrócie, tak jak na jw.org: „w13 15.11 s. 17, ak. 14”. Symbol i strony daje strony.json. */
+let STRONY = null;
+const wczytajStrony = async () => { if (!STRONY) try { const r = await fetch('strony.json'); if (!r.ok) throw 0; STRONY = new Map(Object.entries(await r.json()).flatMap(([s, L]) => L.map(l => { const [i, z, p, o] = l.split(' '), [a, b] = z.split('-').map(Number); return [i, {s, a, b, o: +o || 0, p: p ? p.split(',').map(Number) : null}]; }))); } catch { STRONY = null; } };
+const stronaSt = (w, ak) => { if (!ak || !w.p || ak > w.o) return ''; let k = -1; w.p.forEach((n, i) => { if (n && n <= ak) k = i; }); return k < 0 ? '' : w.a + k; };
 const MIESZ = {styczeń: 1, luty: 2, marzec: 3, kwiecień: 4, maj: 5, czerwiec: 6, lipiec: 7, sierpień: 8, wrzesień: 9, październik: 10, listopad: 11, grudzień: 12}, MIESD = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
-function skrotZr([, zr, , sym]) {
+function skrotZr([, zr, u, sym]) {
   if (/^(Moja wskazówka|Propozycja)/.test(zr)) return null;
-  const ak = (zr.match(/, (?:akapit|strona) ([\d.]+)/) || [])[1] || '', pp = (zr.match(/podpunkt (\d+)/) || [])[1], nr = ak && ak + (pp ? '.' + pp : ''), g = (b, s = ' ak. ') => [b, nr && s + nr], r2 = zr.match(/(?:^| )(?:19|20)(\d\d)(?=[, ]|$)/)?.[1] || '', mies = MIESZ[zr.match(/, (\p{L}+) \d{4}/u)?.[1]], roz = zr.match(/(?:rozdz\.|lekcja) (\d+)/)?.[1]; let m;
+  const w = STRONY?.get((u || '').match(/lp-p\/(\d+)/)?.[1]);
+  if (w) { const n = +(zr.match(/, akapit (\d+)/) || [])[1] || 0, s = stronaSt(w, n); return n ? [`${w.s}${s ? ' s. ' + s : ''}`, ', ak. ' + n] : [`${w.s} ${w.b > w.a ? `ss. ${w.a}-${w.b}` : 's. ' + w.a}`, '']; }
+  const ak = (zr.match(/, (?:akapit|strona) ([\d.]+)/) || [])[1] || '', pp = (zr.match(/podpunkt (\d+)/) || [])[1], nr = ak && ak + (pp ? '.' + pp : ''), g = (b, s = ', ak. ') => [b, nr && s + nr], r2 = zr.match(/(?:^| )(?:19|20)(\d\d)(?=[, ]|$)/)?.[1] || '', mies = MIESZ[zr.match(/, (\p{L}+) \d{4}/u)?.[1]], roz = zr.match(/(?:rozdz\.|lekcja) (\d+)/)?.[1]; let m;
   if (/^Strażnica/.test(zr)) return g(sym || 'w' + r2);
   if (/^„Przebudźcie/.test(zr)) return g(sym || `g ${mies}/${r2}`);
   if (/^Nasza Służba/.test(zr)) return g(`nsk ${mies}/${r2}`);
   if (/^Program zebrań/.test(zr)) return g(`mwb${r2}.${String(mies).padStart(2, '0')}`);
-  if (/^„Paście”/.test(zr)) return roz ? g('sfl ' + roz, ':') : g(/Polski/.test(zr) ? 'sfl dod. PL' : 'sfl dod. A');
-  if (/^„Zorganizowani/.test(zr)) return g('od ' + roz, ':');
-  if (/Czytanie i nauczanie/.test(zr)) return g('th ' + roz);
-  if (/^„Już zawsze/.test(zr)) return g('lff ' + (roz || 'dod. ' + zr.match(/dodatek (\d+)/)?.[1]));
+  if (/^„Paście”/.test(zr)) return roz ? g('sfl rozdz. ' + roz) : g(/Polski/.test(zr) ? 'sfl dod. PL' : 'sfl dod. A');
+  if (/^„Zorganizowani/.test(zr)) return g('od rozdz. ' + roz);
+  if (/Czytanie i nauczanie/.test(zr)) return g('th lekcja ' + roz);
+  if (/^„Już zawsze/.test(zr)) return g('lff ' + (roz ? 'lekcja ' + roz : 'dod. ' + zr.match(/dodatek (\d+)/)?.[1]));
   if (/^Biblia, wydanie/.test(zr)) return g('nwtsty ' + zr.split('komentarz do ')[1]);
   if ((m = zr.match(/^(Ogłoszenie|List) z (\d+) (\p{L}+) (\d{4})/u))) return g(`${m[1]} ${m[2]}.${MIESD.indexOf(m[3]) + 1}.${m[4]}`);
-  if ((m = zr.match(/\(((?:S|TO)-\d+b?)\)/))) return g(m[1] + (m[1] === 'S-147' ? ` ${mies}.${r2}` : '') + (zr.match(/, (dodatek \p{L})/u) ? ' ' + zr.match(/, (dodatek \p{L})/u)[1] : ''), /, strona/.test(zr) ? ' s. ' : ' ak. ');
+  if ((m = zr.match(/\(((?:S|TO)-\d+b?)\)/))) return g(m[1] + (m[1] === 'S-147' ? ` ${mies}.${r2}` : '') + (zr.match(/, (dodatek \p{L})/u) ? ' ' + zr.match(/, (dodatek \p{L})/u)[1] : ''), /, strona/.test(zr) ? ' s. ' : ', ak. ');
   return g(zr.replace(/, akapit.*$/, ''));
 }
-/* To samo wydanie zbiera się w jedno miejsce: „sfl 2:11, 12”. Każdy akapit ma swój link. */
-const skrotySt = Z => { const M = new Map(); for (const q of Z) { const k = skrotZr(q); if (!k) continue; if (!M.has(k[0])) M.set(k[0], new Map()); const n = M.get(k[0]); if (!n.has(k[1])) n.set(k[1], q[2]); } return [...M].map(([b, N]) => { const L = [...N].sort((a, c) => parseFloat(a[0].replace(/^\D+/, '') || 0) - parseFloat(c[0].replace(/^\D+/, '') || 0)); return L.map(([n, u], i) => [i ? n.replace(/^(?: ak\. | s\. |:)/, '') : b + n, u]).filter(x => x[0]); }); };
+/* To samo wydanie zbiera się w jedno miejsce: „sfl rozdz. 2, ak. 11, 12”. Każdy akapit ma swój link. */
+const skrotySt = Z => { const M = new Map(); for (const q of Z) { const k = skrotZr(q); if (!k) continue; if (!M.has(k[0])) M.set(k[0], new Map()); const n = M.get(k[0]); if (!n.has(k[1])) n.set(k[1], q[2]); } return [...M].map(([b, N]) => { const L = [...N].sort((a, c) => parseFloat(a[0].replace(/^\D+/, '') || 0) - parseFloat(c[0].replace(/^\D+/, '') || 0)); return L.map(([n, u], i) => [i ? n.replace(/^(?:, ak\. | s\. )/, '') : b + n, u]).filter(x => x[0]); }); };
 const wersetSt = ([nazwa, b, c, W]) => ({b, c, W, nazwa, ...adres('bible=' + bibl(b, c, W[0]) + (W.length > 1 ? '-' + bibl(b, c, W.at(-1)) : ''))});
 async function starsiEkran() {
   const D = silnik.meta('starsi')?.T, z = stZ;
@@ -101,6 +106,7 @@ async function agendaEkran(D) {
 }
 /* PDF powstaje tutaj, a nie przez drukowanie, bo wydruk na iPhonie gubi klikalne linki. */
 async function agendaPDF(s, M) {
+  await wczytajStrony();
   s = {...s, L: s.L.filter(x => !tylkoNO(M.get(x.id)))};
   const F = await (agendaPDF.f ||= fetch('czcionki/agenda.json').then(r => { if (!r.ok) throw Error('Nie udało się wczytać kroju pisma.'); return r.json(); }).catch(e => { agendaPDF.f = null; throw e; })), Z = new Map([...F.z].map((c, i) => [c, [F.g[i], F.w[i]]]));
   const P = [], SZ = 595, WY = 842, L = 54, SR = SZ - 2 * L; let str, y;
@@ -110,16 +116,16 @@ async function agendaPDF(s, M) {
   const lam = (t, r, w) => { const O = []; let l = ''; for (const s of cz(t).split(' ')) { if (l && szer(l + ' ' + s, r) > w) { O.push(l); l = s; } else l = l ? l + ' ' + s : s; } if (l) O.push(l); return O; };
   const blok = (t, r, o = {}) => { const x = L + (o.x || 0), l = lam(t, r, o.w || SR - (o.x || 0)), h = r * 1.42; if (o.razem && y - h * Math.min(l.length, 4) - o.razem < 60) nowa(); for (const q of l) { if (y - h < 56) nowa(); y -= h; linia(q, x, y, r, o); } y -= o.po || 0; };
   const AK = '0.55 0.11 0.25', SZARY = '0.4 0.4 0.4', razem = s.L.reduce((a, x) => a + x.min, 0);
-  blok('Agenda spotkania', 23, {b: 1, po: 3}); blok([s.zbor && 'Zbór: ' + s.zbor, DATA_PL(s.data || ''), `Czas: ${razem} min`].filter(Boolean).join('   •   '), 11, {k: SZARY, po: 4}); blok(s.moja ? 'Moja wersja, z pełnymi wskazówkami.' : 'Prosimy zapoznać się ze źródłami przed spotkaniem. Wystarczy dotknąć podkreślonego skrótu.', 11, {k: SZARY, po: 10});
+  blok('Agenda spotkania', 23, {b: 1, po: 3}); blok([s.zbor && 'Zbór: ' + s.zbor, DATA_PL(s.data || ''), s.moja && `Czas: ${razem} min`].filter(Boolean).join('   •   '), 11, {k: SZARY, po: 4}); if (s.moja) blok('Moja wersja, z pełnymi wskazówkami.', 11, {k: SZARY}); y -= s.moja ? 10 : 4;
   for (const [i, x] of s.L.entries()) {
-    const t = M.get(x.id), m = `${x.min} min`, r = 14.5; if (y < 150) nowa(); const yp = y, st = str; blok(`${i + 1}. ${t.t}`, r, {b: 1, w: SR - 60, razem: 60, po: 5}); const yy = (str === st ? yp : WY - 56) - r * 1.42; linia(m, SZ - L - szer(m, 11.5), yy, 11.5, {k: SZARY});
+    const t = M.get(x.id), m = `${x.min} min`, r = s.moja ? 14.5 : 13; if (y < 150) nowa(); const yp = y, st = str; blok(`${i + 1}. ${t.t}`, r, {b: 1, w: SR - 60, razem: 60, po: s.moja ? 5 : 0}); const yy = (str === st ? yp : WY - 56) - r * 1.42; linia(m, SZ - L - szer(m, 11.5), yy, 11.5, {k: SZARY});
     if (!s.moja) {
-      const O = [...skrotySt(t.z.filter(q => !x.bez.includes(q[0]))), ...t.b.filter(q => x.w.includes(q[0])).map(v => { const w = wersetSt(v); return [[w.nazwa, w.url]]; })], r = 12, h = r * 1.6; let px = L + 14; if (O.length) y -= h;
+      const O = [...skrotySt(t.z.filter(q => !x.bez.includes(q[0]))), ...t.b.filter(q => x.w.includes(q[0])).map(v => { const w = wersetSt(v); return [[w.nazwa, w.url]]; })], r = 11, h = r * 1.45; let px = L + 14; if (O.length) y -= h;
       for (const [i, K] of O.entries()) for (const [j, [n, u]] of K.entries()) {
         const tx = cz(n), p = j ? ', ' : i ? '   •   ' : '', od = szer(p, r); if (px + od + szer(tx, r) > SZ - L && px > L + 14) { if (y - h < 56) { nowa(); y -= h; } else y -= h; px = L + 14; } else if (p) { linia(p, px, y, r, {k: SZARY}); px += od; }
         linia(tx, px, y, r, u ? {k: AK, u} : {}); px += szer(tx, r);
       }
-      y -= 18; continue;
+      y -= 8; continue;
     }
     for (const [tx, zr, u] of t.z.filter(q => !x.bez.includes(q[0]))) { blok('•', 11.5, {razem: 30}); y += 11.5 * 1.42; blok(tx, 11.5, {x: 13, razem: 16, po: 1}); blok(zr, 10.5, {x: 13, k: AK, u, po: 6}); }
     for (const v of t.b.filter(q => x.w.includes(q[0]))) { const w = wersetSt(v), T = (await Promise.all(w.W.slice(0, 20).map(async n => [n, await Biblia.werset(w.b, w.c, n)]))).filter(q => q[1]); blok(w.nazwa, 11.5, {x: 13, k: AK, u: w.url, razem: 30, po: 1}); if (T.length) blok(T.map(([n, q]) => (T.length > 1 ? n + ' ' : '') + q.t.replace(/\*/g, '')).join(' '), 11, {x: 13, k: '0.25 0.25 0.25', po: 6}); else y -= 5; }
