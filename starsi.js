@@ -6,6 +6,9 @@ const starsiPisz = s => localStorage.setItem('starsi', JSON.stringify(s));
 const DATA_PL = d => { const [r, m, k] = d.split('-').map(Number); return r && m && k ? `${k} ${['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'][m - 1]} ${r}` : ''; };
 /* Wskazówek dla nadzorców obwodów nie pokazuje się nikomu, więc takie tematy nie wchodzą do agendy ani do PDF. */
 const tylkoNO = t => t.z.some(x => /\(tg\)/.test(x[1]));
+/* Listy „Czy to robimy?”: co zrobione, osobno dla każdego zboru. */
+const zrobSt = (s, t) => (s.zr?.[s.zbor || '']?.[t.id] || []).filter(x => t.z.some(y => y[0] === x));
+const zrobStP = (t, f) => { const s = starsiStan(), z = ((s.zr ||= {})[s.zbor || ''] ||= {}); z[t.id] = f(zrobSt(s, t)); if (!z[t.id].length) delete z[t.id]; starsiPisz(s); };
 const wersetSt = ([nazwa, b, c, W]) => ({b, c, W, nazwa, ...adres('bible=' + bibl(b, c, W[0]) + (W.length > 1 ? '-' + bibl(b, c, W.at(-1)) : ''))});
 async function starsiEkran() {
   const D = silnik.meta('starsi')?.T, z = stZ;
@@ -16,11 +19,11 @@ async function starsiEkran() {
   const rys = () => {
     const s = starsiStan(), wyb = new Set(s.L.map(x => x.id)), q = norm(z.q).split(/\s+/).filter(Boolean).map(w => w.length > 4 ? w.slice(0, -1) : w), W = D.filter(x => q.every(w => x.n.includes(w)));
     if (q.length) W.sort((a, b) => q.filter(w => norm(b.t).includes(w)).length - q.filter(w => norm(a.t).includes(w)).length);
-    const w = x => `<div class="stw">${tylkoNO(x) ? '<label></label>' : `<label><input type="checkbox" data-z="${esc(x.id)}" aria-label="Dodaj do agendy: ${esc(x.t)}"${wyb.has(x.id) ? ' checked' : ''}></label>`}<button data-p="${esc(x.id)}"><span>${esc(x.t)}${s.uz?.[x.id] ? `<small>${esc(s.uz[x.id])}</small>` : ''}</span><i>›</i></button></div>`;
+    const w = x => `<div class="stw">${tylkoNO(x) ? '<label></label>' : `<label><input type="checkbox" data-z="${esc(x.id)}" aria-label="Dodaj do agendy: ${esc(x.t)}"${wyb.has(x.id) ? ' checked' : ''}></label>`}<button data-p="${esc(x.id)}"><span>${esc(x.t)}${x.l && zrobSt(s, x).length ? `<small>${zrobSt(s, x).length} z ${x.z.length} zrobione</small>` : ''}${s.uz?.[x.id] ? `<small>${esc(s.uz[x.id])}</small>` : ''}</span><i>›</i></button></div>`;
     $('#po-l').innerHTML = `<p class="male" role="status">${odm(W.length, 'temat', 'tematy', 'tematów')}</p><div class="dzialy">${[...new Set(W.map(x => x.k))].map(k => `<section><h2>${esc(k)}</h2>${W.filter(x => x.k === k).map(w).join('')}</section>`).join('')}</div>`;
   }; rys(); $('#edytor').scrollTop = z.y;
   $('#po-q').oninput = e => { z.q = e.target.value.trim(); z.y = 0; rys(); };
-  $('.sta').onchange = e => { const id = e.target.dataset?.z; if (id) { starsiWybierz(id, e.target.checked); pasekSt(true); } };
+  $('.sta').onchange = e => { const id = e.target.dataset?.z; if (id) { const t = D.find(x => x.id === id), Z = t.l ? zrobSt(starsiStan(), t) : []; starsiWybierz(id, e.target.checked, x => { x.bez = Z.length < t.z.length ? Z : []; }); pasekSt(true); } };
   $('.sta').onclick = bezp(async e => { const b = e.target.closest('button[data-p]'); if (b) { z.y = $('#edytor').scrollTop; z.id = b.dataset.p; return starsiEkran(); } }); pasekKlik();
 }
 function starsiWybierz(id, tak, zm) { const s = starsiStan(); let x = s.L.find(y => y.id === id); if (tak && !x) s.L.push(x = {id, min: 5, bez: [], w: []}); if (!tak) s.L = s.L.filter(y => y.id !== id); if (x && zm) zm(x); starsiPisz(s); }
@@ -33,21 +36,27 @@ const pasekKlik = () => { const b = $('#sta-p [data-ag]'); if (b) b.onclick = be
 async function starsiTemat(t) {
   const no = tylkoNO(t), W = t.b.map(wersetSt), s0 = () => starsiStan().L.find(x => x.id === t.id), T = await Promise.all(W.map(w => trescWersetu(w).catch(() => '')));
   const rys = async y => {
-    const s = s0();
+    const s = s0(), st = starsiStan(), Z = t.l ? zrobSt(st, t) : [], wAg = x => s && !s.bez.includes(x);
+    const punkt = ([x, zr, u], i) => `<article class="stz">${no ? '' : `<label><input type="checkbox" data-${t.l ? 'r' : 'h'}="${i}" aria-label="${t.l ? 'Zrobione' : `Wskazówka ${i + 1} w agendzie`}"${(t.l ? Z.includes(x) : wAg(x)) ? ' checked' : ''}></label>`}<div><p${Z.includes(x) ? ' class="zrob"' : ''}>${esc(x)}</p>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(zr)}</a>` : `<small>${esc(zr)}</small>`}${t.l ? `<button class="stag${wAg(x) ? ' on' : ''}" data-a="${i}" aria-pressed="${!!wAg(x)}">${wAg(x) ? '✓ W agendzie' : '+ Do agendy'}</button>` : ''}</div></article>`;
     await ekran('starsi', `<div class="por pot sta"><button class="link" data-c="wroc">‹ Tematy</button><h1>${esc(t.t)}</h1><p class="male">${esc(t.k)}</p>
-      ${no ? '<p>Tylko dla Ciebie. Ten temat nie trafia do agendy ani do PDF.</p>' : `<label class="stt"><input type="checkbox" data-t="1"${s ? ' checked' : ''}> <b>W agendzie</b></label>`}${s ? minutySt(s) : ''}
-      <h2>Na co zwrócić uwagę</h2>${t.z.map(([x, zr, u], i) => `<article class="stz">${no ? '' : `<label><input type="checkbox" data-h="${i}" aria-label="Wskazówka ${i + 1} w agendzie"${s && !s.bez.includes(x) ? ' checked' : ''}></label>`}<div><p>${esc(x)}</p>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(zr)}</a>` : `<small>${esc(zr)}</small>`}</div></article>`).join('')}
+      ${t.l ? `<div class="stp"><label>Zbór<input id="st-z" value="${esc(st.zbor || '')}" autocorrect="off" placeholder="Każdy zbór ma osobną listę"></label></div><p role="status">Zaznacz to, co jest zrobione. <b>${Z.length} z ${t.z.length}</b></p>` : no ? '<p>Tylko dla Ciebie. Ten temat nie trafia do agendy ani do PDF.</p>' : `<label class="stt"><input type="checkbox" data-t="1"${s ? ' checked' : ''}> <b>W agendzie</b></label>`}${s ? minutySt(s) : ''}
+      <h2>${t.l ? 'Do sprawdzenia' : 'Na co zwrócić uwagę'}</h2>${t.z.map(punkt).join('')}${t.l ? `${Z.length < t.z.length ? '<button class="gl szer" data-c="reszta">Dodaj niezrobione do agendy</button>' : ''}${Z.length ? '<button class="zw szer" data-c="odnowa">Zacznij od nowa</button>' : ''}` : ''}
       ${W.length ? `<h2>${no ? 'Wersety' : 'Wersety do wyboru'}</h2>${W.map((w, i) => `<article class="stz">${no ? '' : `<label><input type="checkbox" data-w="${i}" aria-label="${esc(w.nazwa)} w agendzie"${s?.w.includes(w.nazwa) ? ' checked' : ''}></label>`}<div><button class="wl" data-wi="${i}">${esc(w.nazwa)}</button>${T[i]}</div></article>`).join('')}` : ''}
       <p class="male">Wskazówki to streszczenie wskazanych akapitów. Wybór tematów i wersetów jest opracowaniem.</p></div>${pasekSt()}`);
     if (y) $('#edytor').scrollTop = y; pasekKlik();
     $('.sta').onchange = bezp(async e => {
-      const d = e.target.dataset, on = e.target.checked, bylo = !!s0(); if (e.target.type !== 'checkbox') return;
+      const d = e.target.dataset, on = e.target.checked, bylo = !!s0(); if (e.target.id === 'st-z') { const q = starsiStan(); q.zbor = e.target.value.trim(); starsiPisz(q); return rys($('#edytor').scrollTop); } if (e.target.type !== 'checkbox') return;
+      if (d.r) { const n = t.z[d.r][0]; zrobStP(t, L => on ? [...L, n] : L.filter(q => q !== n)); return rys($('#edytor').scrollTop); }
       if (d.t) starsiWybierz(t.id, on);
       else starsiWybierz(t.id, true, x => { if (!bylo) x.bez = d.h ? t.z.map(q => q[0]) : []; if (d.h) x.bez = on ? x.bez.filter(q => q !== t.z[d.h][0]) : [...x.bez, t.z[d.h][0]]; else { const n = W[d.w].nazwa; x.w = on ? [...x.w, n] : x.w.filter(q => q !== n); } });
       return rys($('#edytor').scrollTop);
     });
     $('.sta').onclick = bezp(async e => {
       const b = e.target.closest('button'); if (!b) return; if (b.dataset.wi) return pokazWerset(W[b.dataset.wi]); if (b.dataset.c === 'wroc') { stZ.id = ''; return starsiEkran(); }
+      const {a, c} = b.dataset, y = $('#edytor').scrollTop, W0 = t.z.map(q => q[0]), byl = !!s0();
+      if (a) { starsiWybierz(t.id, true, x => { if (!byl) x.bez = W0; x.bez = x.bez.includes(W0[a]) ? x.bez.filter(q => q !== W0[a]) : [...x.bez, W0[a]]; }); const n = s0(); if (W0.every(q => n.bez.includes(q)) && !n.w.length) starsiWybierz(t.id, false); return rys(y); }
+      if (c === 'reszta') { const Z = zrobSt(starsiStan(), t); starsiWybierz(t.id, true, x => { x.bez = Z; }); return rys(y); }
+      if (c === 'odnowa') return b.dataset.pewny ? (zrobStP(t, () => []), rys(0)) : void (b.dataset.pewny = 1, b.textContent = 'Na pewno usunąć zaznaczenia? Dotknij jeszcze raz');
       if (b.dataset.m) { starsiWybierz(t.id, true, x => { x.min = Math.max(1, zmMin(x.min, +b.dataset.m)); }); return rys($('#edytor').scrollTop); }
     });
   }; await rys();
