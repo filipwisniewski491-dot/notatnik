@@ -4,7 +4,7 @@
    PBKDF2-SHA256 daje klucz, a każda paczka jest osobno zaszyfrowana AES-GCM. GitHub widzi tylko nieczytelne paczki.
    Dane są podzielone na 256 paczek, więc po zmianie jednej notatki wysyła się tylko kilka małych plików.
    Przy każdym spotkaniu porównuję trzy stany: tutejszy, zdalny i ten z ostatniego spotkania. Dzięki temu wiadomo, kto co zmienił i co naprawdę usunął. */
-const LK = 'notatnik-lacze', ILE_PBKDF = 600000, WERSJA_L = 1, META_L = ['baza_zm', 'kopia_z', 'urzadzenie', 'stare', 'studium', 'przen', 'starsi', 'wydarzenia', 'zbiorki'], LISTY_L = {mowy: 'kiedy', wyglosz: 'zm'};
+const LK = 'notatnik-lacze', ILE_PBKDF = 600000, WERSJA_L = 1, META_L = ['baza_zm', 'kopia_z', 'urzadzenie', 'stare', 'studium', 'przen', 'starsi', 'wydarzenia', 'zbiorki', 'wstawki'], LISTY_L = {mowy: 'kiedy', wyglosz: 'zm'};
 const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); }, zB64 = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
 const b64u = u => b64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), zB64u = s => zB64(s.replace(/-/g, '+').replace(/_/g, '/'));
 const naU8 = s => new TextEncoder().encode(s), zU8 = u => new TextDecoder().decode(u);

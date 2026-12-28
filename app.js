@@ -114,7 +114,7 @@ function podsw(t, S) {
 /* To, co jest poza tematami: zbiórki, potrzeby zboru, trudne sprawy, wydarzenia i tematy dla starszych. Liczy się nazwa i krótki opis. */
 let inneS = null, inneZ = null;
 function inneDzialy(T) {
-  if (!T?.length) return []; const z = [silnik.D.bogata.get(silnik.stronaT('potrzeby')), silnik.D.bogata.get(silnik.stronaT('sprawy')), silnik.meta('zbiorki'), silnik.meta('wydarzenia'), silnik.meta('starsi')], pl = s => ' ' + normS(s).replace(/[^\p{L}\d]+/gu, ' ');
+  if (!T?.length) return []; const z = [silnik.D.bogata.get(silnik.stronaT('potrzeby')), silnik.D.bogata.get(silnik.stronaT('sprawy')), silnik.meta('zbiorki'), silnik.meta('wydarzenia'), silnik.meta('starsi'), zbSwoje().map(x => x.kiedy).join()], pl = s => ' ' + normS(s).replace(/[^\p{L}\d]+/gu, ' ');
   if (!inneS || z.some((x, i) => x !== inneZ[i])) { inneZ = z; const w = (rodz, k, id, n, o) => ({rodz, k, id, n, t: pl(n), o: pl(o)}); inneS = [...zbD().map(x => w('Zbiórka', 'zb', x.id, x.t, x.o + ' ' + x.k)), ...(potrzebyDane()?.L || []).map(x => w('Potrzeba zboru', 'po', x.id, x.nazwa, x.kat)), ...(sprawyDane()?.L || []).map(x => w('Trudna sprawa', 'sp', x.nazwa, x.nazwa, x.szukaj.join(' '))), ...wydD().map(x => w('Wydarzenie', 'wy', x.id, x.t, x.k + ' ' + x.kiedy + ' ' + x.o.join(' '))), ...(silnik.meta('starsi')?.T || []).map(x => w('Dla starszych', 'st', x.id, x.t, x.k))]; }
   const suma = T.reduce((a, t) => a + t.w, 0) || 1, ma = (s, t) => s.includes(' ' + t.r), W = inneS.map(x => { let n = 0, o = 0; for (const t of T) if (ma(x.t, t)) n += t.w; else if (ma(x.o, t)) o += t.w; return [x, n / suma, o / suma]; }).filter(([, n, o]) => n >= .6 || n + o > .99).sort((a, b) => b[1] - a[1] || b[2] - a[2] || a[0].t.length - b[0].t.length), ile = {};
   return W.map(x => x[0]).filter(x => (ile[x.k] = (ile[x.k] || 0) + 1) < 3).slice(0, 5);
@@ -279,10 +279,19 @@ function szukajWszedzie(slowo = '') {
   const z = zapisz(); document.body.classList.remove('nota', 'ekran', 'menu', 'skup', 'pisanie', 'spisT'); $('#szukaj').value = slowo; $('#szukaj').focus();
   return bezp(async () => { await z; powrot = ''; filtr = {widok: 'wszystkie'}; pusto(); await odswiez(); })();
 }
+/* Wygląd całego programu: tło i wielkość tekstu. Zmiana działa od razu i zostaje na tym urządzeniu. */
+function wygladOkno() {
+  const g = (k, L, n) => `<h3>${n}</h3><div class="segT wygl" role="group" aria-label="${n}">${L.map(([v, t]) => `<button data-wy="${k}" data-v="${v}" class="${String(wyglad[k]) === String(v) ? 'on' : ''}" aria-pressed="${String(wyglad[k]) === String(v)}">${t}</button>`).join('')}</div>`;
+  const tr = () => `<h2>Wygląd</h2>${g('tlo', Object.entries(TLA), 'Tło')}${g('sk', SKALE, 'Wielkość tekstu')}<p>Tak będzie wyglądał tekst w całym programie.</p>`;
+  okno(`<div id="wygl">${tr()}</div>`, null, null, async e => {
+    const b = e.target.closest('[data-wy]'); if (!b) return; const {wy, v} = b.dataset; wyglad[wy] = wy === 'sk' ? +v : v; if (wy === 'sk') wyglad.roz = Math.round(18 * v);
+    try { localStorage.setItem('wyglad', JSON.stringify(wyglad)); } catch {} ustawWyglad(); $('#wygl').innerHTML = tr(); $(`#wygl [data-wy="${wy}"][data-v="${v}"]`)?.focus();
+  });
+}
 function wiecejMenu() {
-  if (!stan.gotowe) return; const s = stan.stare, L = [['kopie', 'Kopie', laczyS() ? 'Cały Notatnik w jednym pliku' + (stan.wlasna ? '. Ostatni: ' + data(stan.wlasna) : '') : (stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) : 'Nie masz jeszcze kopii') + (trzebaKopii() ? '. Pora na nową' : '')], ['lacze', 'Te same notatki wszędzie', opisL()], ['ai', 'Claude', ust.klucz ? `Włączony. W tym miesiącu: ${dol(wydano())}` : 'Wyłączony. Może sam rozkładać nowe notatki do tematów'], ['porzadki', 'Porządki w etykietach', 'Połącz podobne i usuń nieużywane'], ...(s.ile ? [['stare', 'Stare notatki', (s.schowane ? 'Schowane: ' : 'Widoczne: ') + s.ile.toLocaleString('pl-PL')]] : []), ['kosz', 'Kosz', notatek(stan.licz.kosz)]];
+  if (!stan.gotowe) return; const s = stan.stare, L = [['wyglad', 'Wygląd i wielkość tekstu', TLA[wyglad.tlo] + '. Tekst: ' + (SKALE.find(x => x[0] === +wyglad.sk)?.[1] || 'Zwykła').toLowerCase()], ['kopie', 'Kopie', laczyS() ? 'Cały Notatnik w jednym pliku' + (stan.wlasna ? '. Ostatni: ' + data(stan.wlasna) : '') : (stan.wlasna ? 'Ostatnia: ' + data(stan.wlasna) : 'Nie masz jeszcze kopii') + (trzebaKopii() ? '. Pora na nową' : '')], ['lacze', 'Te same notatki wszędzie', opisL()], ['ai', 'Claude', ust.klucz ? `Włączony. W tym miesiącu: ${dol(wydano())}` : 'Wyłączony. Może sam rozkładać nowe notatki do tematów'], ['porzadki', 'Porządki w etykietach', 'Połącz podobne i usuń nieużywane'], ...(s.ile ? [['stare', 'Stare notatki', (s.schowane ? 'Schowane: ' : 'Widoczne: ') + s.ile.toLocaleString('pl-PL')]] : []), ['kosz', 'Kosz', notatek(stan.licz.kosz)]];
   okno(`<h2>Więcej</h2>${L.map(([k, n, o]) => `<button class="wiersz" data-mm="${k}"><span><b>${n}</b>${o ? `<small>${o}</small>` : ''}</span><i>›</i></button>`).join('')}`, null, null, bezp(async e => {
-    const k = e.target.closest('[data-mm]')?.dataset.mm; if (!k) return; $('#okno').close(); if (k === 'kopie') return kopieOkno(); if (k === 'lacze') return laczeOkno(); if (k === 'stare') return stareOkno(); if (k === 'porzadki') return porzadki(); if (k === 'ai') { aiZ = 'menu'; return aiEkran(); } await doListy({widok: 'kosz'});
+    const k = e.target.closest('[data-mm]')?.dataset.mm; if (!k) return; $('#okno').close(); if (k === 'wyglad') return wygladOkno(); if (k === 'kopie') return kopieOkno(); if (k === 'lacze') return laczeOkno(); if (k === 'stare') return stareOkno(); if (k === 'porzadki') return porzadki(); if (k === 'ai') { aiZ = 'menu'; return aiEkran(); } await doListy({widok: 'kosz'});
   }));
 }
 async function doListy(f) { szeroko(false); await zapisz(); powrot = ''; filtr = f; $('#szukaj').value = ''; pusto(); await odswiez(); }
@@ -468,7 +477,7 @@ const nagl2 = () => [...$('#tresc').querySelectorAll('h2')].filter(h => h.textCo
 function spis() {
   const s = $('#spis'), H = nagl2(); if (!s) return; s.hidden = H.length < 3; if (s.hidden) { s.dataset.k = ''; return; }
   const O = H.map(h => { let n = 0; for (let e = h.nextElementSibling; e && e.nodeName !== 'H2'; e = e.nextElementSibling) if (/^[UO]L$/.test(e.nodeName)) n += e.children.length; return [h.textContent.trim(), n]; }), k = JSON.stringify(O);
-  if (s.dataset.k !== k) { s.dataset.k = k; s.innerHTML = O.map(([t, n], i) => `<button data-i="${i}">${esc(t)}${n ? ` <small>${n}</small>` : ''}</button>`).join(''); } gdzieSpis();
+  if (s.dataset.k !== k) { s.dataset.k = k; s.innerHTML = O.map(([t, n], i) => `<button data-i="${i}">${esc(krotkiN(t))}${n ? ` <small>${n}</small>` : ''}</button>`).join(''); } gdzieSpis();
 }
 const podSpisem = () => $('#spis').getBoundingClientRect().bottom;
 function gdzieSpis() {
@@ -478,12 +487,12 @@ function gdzieSpis() {
 $('#edytor').addEventListener('scroll', () => { if ($('#spis') && !$('#spis').hidden) requestAnimationFrame(gdzieSpis); }, {passive: true});
 $('#edytor').addEventListener('click', e => { const b = e.target.closest('#spis button'); if (!b) return; const h = nagl2()[b.dataset.i]; if (!h) return; $('#spis').dataset.cel = b.dataset.i; document.activeElement?.blur(); $('#edytor').scrollTo({top: $('#edytor').scrollTop + h.getBoundingClientRect().top - podSpisem() - 8, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth'}); });
 /* ---- wygląd: czcionka, rozmiar, tło ---- */
-const CZCIONKI = {in: ['Inter', '"N Inter",system-ui,sans-serif'], ro: ['Roboto', '"N Roboto",system-ui,sans-serif'], os: ['Open Sans', '"N Open Sans",system-ui,sans-serif'], la: ['Lato', '"N Lato",system-ui,sans-serif'], mo: ['Montserrat', '"N Montserrat",system-ui,sans-serif'], po: ['Poppins', '"N Poppins",system-ui,sans-serif'], nu: ['Nunito', '"N Nunito",system-ui,sans-serif'], ny: ['New York', 'ui-serif,"New York",Georgia,serif'], sf: ['San Francisco', 'system-ui,-apple-system,sans-serif'], ok: ['Zaokrąglona', 'ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif'], ge: ['Georgia', 'Georgia,serif'], av: ['Avenir', '"Avenir Next",Avenir,sans-serif'], ch: ['Charter', 'Charter,"Iowan Old Style",Georgia,serif'], no: ['Odręczna', 'Noteworthy,"Bradley Hand",cursive'], am: ['Maszynowa', '"American Typewriter",Courier,serif']};
+const CZCIONKI = {in: ['Inter', '"N Inter",system-ui,sans-serif'], ro: ['Roboto', '"N Roboto",system-ui,sans-serif'], os: ['Open Sans', '"N Open Sans",system-ui,sans-serif'], la: ['Lato', '"N Lato",system-ui,sans-serif'], mo: ['Montserrat', '"N Montserrat",system-ui,sans-serif'], po: ['Poppins', '"N Poppins",system-ui,sans-serif'], nu: ['Nunito', '"N Nunito",system-ui,sans-serif'], ny: ['New York', 'ui-serif,"New York",Charter,"Iowan Old Style",Georgia,serif'], sf: ['San Francisco', 'system-ui,-apple-system,sans-serif'], ok: ['Zaokrąglona', 'ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif'], ge: ['Georgia', 'Georgia,serif'], av: ['Avenir', '"Avenir Next",Avenir,sans-serif'], ch: ['Charter', 'Charter,"Iowan Old Style",Georgia,serif'], no: ['Odręczna', 'Noteworthy,"Bradley Hand",cursive'], am: ['Maszynowa', '"American Typewriter",Courier,serif']};
 /* Na liście jest pięć podstawowych i ta, która jest teraz ustawiona. Pozostałe działają dalej w starszych notatkach. */
 const PODST = ['sf', 'in', 'ro', 'ny', 'ge'], listaCz = () => [...new Set([...PODST, wyglad.cz])].filter(k => CZCIONKI[k]).map(k => [k, CZCIONKI[k]]);
-const ROZMIARY = [16, 18, 20, 23, 27], TLA = {auto: 'Jak w telefonie', jasne: 'Jasne', kremowe: 'Kremowe', ciemne: 'Ciemne'};
-const wyglad = {cz: 'ny', roz: 18, tlo: 'auto'}; try { Object.assign(wyglad, JSON.parse(localStorage.getItem('wyglad') || '{}')); } catch {}
-function ustawWyglad() { const d = document.documentElement; d.style.setProperty('--cz', (CZCIONKI[wyglad.cz] || CZCIONKI.ny)[1]); d.style.setProperty('--roz', (+wyglad.roz || 18) + 'px'); d.dataset.tlo = wyglad.tlo; const m = $('meta[name=theme-color]'); if (m) m.content = getComputedStyle($('#lista')).backgroundColor; }
+const ROZMIARY = [16, 18, 20, 23, 27], TLA = {auto: 'Jak w urządzeniu', jasne: 'Jasne', kremowe: 'Kremowe', ciemne: 'Ciemne'};
+const SKALE = [[.9, 'Mała'], [1, 'Zwykła'], [1.12, 'Większa'], [1.25, 'Duża'], [1.4, 'Największa']], wyglad = {cz: 'ny', roz: 18, tlo: 'auto', sk: 1}; try { Object.assign(wyglad, JSON.parse(localStorage.getItem('wyglad') || '{}')); } catch {}
+function ustawWyglad() { const d = document.documentElement; d.style.setProperty('--cz', (CZCIONKI[wyglad.cz] || CZCIONKI.ny)[1]); d.style.setProperty('--roz', (+wyglad.roz || 18) + 'px'); d.style.setProperty('--sk', +wyglad.sk || 1); d.dataset.tlo = wyglad.tlo; const m = $('meta[name=theme-color]'); if (m) m.content = getComputedStyle($('#lista')).backgroundColor; }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => ustawWyglad());
 ustawWyglad();
 { const e = document.createElement('style'); e.textContent = Object.entries(CZCIONKI).map(([k, [, f]]) => `.f-${k}{font-family:${f}}`).join(''); document.head.append(e); }
@@ -659,7 +668,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 75;  // ten sam numer co w sw.js
+const PROGRAM = 76;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -757,6 +766,10 @@ async function porzadki() {
 /* ---- drzewo myśli ---- */
 let powrot = '', sesja = null;
 const EKRANY = {obsluga: () => obslugaEkran(), pisz: () => czysta(), porzadki: () => porzadki(), drzewo: () => drzewoEkran(), temat: () => tematEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), biblia: () => bibliaEkran(), haslo: () => hasloEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran(), artykuly: () => artykulyEkran(), artykul: () => artykulEkran(), listaP: () => listaPEkran(), zmiany: () => zmianyEkran(), starsi: () => starsiEkran(), zbiorki: () => zbiorkiEkran(), wydarzenia: () => wydarzeniaEkran(), potrzeby: () => potrzebyEkran(), sprawy: () => sprawyEkran(), os: () => osEkran(), pytania: () => pytaniaEkran()};
+/* Każdy powrót („‹ …”) na górze ekranu to duży przycisk, który zostaje widoczny także po przewinięciu. */
+new MutationObserver(() => { for (const b of document.querySelectorAll('#edytor>.por>button.link,#edytor>.por>button.lk')) if (b.textContent.startsWith('‹')) b.classList.add('powr'); }).observe($('#edytor'), {childList: true});
+/* Tytuł części pisany samymi wielkimi literami jest na przycisku zwykły i bez czasu, żeby dało się go przeczytać. */
+const krotkiN = t => { const x = t.replace(/\s*\(\d+\s*min\.?\)\s*$/i, '').trim() || t, L = x.replace(/[^\p{L}]/gu, ''); return L.length > 5 && L === L.toUpperCase() ? x[0] + x.slice(1).toLowerCase().replace(/(?<!\p{L})(jehow|jezus|bibli|chrystus|bo[gż]|betel)/gu, m => m[0].toUpperCase() + m.slice(1)) : x; };
 async function ekran(nazwa, html) {
   osStop(); szeroko(false);  await zapisz(); akt = null; powrot = ''; filtr = {widok: nazwa}; bok(); document.body.classList.remove('menu', 'skup'); document.body.classList.add('nota', 'ekran');
   $('#edytor').innerHTML = html; $('#edytor').scrollTop = 0;
@@ -879,7 +892,7 @@ async function artykulEkran() {
   });
 }
 /* Zmiany w wierzeniach i organizacji: strona tematu „zmiany” pokazana rok po roku, z tym, co jest teraz i co było wcześniej. */
-let zmZ = {q: '', k: '', y: 0};
+let zmZ = {q: '', k: '', y: 0, d: 0, o: false};
 function zmianyDane() {
   const st = silnik.stronaT('zmiany'), h = st && silnik.D.bogata.get(st)?.html; if (!h) return null;
   const d = new DOMParser().parseFromString(h, 'text/html'), L = []; let rok = 0, k = '';
@@ -891,21 +904,32 @@ function zmianyDane() {
   }
   return {st, L: L.map((x, i) => [x, i]).sort((a, b) => b[0].rok - a[0].rok || a[1] - b[1]).map(x => x[0])};
 }
+/* Oś czasu: słupek to wszystkie zmiany do końca danego dziesięciolecia, a jego jasny czubek to te, które doszły. */
+function osZmian(L, wyb) {
+  const R = L.filter(x => x.rok); if (R.length < 2) return ''; const od = Math.min(...R.map(x => x.rok)), pd = od - od % 10, os = Math.max(...R.map(x => x.rok)), K = []; let suma = 0;
+  for (let d = pd; d <= os; d += 10) { const n = R.filter(x => x.rok >= d && x.rok < d + 10).length; K.push({d, n, suma: suma += n}); }
+  const lata = wyb ? [...R.filter(x => x.rok - x.rok % 10 === wyb).reduce((m, x) => m.set(x.rok, (m.get(x.rok) || 0) + 1), new Map())].sort((a, b) => a[0] - b[0]) : [];
+  return `<details class="osz"${zmZ.o ? ' open' : ''}><summary>Jak rosła liczba zmian</summary><p class="male">Od ${od} roku razem ${suma}. Jasna część to zmiany z danego dziesięciolecia. Dotknij słupka, żeby je zobaczyć.${R.some(x => x.k === 'o') && R.some(x => x.k === 'w') ? ' Zmiany organizacyjne są spisane dokładniej dopiero od 2006 roku, więc do porównania lat lepsze są same „Wierzenia”.' : ''}</p>
+    <div class="slz">${K.map(k => `<button data-d="${k.d}" class="${k.d === wyb ? 'on' : ''}" aria-pressed="${k.d === wyb}" aria-label="Lata ${k.d}–${k.d + 9}: ${odm(k.n, 'zmiana', 'zmiany', 'zmian')}, razem ${k.suma}"><b>${k.suma}</b><span style="height:${(k.suma / suma * 100).toFixed(1)}%"><i style="height:${(k.n / (k.suma || 1) * 100).toFixed(1)}%"></i></span><em>${k.n ? '+' + k.n : ''}</em><small>${k.d}</small></button>`).join('')}</div>
+    ${wyb ? `<p class="lataz"><b>Lata ${wyb}–${wyb + 9}</b>${lata.map(([r, n]) => `<span>${r}: ${n}</span>`).join('') || '<span>bez zmian</span>'}<button class="link" data-d="${wyb}">Pokaż wszystkie lata</button></p>` : ''}</details>`;
+}
 async function zmianyEkran() {
   const D = zmianyDane(), z = zmZ, duza = x => x ? x[0].toUpperCase() + x.slice(1) : '';
   if (!D) return ekran('zmiany', '<div class="por zm"><button class="link" data-ek="drzewo">‹ Tematy</button><h1>Zmiany</h1><p>Tutaj pojawią się zmiany w wierzeniach i organizacji. Wczytaj najnowszą kopię notatek.</p></div>');
   await ekran('zmiany', `<div class="por zm"><button class="link" data-ek="drzewo">‹ Tematy</button><h1>Zmiany</h1><p class="male">Wierzenia i organizacja, od najnowszych</p>
     <input id="zm-q" type="search" placeholder="Słowo, werset albo rok" aria-label="Szukaj w zmianach" autocorrect="off" value="${esc(z.q)}">
     <div class="segT" role="group" aria-label="Co pokazać">${[['', 'Wszystkie'], ['w', 'Wierzenia'], ['o', 'Organizacja']].map(([k, n]) => `<button data-k="${k}">${n}</button>`).join('')}</div>
-    <div id="zm-l"></div><button class="zw szer" data-c="strona">Otwórz jako notatkę</button></div>`);
+    <div id="zm-o"></div><div id="zm-l"></div><button class="zw szer" data-c="strona">Otwórz jako notatkę</button></div>`);
   const rys = () => {
     for (const b of document.querySelectorAll('.zm [data-k]')) { b.classList.toggle('on', b.dataset.k === z.k); b.setAttribute('aria-pressed', b.dataset.k === z.k); }
-    const q = norm(z.q).split(/\s+/).filter(Boolean), W = D.L.filter(x => (!z.k || x.k === z.k) && q.every(s => x.n.includes(s))); let rok;
+    const q = norm(z.q).split(/\s+/).filter(Boolean), P = D.L.filter(x => (!z.k || x.k === z.k) && q.every(s => x.n.includes(s))), W = z.d ? P.filter(x => x.rok - x.rok % 10 === z.d) : P; let rok;
+    $('#zm-o').innerHTML = osZmian(P, z.d); $('.osz')?.addEventListener('toggle', e => { z.o = e.target.open; if (!z.o && z.d) { z.d = 0; rys(); } });
     $('#zm-l').innerHTML = `<p class="male" role="status">${odm(W.length, 'zmiana', 'zmiany', 'zmian')}</p>` + W.map(x => `${x.rok !== rok ? `<h2>${(rok = x.rok) || 'Inne'}</h2>` : ''}<article><small>${x.k === 'o' ? 'Organizacja' : x.k ? 'Wierzenia' : ''}</small>${x.tyt ? `<h3>${esc(x.tyt)}</h3>` : ''}<p>${x.tyt ? '<b>Teraz</b> ' : ''}${esc(duza(x.teraz))}</p>${x.wcz ? `<p class="wcz"><b>Wcześniej</b> ${esc(duza(x.wcz))}</p>` : ''}${x.src ? x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.src)}</a>` : `<small>${esc(x.src)}</small>` : ''}</article>`).join('');
   }; rys(); $('#edytor').scrollTop = z.y;
   $('#zm-q').oninput = e => { z.q = e.target.value.trim(); z.y = 0; rys(); };
   $('.zm').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return; if (b.dataset.k !== undefined) { z.k = b.dataset.k; z.y = 0; return rys(); }
+    if (b.dataset.d) { const d = +b.dataset.d; z.d = d === z.d ? 0 : d; z.y = 0; rys(); return $(`#zm-o [data-d="${d}"]`)?.focus({preventScroll: true}); }
     if (b.dataset.c === 'strona') { z.y = $('#edytor').scrollTop; await otworz(D.st); powrot = 'zmiany'; $('#wroc').textContent = '‹ Zmiany'; $('#wroc').classList.add('zawsze'); }
   });
 }
@@ -947,19 +971,34 @@ async function potrzebyEkran() {
   $('.pot').onclick = bezp(async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.u !== undefined) { z.u = b.dataset.u; z.y = 0; return potrzebyEkran(); }
-    if (b.dataset.p) { z.y = $('#edytor').scrollTop; z.id = b.dataset.p; return potrzebyEkran(); }
+    if (b.dataset.p) { z.y = $('#edytor').scrollTop; z.id = b.dataset.p; z.v = 0; return potrzebyEkran(); }
     if (b.dataset.c === 'strona') { z.y = $('#edytor').scrollTop; await otworz(D.st); powrot = 'potrzeby'; $('#wroc').textContent = '‹ Potrzeby'; $('#wroc').classList.add('zawsze'); }
   });
 }
 /* Wersety w tekście jako przyciski, które otwierają okienko z treścią. */
-const zPrzyciskami = (t, Z) => { let o = '', p = 0; for (const w of wersetyW(t)) { if (w.i < p) continue; const n = t[w.i - 1] === '(' && w.i > p; o += esc(t.slice(p, n ? w.i - 1 : w.i)) + (n ? '<span class="nw">(' : '') + `<button class="wl" data-wi="${Z.push(w) - 1}">${esc(t.slice(w.i, w.k))}</button>` + (n ? '</span>' : ''); p = w.k; } return o + esc(t.slice(p)); };
+const zPrzyciskami = (t, Z) => { let o = '', p = 0; for (const w of wersetyW(t)) { if (w.i < p) continue; const n = t[w.i - 1] === '(' && w.i > p; o += esc(t.slice(p, n ? w.i - 1 : w.i)) + '<span class="nw">' + (n ? '(' : '') + `<button class="wl" data-wi="${Z.push(w) - 1}">${esc(t.slice(w.i, w.k))}</button>`; p = w.k + /^[.,:;)?!]*/.exec(t.slice(w.k))[0].length; o += esc(t.slice(w.k, p)) + '</span>'; } return o + esc(t.slice(p)); };
+/* Gotowe wstawki: pełny tekst do powiedzenia, kilka wersji do wyboru. Treść jest tylko w notatkach (meta „wstawki”). */
+const wstCzas = v => { const m = Math.max(1, Math.round(ileSlow(v.a.join(' ')) / 115 * 2) / 2); return 'około ' + String(m).replace('.', ',') + ' min'; };
+function wstawkiH(V, Z) {
+  const i = Math.min(potZ.v || 0, V.length - 1), v = V[i];
+  return `<section class="wst"><h2>Gotowe wstawki</h2><div class="wstw" role="group" aria-label="Wybierz wersję">${V.map((x, n) => `<button data-v="${n}" class="${n === i ? 'on' : ''}" aria-pressed="${n === i}"><small>${n + 1}</small><span>${esc(x.t)}</span></button>`).join('')}</div>
+    <article><h3>${esc(v.t)}</h3><p class="male">${wstCzas(v)} spokojnego mówienia</p><div class="wstt">${v.a.map(t => `<p>${zPrzyciskami(t, Z)}</p>`).join('')}</div>
+    <div class="wstp"><button class="gl" data-vk="nota">Otwórz jako notatkę</button><button class="zw" data-vk="kop">Kopiuj</button></div>
+    <p class="male">${v.z.map(([n, u]) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>` : esc(n)).join('<br>')}${v.z.length ? '<br>' : ''}Ujęcie, przykłady z życia i zachęty to propozycja, nie z publikacji.</p></article></section>`;
+}
+async function wstawkaUzyj(p, v, co) {
+  if (co === 'kop') { await navigator.clipboard.writeText([v.t, ...v.a, ...v.z.map(x => x[0])].join('\n\n')); return dymek('Skopiowano'); }
+  const h = v.a.map(t => `<p>${esc(t)}</p>`).join('') + (v.z.length ? `<p>${v.z.map(x => esc(x[0])).join('; ')}</p>` : ''), d = document.createElement('div'); d.innerHTML = h;
+  const r = await zrob('nowa', {tytul: v.t, tresc: naTekst(d), html: h}); await odswiez(true); await otworz(r.guid, true); powrot = 'potrzeby'; $('#wroc').textContent = '‹ Potrzeby'; $('#wroc').classList.add('zawsze');
+}
 async function potrzebaEkran(p, D) {
-  const Z = [], G = POT_D.map(([r, n]) => [n, p.w.filter(x => x.r === r), r]).filter(x => x[1].length);
+  const Z = [], V = silnik.meta('wstawki')?.T?.[p.kat + ': ' + p.nazwa] || [], G = POT_D.map(([r, n]) => [n, p.w.filter(x => x.r === r), r]).filter(x => x[1].length);
   await ekran('potrzeby', `<div class="por pot"><button class="link" data-c="wroc">‹ Potrzeby</button><h1>${esc(p.nazwa)}</h1><p class="male">${esc(p.kat)}</p>${p.waga ? `<article class="p-waga"><small>${esc(WAGI[p.waga - 1]?.[0] || '')}</small><p>${zPrzyciskami(p.powod, Z)}</p>${p.zr.src ? p.zr.url ? `<a href="${esc(p.zr.url)}" target="_blank" rel="noopener">${esc(p.zr.src)}</a>` : `<small>${esc(p.zr.src)}</small>` : ''}</article>` : ''}
+    ${V.length ? wstawkiH(V, Z) + '<h2 class="dalej">Więcej materiału do własnej wersji</h2>' : ''}
     ${G.map(([n, W, r]) => `<h2>${n}</h2>` + W.map(x => `<article class="p-${norm(r).split(' ')[0]}"><p>${zPrzyciskami(x.t, Z).replace(/„([^”<]+)”/g, (c, n) => { const o = D.L.find(y => y !== p && esc(y.nazwa) === n); return o ? `<button class="wl" data-p="${esc(o.id)}">${c}</button>` : c; })}</p>${x.src ? x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.src)}</a>` : `<small>${esc(x.src)}</small>` : ''}</article>`).join('')).join('')}
     <p class="male">Myśli z Biblii, pomysły, kroki i pytania są opracowaniem na podstawie Biblii.</p><button class="gl szer" data-c="nota">Zrób z tego notatkę</button></div>`);
   $('.pot').onclick = bezp(async e => {
-    const b = e.target.closest('button'); if (!b) return; if (b.dataset.wi) return pokazWerset(Z[b.dataset.wi]); if (b.dataset.p) { potZ.id = b.dataset.p; return potrzebyEkran(); } if (b.dataset.c === 'wroc') { potZ.id = ''; return potrzebyEkran(); }
+    const b = e.target.closest('button'); if (!b) return; if (b.dataset.wi) return pokazWerset(Z[b.dataset.wi]); if (b.dataset.vk) return wstawkaUzyj(p, V[potZ.v || 0], b.dataset.vk); if (b.dataset.v !== undefined) { potZ.v = +b.dataset.v; const y = $('#edytor').scrollTop; await potrzebaEkran(p, D); $('#edytor').scrollTop = y; return $(`.wst [data-v="${potZ.v}"]`)?.focus({preventScroll: true}); } if (b.dataset.p) { potZ.id = b.dataset.p; potZ.v = 0; return potrzebyEkran(); } if (b.dataset.c === 'wroc') { potZ.id = ''; return potrzebyEkran(); }
     if (b.dataset.c === 'nota') {
       b.disabled = true; const h = G.map(([n, W]) => `<h2>${n}</h2><ul>${W.map(x => `<li>${esc(x.t)}${x.src ? ` (${esc(x.src)})` : ''}</li>`).join('')}</ul>`).join(''), d = document.createElement('div'); d.innerHTML = h;
       const r = await zrob('nowa', {tytul: 'Potrzeba: ' + p.nazwa, tresc: naTekst(d), html: h}); await odswiez(true); await otworz(r.guid, true); powrot = 'potrzeby'; $('#wroc').textContent = '‹ Potrzeby'; $('#wroc').classList.add('zawsze');
@@ -1178,11 +1217,11 @@ async function wykladyEkran() {
   try { const s = JSON.parse(localStorage.mowa || 'null'); if (s?.tekst && !s.id) { s.id = crypto.randomUUID(); s.kiedy = new Date().toISOString(); await zrob('mowa_zapisz', s); localStorage.mowa = JSON.stringify(s); } } catch {}
   await mowaKol; const Z = silnik.mowy();
   const {szkice: S, moje: M} = await api('/api/szkice'), wiersze = () => { const q = norm(szukW); if (!q && !szkiceO) return `<button class="link" data-szk="1">Pokaż całą listę (${S.length})</button>`; const L = S.filter(s => !q || String(s.nr).startsWith(q) || q.split(' ').every(w => norm(s.tytul).includes(w))); return L.map(s => { const m = M.filter(x => x.nr === s.nr); return `<button class="wiersz" data-nr="${s.nr}"><span><b>${s.nr}. ${esc(s.tytul)}</b>${m.length ? `<small>Masz notatki: ${esc(m.flatMap(x => x.dni.map(data)).join(', '))}</small>` : ''}</span><i>›</i></button>`; }).join('') + (q ? '' : '<button class="link" data-szk="">Zwiń listę</button>') || '<p class="male">Nie ma takiego wykładu.</p>'; };
-  await ekran('wyklady', `<div class="por wyk"><h1>Przemówienia</h1><button class="gl szer" data-c="mowa">Napisz przemówienie</button>
-  ${Z.length ? `<h2>Zaczęte przemówienia</h2>${Z.slice(0, ileMow).map(m => `<div class="zacz"><button class="wiersz" data-mow="${esc(m.id)}"><span><b>${esc(m.tytul || 'Przemówienie')}</b><small>${esc([data(m.kiedy), m.html ? odm(ileSlow(jakoTekst(m.html)), 'słowo', 'słowa', 'słów') : m.wyb.length ? 'wybrane i napisane: ' + m.wyb.length : 'nic jeszcze nie wybrane'].join(' · '))}</small></span></button><button class="iks" data-mu="${esc(m.id)}" aria-label="Usuń z zaczętych: ${esc(m.tytul)}">×</button></div>`).join('')}${Z.length > ileMow ? `<button class="link" data-mw="1">Pokaż wszystkie (${Z.length})</button>` : ''}` : ''}
-  ${wygloszH()}
-  ${M.length ? `<h2>Ostatnie notatki</h2>${M.slice(0, 3).map(m => `<button class="wiersz" data-moj="${esc(m.guid)}" data-n="${m.nr}"><span><b>${m.nr}. ${esc(m.tytul)}</b><small>${esc([m.dni.map(data).join(', '), odm(m.ile, 'myśl', 'myśli', 'myśli')].filter(Boolean).join(' · '))}</small></span><i>›</i></button>`).join('')}` : ''}
-  <h2>Słucham wykładu</h2>${S.length ? `<input id="wy-q" type="search" placeholder="Numer albo tytuł" aria-label="Znajdź szkic" value="${esc(szukW)}" autocorrect="off"><div id="wy-l">${wiersze()}</div>` : '<p>Lista szkiców pojawi się, gdy wczytasz kopię Notatnika ze szkicami.</p>'}</div>`);
+  await ekran('wyklady', `<div class="por wyk"><h1>Przemówienia</h1><section class="blok"><h2>Moje przemówienia</h2><button class="gl szer" data-c="mowa">Napisz nowe przemówienie</button>
+  ${Z.length ? `<h3>Zaczęte</h3>${Z.slice(0, ileMow).map(m => `<div class="zacz"><button class="wiersz" data-mow="${esc(m.id)}"><span><b>${esc(m.tytul || 'Przemówienie')}</b><small>${esc([data(m.kiedy), m.html ? odm(ileSlow(jakoTekst(m.html)), 'słowo', 'słowa', 'słów') : m.wyb.length ? 'wybrane i napisane: ' + m.wyb.length : 'nic jeszcze nie wybrane'].join(' · '))}</small></span></button><button class="iks" data-mu="${esc(m.id)}" aria-label="Usuń z zaczętych: ${esc(m.tytul)}">×</button></div>`).join('')}${Z.length > ileMow ? `<button class="link" data-mw="1">Pokaż wszystkie (${Z.length})</button>` : ''}` : ''}
+  </section>${(w => w ? `<section class="blok">${w}</section>` : '')(wygloszH())}
+  <section class="blok"><h2>Słucham wykładu</h2><p class="male">Wybierz wykład, a otworzy się miejsce na notatki do każdego punktu.</p>${M.length ? `<h3>Ostatnie notatki</h3>${M.slice(0, 3).map(m => `<button class="wiersz" data-moj="${esc(m.guid)}" data-n="${m.nr}"><span><b>${m.nr}. ${esc(m.tytul)}</b><small>${esc([m.dni.map(data).join(', '), odm(m.ile, 'myśl', 'myśli', 'myśli')].filter(Boolean).join(' · '))}</small></span><i>›</i></button>`).join('')}` : ''}
+  ${S.length ? `<h3>Wybierz wykład</h3><input id="wy-q" type="search" placeholder="Numer albo tytuł" aria-label="Znajdź szkic" value="${esc(szukW)}" autocorrect="off"><div id="wy-l">${wiersze()}</div>` : '<p>Lista szkiców pojawi się, gdy wczytasz kopię Notatnika ze szkicami.</p>'}</section></div>`);
   $('#mo-w2').onchange = bezp(async e => { const f = e.target.files[0]; e.target.value = ''; if (f && !await wczytajPrzemowienie(f)) throw Error('To nie jest plik z przemówieniem. Całą kopię wczytasz w „Kopie”.'); });
   if (S.length) $('#wy-q').oninput = e => { szukW = e.target.value; $('#wy-l').innerHTML = wiersze(); };
   $('.wyk').onclick = bezp(async e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.szk !== undefined) { szkiceO = !!b.dataset.szk; $('#wy-l').innerHTML = wiersze(); if (!szkiceO) $('#wy-q').scrollIntoView({block: 'center'}); return; } if (b.dataset.c) { if (!mowaRob || mowa) return nowaMowa(); return mowaEkran(); }
