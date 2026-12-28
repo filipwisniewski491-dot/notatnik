@@ -4,6 +4,8 @@ let stZ = {q: '', id: '', ag: false, y: 0};
 const starsiStan = () => { try { const s = JSON.parse(localStorage.getItem('starsi')); if (s?.L) return s; } catch {} return {L: [], zbor: '', data: '', uz: {}}; };
 const starsiPisz = s => localStorage.setItem('starsi', JSON.stringify(s));
 const DATA_PL = d => { const [r, m, k] = d.split('-').map(Number); return r && m && k ? `${k} ${['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'][m - 1]} ${r}` : ''; };
+/* Wskazówek dla nadzorców obwodów nie pokazuje się nikomu, więc takie tematy nie wchodzą do agendy ani do PDF. */
+const tylkoNO = t => t.z.some(x => /\(tg\)/.test(x[1]));
 const wersetSt = ([nazwa, b, c, W]) => ({b, c, W, nazwa, ...adres('bible=' + bibl(b, c, W[0]) + (W.length > 1 ? '-' + bibl(b, c, W.at(-1)) : ''))});
 async function starsiEkran() {
   const D = silnik.meta('starsi')?.T, z = stZ;
@@ -14,7 +16,7 @@ async function starsiEkran() {
   const rys = () => {
     const s = starsiStan(), wyb = new Set(s.L.map(x => x.id)), q = norm(z.q).split(/\s+/).filter(Boolean).map(w => w.length > 4 ? w.slice(0, -1) : w), W = D.filter(x => q.every(w => x.n.includes(w)));
     if (q.length) W.sort((a, b) => q.filter(w => norm(b.t).includes(w)).length - q.filter(w => norm(a.t).includes(w)).length);
-    const w = x => `<div class="stw"><label><input type="checkbox" data-z="${esc(x.id)}" aria-label="Dodaj do agendy: ${esc(x.t)}"${wyb.has(x.id) ? ' checked' : ''}></label><button data-p="${esc(x.id)}"><span>${esc(x.t)}${s.uz?.[x.id] ? `<small>${esc(s.uz[x.id])}</small>` : ''}</span><i>›</i></button></div>`;
+    const w = x => `<div class="stw">${tylkoNO(x) ? '<label></label>' : `<label><input type="checkbox" data-z="${esc(x.id)}" aria-label="Dodaj do agendy: ${esc(x.t)}"${wyb.has(x.id) ? ' checked' : ''}></label>`}<button data-p="${esc(x.id)}"><span>${esc(x.t)}${s.uz?.[x.id] ? `<small>${esc(s.uz[x.id])}</small>` : ''}</span><i>›</i></button></div>`;
     $('#po-l').innerHTML = `<p class="male" role="status">${odm(W.length, 'temat', 'tematy', 'tematów')}</p><div class="dzialy">${[...new Set(W.map(x => x.k))].map(k => `<section><h2>${esc(k)}</h2>${W.filter(x => x.k === k).map(w).join('')}</section>`).join('')}</div>`;
   }; rys(); $('#edytor').scrollTop = z.y;
   $('#po-q').oninput = e => { z.q = e.target.value.trim(); z.y = 0; rys(); };
@@ -29,13 +31,13 @@ function pasekSt(odswiez) {
 }
 const pasekKlik = () => { const b = $('#sta-p [data-ag]'); if (b) b.onclick = bezp(async () => { if (!stZ.id) stZ.y = $('#edytor').scrollTop; stZ.ag = true; return starsiEkran(); }); };
 async function starsiTemat(t) {
-  const W = t.b.map(wersetSt), s0 = () => starsiStan().L.find(x => x.id === t.id), T = await Promise.all(W.map(w => trescWersetu(w).catch(() => '')));
+  const no = tylkoNO(t), W = t.b.map(wersetSt), s0 = () => starsiStan().L.find(x => x.id === t.id), T = await Promise.all(W.map(w => trescWersetu(w).catch(() => '')));
   const rys = async y => {
     const s = s0();
     await ekran('starsi', `<div class="por pot sta"><button class="link" data-c="wroc">‹ Tematy</button><h1>${esc(t.t)}</h1><p class="male">${esc(t.k)}</p>
-      <label class="stt"><input type="checkbox" data-t="1"${s ? ' checked' : ''}> <b>W agendzie</b></label>${s ? minutySt(s) : ''}
-      <h2>Na co zwrócić uwagę</h2>${t.z.map(([x, zr, u], i) => `<article class="stz"><label><input type="checkbox" data-h="${i}" aria-label="Wskazówka ${i + 1} w agendzie"${s && !s.bez.includes(x) ? ' checked' : ''}></label><div><p>${esc(x)}</p><a href="${esc(u)}" target="_blank" rel="noopener">${esc(zr)}</a></div></article>`).join('')}
-      ${W.length ? `<h2>Wersety do wyboru</h2>${W.map((w, i) => `<article class="stz"><label><input type="checkbox" data-w="${i}" aria-label="${esc(w.nazwa)} w agendzie"${s?.w.includes(w.nazwa) ? ' checked' : ''}></label><div><button class="wl" data-wi="${i}">${esc(w.nazwa)}</button>${T[i]}</div></article>`).join('')}` : ''}
+      ${no ? '<p>Tylko dla Ciebie. Ten temat nie trafia do agendy ani do PDF.</p>' : `<label class="stt"><input type="checkbox" data-t="1"${s ? ' checked' : ''}> <b>W agendzie</b></label>`}${s ? minutySt(s) : ''}
+      <h2>Na co zwrócić uwagę</h2>${t.z.map(([x, zr, u], i) => `<article class="stz">${no ? '' : `<label><input type="checkbox" data-h="${i}" aria-label="Wskazówka ${i + 1} w agendzie"${s && !s.bez.includes(x) ? ' checked' : ''}></label>`}<div><p>${esc(x)}</p>${u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(zr)}</a>` : `<small>${esc(zr)}</small>`}</div></article>`).join('')}
+      ${W.length ? `<h2>${no ? 'Wersety' : 'Wersety do wyboru'}</h2>${W.map((w, i) => `<article class="stz">${no ? '' : `<label><input type="checkbox" data-w="${i}" aria-label="${esc(w.nazwa)} w agendzie"${s?.w.includes(w.nazwa) ? ' checked' : ''}></label>`}<div><button class="wl" data-wi="${i}">${esc(w.nazwa)}</button>${T[i]}</div></article>`).join('')}` : ''}
       <p class="male">Wskazówki to streszczenie wskazanych akapitów. Wybór tematów i wersetów jest opracowaniem.</p></div>${pasekSt()}`);
     if (y) $('#edytor').scrollTop = y; pasekKlik();
     $('.sta').onchange = bezp(async e => {
@@ -53,7 +55,7 @@ async function starsiTemat(t) {
 const zmMin = (m, d) => d > 0 ? (m < 5 ? 5 : m + 5) : m > 5 ? m - 5 : m - 1;
 const minutySt = x => `<div class="stm" role="group" aria-label="Czas"><button data-m="-1" data-id="${esc(x.id)}" aria-label="Krócej">−</button><b>${x.min} min</b><button data-m="1" data-id="${esc(x.id)}" aria-label="Dłużej">+</button></div>`;
 async function agendaEkran(D) {
-  const M = new Map(D.map(t => [t.id, t])); let s = starsiStan(); if (s.L.some(x => !M.has(x.id))) { s.L = s.L.filter(x => M.has(x.id)); starsiPisz(s); }
+  const M = new Map(D.map(t => [t.id, t])); let s = starsiStan(); if (s.L.some(x => !M.has(x.id) || tylkoNO(M.get(x.id)))) { s.L = s.L.filter(x => M.has(x.id) && !tylkoNO(M.get(x.id))); starsiPisz(s); }
   if (!s.L.length) { stZ.ag = false; return starsiEkran(); }
   await ekran('starsi', `<div class="por pot sta"><button class="link" data-c="wroc">‹ Tematy</button><h1>Agenda spotkania</h1><div class="stp"><label>Zbór<input id="st-z" value="${esc(s.zbor || '')}" autocorrect="off"></label><label>Data<input id="st-d" type="date" value="${esc(s.data || '')}"></label></div><p class="male">${odm(s.L.length, 'temat', 'tematy', 'tematów')}, razem ${s.L.reduce((a, x) => a + x.min, 0)} min</p>
     ${s.L.map((x, i) => { const t = M.get(x.id), n = t.z.filter(q => !x.bez.includes(q[0])).length; return `<article><button class="wl" data-p="${esc(x.id)}">${i + 1}. ${esc(t.t)}</button><small>${odm(n, 'wskazówka', 'wskazówki', 'wskazówek')}${x.w.length ? ', ' + odm(x.w.length, 'werset', 'wersety', 'wersetów') : ''}</small><div class="stn">${minutySt(x)}<button data-g="-1" data-id="${esc(x.id)}" aria-label="Wyżej"${i ? '' : ' disabled'}>↑</button><button data-g="1" data-id="${esc(x.id)}" aria-label="Niżej"${i < s.L.length - 1 ? '' : ' disabled'}>↓</button><button data-u="${esc(x.id)}" aria-label="Usuń z agendy">×</button></div></article>`; }).join('')}
@@ -70,6 +72,7 @@ async function agendaEkran(D) {
 }
 /* PDF powstaje tutaj, a nie przez drukowanie, bo wydruk na iPhonie gubi klikalne linki. */
 async function agendaPDF(s, M) {
+  s = {...s, L: s.L.filter(x => !tylkoNO(M.get(x.id)))};
   const F = await (agendaPDF.f ||= fetch('czcionki/agenda.json').then(r => { if (!r.ok) throw Error('Nie udało się wczytać kroju pisma.'); return r.json(); }).catch(e => { agendaPDF.f = null; throw e; })), Z = new Map([...F.z].map((c, i) => [c, [F.g[i], F.w[i]]]));
   const P = [], SZ = 595, WY = 842, L = 54, SR = SZ - 2 * L; let str, y;
   const cz = t => [...String(t).replace(/[‛’‘]/g, '’').replace(/[\s ]+/g, ' ').trim()].filter(c => Z.has(c)).join(''), szer = (t, r) => [...t].reduce((a, c) => a + Z.get(c)[1], 0) * r / 1000, hex = t => [...t].map(c => Z.get(c)[0].toString(16).padStart(4, '0')).join('');
