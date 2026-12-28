@@ -11,6 +11,12 @@ const WZORY = {
 };
 const LUDZIE = new RegExp('\\b(' + DRZEWO.find(p => p[0] === 'postacie')[2].flatMap(g => g[2].split(' ')).filter(s => s[0] === '!').map(s => s.replace(/^!=?/, '')).filter(s => s.length > 3).join('|') + ')');
 const LACZNIK = /^(ale|a|i|to|wiec|dlatego|bo|on|ona|oni|jego|jej|ich|tak|taki|taka|takie|ten|ta|te|tam|wtedy|dzieki|czyli|jednak|poniewaz|gdy|tez|podobnie|mimo)\b/;
+const LACZY = /^(ale|a|i|to|wiec|dlatego|bo|on|ona|oni|jego|jej|ich|tak|taki|taka|takie|ten|ta|te|tam|wtedy|dzieki|czyli|jednak|poniewaz|gdy|tez|podobnie|mimo|cos podobnego|swoje|ostatecznie|chca)\b/;
+/* Zdanie z niedomkniętym nawiasem jeszcze się nie skończyło. */
+const OTWARTY = /\([^)]*$/;
+/* Wagi przy dzieleniu notatki, dobrane na prawdziwych notatkach. */
+const PEWNE = 4, DLA_STARSZYCH = /jak pomoc|dla starszego|^uslugiwanie starszych|^powazne sprawy|^wizyty pasterskie/;
+const PODZIAL = {max: 95, duzo: 60, nad: .004, cos: 2.35, k8: .6, k15: .12, k25: .15, dwu: .5, pyt: .3, nag: .4, lacz: .15, ciag: .3, pusta: .3, odW: .3, przedN: .25, prog: .42};
 const ZBEDNE = new Set('jest oraz albo przez dla nie czy jak ale tak ten tego tym aby zeby sie moj moja moje mnie jego jej ich pod nad przy ktory ktora ktore ktorzy jaki jaka jakie gdzie kiedy bardzo tylko juz jeszcze byc bylo byl cos ktos'.split(' '));
 /* Początek słowa wspólny dla jego odmian. */
 const pien = w => { const x = w.replace(/n(osc|osci|oscia)$/, 'n').replace(/(ami|ach|ego|emu|owi|ych|ymi|iem|iej|anie|enie|ania|enia)$/, m => w.length - m.length > 3 ? '' : m); return x !== w ? x : w.length >= 7 ? w.slice(0, -2) : w.length >= 5 ? w.slice(0, -1) : w; };
@@ -139,18 +145,37 @@ Object.assign(Silnik.prototype, {
     return wy;
   },
   /* ---- rozdzielanie jednej notatki na różne tematy ---- */
-  /* Każdy akapit albo punkt listy to osobna myśl. Nagłówek i urwane zdanie zostają z tym, co po nich, żeby myśl była zrozumiała. */
+  /* Dzieli notatkę na całe myśli. Linijki o tym samym łączy: pytanie zostaje z odpowiedzią, werset i nagłówek z tym, co po nich, a krótki dopisek z poprzednim zdaniem.
+     Rozdziela tam, gdzie zmienia się treść, zaczyna się nowy werset albo jest pusta linijka. */
   mysliOsobne(tresc) {
-    const L = (tresc || '').split(/\r\n|\r|\n|\u2028/).map(l => l.replace(/^[•☐☑\-–\s]+/, '').replace(/\s+/g, ' ').trim()).filter(Boolean), W = []; let b = '';
-    for (const l of L) { const t = b ? b + (/[.!?:;,…–-]$/.test(b) ? ' ' : ': ') + l : l; if (l !== L.at(-1) && (/[:,–-]$/.test(l) || ileSlow(t) < 4)) { b = t; continue; } b = ''; if (W.length && ileSlow(t) < 4) W[W.length - 1] += ' ' + t; else W.push(t); }
-    return W.flatMap(t => this.dzielAkapit(t));
+    const U = []; let pusta = false, b = null;
+    for (const l0 of (tresc || '').split(/\r\n|\r|\n|\u2028/)) {
+      const l = l0.replace(/^[\s•☐☑*_=~–—-]+:?\s*/, '').replace(/[\s_=~–—-]{3,}$/, '').replace(/\s+/g, ' ').trim(); if (!l) { pusta = true; continue; }
+      const nowa = pusta || /[–—_=-]{3,}/.test(l0) || /^\s*\d{1,2}[.)]\s/.test(l0); pusta = false;
+      for (const [i, t] of this.dzielAkapit(l).entries()) U.push({t, p: i ? 0 : nowa ? 1 : 0, c: i ? 1 : 0});
+    }
+    if (U.length < 2) return U.map(u => u.t); const idf = this.indeksStron().idf;
+    const goly = t => t.replace(WERSET, ' ').replace(/[^\p{L}]+/gu, ' ').trim(), W = U.map(u => { const s = goly(u.t), n = ileSlow(u.t), v = new Map(); for (const [r, w] of slowaT(u.t)) v.set(r, w * (idf.get(r) || 3)); const w = u.t.search(WERSET); WERSET.lastIndex = 0;
+      return {t: u.t, n, p: u.p, c: u.c, v, wer: ileSlow(s) < 3 && /\d/.test(u.t), odW: w >= 0 && w < 4, lacz: LACZY.test(normS(u.t)), nag: n < 9 && !/[.!?…,;)”"]$/.test(u.t) && !/\d:\d/.test(u.t), kon: u.t, m: 1}; });
+    const cos = (A, B) => { let s = 0, a = 0, c = 0; for (const x of A.values()) a += x * x; for (const [r, x] of B) { c += x * x; s += x * (A.get(r) || 0); } return s / (Math.sqrt(a * c) || 1); }, P = PODZIAL;
+    const ocen = (a, z) => { const n = a.n + z.n, m = Math.min(a.n, z.n); if (n > P.max && m > 7 || n > P.max * 1.5) return -9; const dwukr = /[:,–-]$/.test(a.kon);
+      return P.cos * cos(a.v, z.v) + (m < 8 ? P.k8 : m < 15 ? P.k15 : m < 25 ? P.k25 : 0) + (dwukr ? P.dwu : 0) + (/\?["”)]*$/.test(a.kon) ? P.pyt : 0) + (a.sam && a.nag ? P.nag : 0) + (z.lacz ? P.lacz : 0) + (z.c ? -P.ciag : 0) - (z.p ? P.pusta : 0) - (z.odW && !(a.sam && a.nag) ? P.odW : 0) - (z.nag && z.sam && !dwukr ? P.przedN : 0) - Math.max(0, n - P.duzo) * P.nad; };
+    const zlacz = i => { const a = W[i], z = W[i + 1], v = new Map(a.v); for (const [r, x] of z.v) v.set(r, Math.max(x, v.get(r) || 0)); W[i] = {...a, t: a.t + (/[.!?:;,…–-]["”)]*$/.test(a.kon) ? ' ' : a.sam && (a.nag || a.wer) ? ': ' : '. ') + z.t, n: a.n + z.n, v, sam: false, wer: a.wer && z.wer, kon: z.kon}; W.splice(i + 1, 1); };
+    // Sam adres wersetu idzie do myśli, która po nim następuje, a po pytaniu i na końcu notatki do poprzedniej.
+    for (const w of W) w.sam = true; for (let i = W.length - 1; i >= 0; i--) if (W[i].wer && W.length > 1) { const wst = i > 0 && (i === W.length - 1 || /[?:]$/.test(W[i - 1].kon) || W[i + 1].p && !W[i].p || W[i + 1].odW); zlacz(wst ? i - 1 : i); if (wst) i--; }
+    const O = W.slice(1).map((z, i) => ocen(W[i], z));
+    while (O.length) {
+      let i = 0; for (let j = 1; j < O.length; j++) if (O[j] > O[i]) i = j; if (O[i] < P.prog) break; zlacz(i); O.splice(i, 1);
+      if (i > 0) O[i - 1] = ocen(W[i - 1], W[i]); if (i < O.length) O[i] = ocen(W[i], W[i + 1]);
+    }
+    return W.map(w => w.t);
   },
   /* Dłuższy akapit dzieli tylko tam, gdzie zdania przed i po najmniej mówią o tym samym. Krótki zostaje w całości, bo wyrwane zdanie nic nie znaczy. */
   dzielAkapit(t) {
     if (ileSlow(t) <= 85) return [t];
-    const Z = (t.match(/[^.!?…]+(?:[.!?…]+(?=\s+[\p{Lu}„"0-9]|$)|[.!?…]+|$)["”)]*\s*/gu) || [t]).reduce((a, z) => { const p = a.at(-1); if (p !== undefined && (ileSlow(p) < 4 || !/[.!?…]["”)]*\s*$/.test(p) || /\b(np|tj|tzn|itd|por|zob|ks|w|r|\p{L}{2,5}|\d+)\.\s*$/iu.test(p) && !/^\p{Lu}/u.test(z) || /^\d/.test(z))) a[a.length - 1] = p + z; else a.push(z); return a; }, []);
+    const Z = (t.match(/[^.!?…]+(?:[.!?…]+(?=\s+[\p{Lu}„"0-9]|$)|[.!?…]+|$)["”)]*\s*/gu) || [t]).reduce((a, z) => { const p = a.at(-1); if (p !== undefined && (ileSlow(p) < 4 || OTWARTY.test(p) && ileSlow(p) < 85 || /(?:^|[\s(])(?:[123] )?(?:Rodz|Powt|Joz|Sędz|Neh|Ps|Prz|Przyp|Kazn|Izaj|Jer|Ezech|Dan|Oz|Mich|Zach|Mal|Mat|Mar|Łuk|Dz|Rzym|Kor|Gal|Efez|Filip|Kol|Tes|Tym|Tyt|Hebr|Jak|Piotra|Obj|Sam|Kron|Król|Pr|Mojż|Wyj|Kapł|Liczb|ss?|ak|str|rozdz|art)\.\s*$/u.test(p) || !/[.!?…]["”)]*\s*$/.test(p) || /\b(np|tj|tzn|itd|por|zob|ks|w|r|\p{L}{2,5}|\d+)\.\s*$/iu.test(p) && !/^\p{Lu}/u.test(z) || /^\d/.test(z))) a[a.length - 1] = p + z; else a.push(z); return a; }, []);
     const idf = this.indeksStron().idf, V = Z.map(z => slowaT(z)), D = Z.map(ileSlow), wek = (a, b) => { const M = new Map(); for (let i = a; i < b; i++) for (const [r, w] of V[i]) M.set(r, (M.get(r) || 0) + w * (idf.get(r) || 3)); return M; }, cos = (A, B) => { let s = 0, a = 0, b = 0; for (const [r, x] of A) { a += x * x; s += x * (B.get(r) || 0); } for (const x of B.values()) b += x * x; return s / (Math.sqrt(a * b) || 1); };
-    const LACZY = /^(ale|a|i|to|wiec|dlatego|bo|on|ona|oni|jego|jej|ich|tak|taki|taka|takie|ten|ta|te|tam|wtedy|dzieki|czyli|jednak|poniewaz|gdy|tez|podobnie|mimo|cos podobnego|swoje|ostatecznie|chca)\b/, W = [];
+    const W = [];
     const tnij = (a, b) => {
       let suma = 0; for (let i = a; i < b; i++) suma += D[i]; if (suma <= 85) return W.push(Z.slice(a, b).join('').trim()); let l = 0, naj = null;
       for (let i = a + 1; i < b; i++) { l += D[i - 1]; if (l < 28 || suma - l < 28) continue; const q = cos(wek(Math.max(a, i - 4), i), wek(i, Math.min(b, i + 4))) + (LACZY.test(normS(Z[i])) ? .25 : 0) + (/\?["”)]*\s*$/.test(Z[i - 1]) ? .3 : 0) + .1 * Math.abs(l / suma - .5) - (/^\s*[„"]?\d?\s?\p{L}+\.?\s\d+:\d/u.test(Z[i]) || /wers[ec]/i.test(Z[i]) ? .15 : 0); if (!naj || q < naj[0]) naj = [q, i]; }
@@ -180,15 +205,22 @@ Object.assign(Silnik.prototype, {
     let naj = .75, z = null; for (const [m] of [...P].sort((a, b) => b[1] - a[1]).slice(0, 60)) { if (bez.includes(m.g)) continue; const s = normS(m.t); let x = 0; if (s === nt || nt.length > 25 && s.startsWith(nt)) x = 2; else if (r.size >= 3) { const b = rdzenie(m.t); let w = 0, d = 0, k = 0; for (const q of r) { const y = waga(q); d += y; if (b.has(q)) { w += y; k++; } } x = k < Math.min(4, r.size) ? 0 : w / d; } if (x >= naj) { naj = x; z = m; if (x === 2) break; } }
     return z;
   },
-  /* Jak bardzo myśl pasuje do każdego tematu: słowa typowe dla tematu, jego nazwa i najbliższe myśli, które już tam leżą. */
-  ocenyT(t) {
+  /* Jak bardzo myśl pasuje do każdego tematu: najbliższe myśli, które już tam leżą, słowa typowe dla tematu, jego nazwa i wersety.
+     Wagi są dobrane na notatkach, którym użytkownik sam dał etykietę. Poniżej PEWNE to już tylko zgadywanie. */
+  ocenyT(t, wer) {
     const I = this.indeksStron(), A = [...slowaT(t)].filter(x => I.idf.has(x[0])), O = new Map(); if (!A.length) return O; let d = 0; for (const [r, w] of A) d += (w * I.idf.get(r)) ** 2; d = Math.sqrt(d) || 1;
-    const B = new Map(), N = new Map(); for (const [r, w] of A) { const z = w * I.idf.get(r) ** 2; for (const [m, k] of I.inv.get(r)) B.set(m, (B.get(m) || 0) + z * k); } for (const [m, x] of B) { const c = x / d / m.d; if (c < .1) continue; const L = N.get(m.g); if (L) L.push(c); else N.set(m.g, [c]); }
-    for (const [g, c] of I.G) { if (!this._gal.has(g)) continue; let nb = 0, cs = 0, nz = 0; for (const [r, w] of A) { const q = I.df.get(r) / I.n, i = w * I.idf.get(r); nb += w * Math.max(-.7, Math.log(((c.t.get(r) || 0) + 25 * q) / (c.n + 25) / q)); cs += i * (c.v.get(r) || 0); if (c.naz.has(r)) nz += i; } O.set(g, .15 * nb / Math.sqrt(A.length) + 10 * cs / d / c.d + 3 * nz / d + 3 * (N.get(g) || []).sort((x, y) => y - x).slice(0, 5).reduce((s, x, i) => s + x / (i + 1), 0)); }
+    const B = new Map(), N = new Map(), H = new Set(this.punkty({ne: '', nt: '', nc: normS(t), k: null}).map(x => x.g)), malo = Math.min(1, .55 + A.length * .09);
+    for (const [r, w] of A) { const z = w * I.idf.get(r) ** 2; for (const [m, k] of I.inv.get(r)) B.set(m, (B.get(m) || 0) + z * k); } for (const [m, x] of B) { const c = x / d / m.d; if (c < .1) continue; const L = N.get(m.g); if (L) L.push(c); else N.set(m.g, [c]); }
+    for (const [g, c] of I.G) {
+      if (!this._gal.has(g)) continue; let nb = 0, nz = 0, ile = 0; for (const [r, w] of A) { const q = I.df.get(r) / I.n; nb += w * Math.max(-.7, Math.log(((c.t.get(r) || 0) + 25 * q) / (c.n + 25) / q)); if (c.naz.has(r)) { nz += w * I.idf.get(r); ile++; } }
+      const s = 1.15 * nb / A.length + 2.75 * nz / d - .6 * ile / (c.naz.size || 1) + 6.1 * (N.get(g) || []).sort((x, y) => y - x).slice(0, 5).reduce((s, x, i) => s + x / (i + 1), 0) + (H.has(g) ? .5 : 0); O.set(g, s * malo + (H.has(g) || ile ? .2 : .1) * Math.log(c.n) + 1.2 * (wer?.get(g) || 0));
+    }
     return O;
   },
-  /* Do których tematów pasuje myśl. Reszta notatki (kon: oceny z ocenyT) podpowiada, o czym jest całość. */
-  tematyMysli(t, kon, wer) { this.drzewo(); const O = this.ocenyT(t), ok = kon ? this.doPodpowiedzi(t) : () => true; if (wer) for (const [g, x] of wer) O.set(g, (O.get(g) || 0) + 4 * x); return [...O].filter(x => ok(x[0])).map(([g, s]) => ({g, s: s + (kon ? .6 * Math.min(6, kon.get(g) || 0) : 0)})).sort((x, y) => y.s - x.s).slice(0, 10); },
+  /* Do których tematów pasuje myśl. Reszta notatki (kon: oceny całości) trochę pomaga krótkim myślom, które same mówią niewiele. */
+  tematyMysli(t, kon, wer) { this.drzewo(); const ok = kon ? this.doPodpowiedzi(t) : () => true, k = ileSlow(t) < 25 ? .25 : .12; return [...this.ocenyT(t, wer)].filter(x => ok(x[0])).map(([g, s]) => ({g, s: s + (kon ? k * Math.min(6, Math.max(0, kon.get(g) || 0)) : 0)})).sort((x, y) => y.s - x.s).slice(0, 10); },
+  /* Podpowiedzi warte pokazania: te, które są blisko najlepszej. Gdy nic nie pasuje wyraźnie, lista jest pusta. */
+  podpowT(T, t = '') { const min = PEWNE - Math.min(.9, Math.max(0, ileSlow(t) - 20) * .02); return T.filter((x, i) => x.s >= min && x.s > T[0].s - [0, 1.8, 1.1][Math.min(i, 2)] - (i ? 0 : 1)).slice(0, 3).map(x => x.g); },
   /* W jakich tematach stoją już te wersety. To pewniejsza wskazówka niż pojedyncze słowa. */
   indeksWersetow() {
     const W = this.spisSlow().W; if (this._wtI?.W === W) return this._wtI; const V = new Map(), ile = new Map(), C = this._wtC ||= new Map();
@@ -199,10 +231,10 @@ Object.assign(Silnik.prototype, {
     const {V, ile} = this.indeksWersetow(), M = new Map(); for (const x of L) for (const w of x.W.slice(0, 6)) { const A = V.get([x.b, x.c, w].join()); if (!A) continue; const P = [...A].map(([g, n]) => [g, n / Math.pow(ile.get(g) + 30, .35)]), s = P.reduce((a, y) => a + y[1], .12); for (const [g, y] of P) M.set(g, (M.get(g) || 0) + y / s); } return M;
   },
   /* Tematy, które program może sam podpowiedzieć. Życiorys tylko wtedy, gdy w tekście jest nazwisko, a listy robocze wcale. */
-  doPodpowiedzi(t) { const s = ' ' + normS(t) + ' '; return g => { const x = this._gal.get(g); if (!x || FILMOWY(g) || ['w-ulubione', 'sprawy', 'potrzeby'].includes(g)) return false; return x.pien !== 'zyc' || normS(x.nazwa).split(/[^a-z]+/).filter(w => w.length > 3).slice(-1).some(w => s.includes(w.slice(0, -1))); }; },
+  doPodpowiedzi(t) { const s = ' ' + normS(t) + ' '; return g => { const x = this._gal.get(g); if (!x || FILMOWY(g) || ['w-ulubione', 'sprawy', 'potrzeby'].includes(g)) return false; if (DLA_STARSZYCH.test(normS(x.nazwa)) && !/starsz\w* (zbor|brac)|\bstarsi\b|\bstarszy(ch|m|mi)?\b(?! wiek)|pastersk|komitet|\btrzod/.test(s)) return false; return x.pien !== 'zyc' || normS(x.nazwa).split(/[^a-z]+/).filter(w => w.length > 3).slice(-1).some(w => s.includes(w.slice(0, -1))); }; },
   /* O czym jest cała notatka: jej słowa, a przede wszystkim werset z tytułu. */
   tematyCalosci(n) {
-    this.drzewo(); const t = n.tytul + '. ' + n.tresc.slice(0, 4000), M = this.ocenyT(t), dod = (A, k) => { for (const [g, x] of A) M.set(g, (M.get(g) || 0) + k * x); }, P = this.przyWersie(n); dod(this.zWersetow(P.filter(x => x.caly)), 8); dod(this.zWersetow(P.filter(x => !x.caly).slice(0, 8)), 2);
+    this.drzewo(); const t = n.tytul + '. ' + n.tresc.slice(0, 4000), M = this.ocenyT(t), dod = (A, k) => { for (const [g, x] of A) M.set(g, (M.get(g) || 0) + k * x); }, P = this.przyWersie(n); dod(this.zWersetow(P.filter(x => x.caly)), 2.4); dod(this.zWersetow(P.filter(x => !x.caly).slice(0, 8)), .8);
     const ok = this.doPodpowiedzi(t); return [...M].filter(x => ok(x[0])).map(([g, s]) => ({g, s})).sort((a, b) => b.s - a.s);
   },
   /* Podtytuł na stronie tematu, pod który myśl pasuje najlepiej, albo null. */
@@ -219,7 +251,7 @@ Object.assign(Silnik.prototype, {
     for (const x of this._gal.values()) { if (FILMOWY(x.id) || x.id === 'w-ulubione') continue; spr(x.nazwa, x.id, ''); for (const [n, t] of this.spisT(x.id)) if (n === 3) spr(t, x.id, t); } return [...W.values()].sort((x, y) => y.s - x.s).slice(0, 3);
   },
   /* Nazwa nowego tematu dla myśli, do której nic nie pasuje: hasło ze spisu do studium albo krótki tytuł notatki. Tylko gdy takiego tematu ani podtytułu jeszcze nie ma. */
-  nowyT(t, tytul, T = []) { const s = normS(t), K = (T[0]?.s || 0) > 3.5 ? [] : STUDIUM.filter(x => x.rx.test(s)).map(x => x.tytul), ty = (tytul || '').trim(); if (ty && ileSlow(ty) <= 4 && !/\d/.test(ty) && !ty.startsWith(ST_TYT)) K.unshift(ty); const p = /^\p{Lu}\p{Ll}{3,}(?:ość|enie|anie|stwo|izm)(?=\s)/u.exec(t); if (p) K.push(p[0]); return K.find(x => !this.podobneT(x).length) || ''; },
+  nowyT(t, tytul, T = []) { const s = normS(t), K = (T[0]?.s || 0) > 5 ? [] : STUDIUM.filter(x => x.rx.test(s)).map(x => x.tytul), ty = (tytul || '').trim(); if (ty && ileSlow(ty) <= 4 && !/\d/.test(ty) && !ty.startsWith(ST_TYT)) K.unshift(ty); const p = /^\p{Lu}\p{Ll}{3,}(?:ość|stwo|izm)(?=\s)/u.exec(t); if (p) K.push(p[0]); return K.find(x => !this.podobneT(x).length) || ''; },
   /* Życiowe tematy rozpoznane w tekście, od najmocniejszego. */
   zyciowe(t) { const s = normS(t); return ZYCIOWE.map(z => ({...z, ile: s.match(z.rx)?.length || 0})).filter(z => z.ile).sort((a, b) => b.ile - a.ile).map(z => ({...z, juz: [...this._gal.values()].find(g => normS(g.nazwa) === normS(z.nazwa))?.id, bl: [...this._gal.values()].find(g => g.nazwa === z.blisko)?.id})); },
   /* Nazwa nowego tematu: życiowy temat z listy albo pierwsze słowa („Dotrzymywanie słowa może być…” → „Dotrzymywanie słowa”). */
@@ -241,8 +273,8 @@ Object.assign(Silnik.prototype, {
     const wyk = this.D.wyklady.get(g); for (const t of this.mysliOsobne(wyk && wyk.tekst === n.tresc ? wyk.uwagi.map(u => u.t).join('\n') : n.tytul.startsWith(ST_TYT) ? odkrycia(n.tresc) : n.tresc)) {
       const r = rdzenie(t), w = {guid: g, tekst: t, zrodlo: n.zrodlo || zW, etyk, sekcja: this.sekcjaDla(t, null), gale: []}; wy.push(w); if (ileSlow(t) < 3) { w.stan = 'krotkie'; continue; }
       const z = this.powtorka(t, calG);
-      const u = wyk?.uwagi.find(u => u.t.includes(t)), sz = u && this.D.szkice.get(String(wyk.nr)), T = this.tematyMysli(sz ? [t, u.i >= 0 ? sz.W[u.i][1] : '', sz.tytul].join('. ') : t, kon, this.zWersetow(P0.filter(x => t.includes(x.tekst.slice(0, 40)) || x.tekst.includes(t.slice(0, 40))))).filter(x => !calG.includes(x.g)); /* w temacie całości jest już cały ten tekst, więc nie jest tu wskazówką */ w.prop = T.filter(x => x.s > T[0].s * .45).slice(0, 4).map(x => x.g); const moje = this.mojeTematy(t, T); w.prop = [...new Set([...moje, ...w.prop])].slice(0, 4); if (z) { w.stan = 'jest'; w.naj = z.t; w.byla = z.g; continue; }
-      const pow = tu.find(m => normS(m.t) === normS(t)); if (pow) { w.stan = 'jest'; w.naj = pow.t; w.byla = pow.g; continue; } w.gale = moje.slice(0, 3); if (stG) { w.gale = [...new Set([stG, ...w.gale])].slice(0, 2); w.prop = [...new Set([stG, ...w.prop])].slice(0, 4); } w.stan = w.gale.length ? 'dopisz' : 'bez'; w.pody = {}; for (const x of new Set([...w.gale, ...w.prop])) { const p = this.podtemat(t, x); if (p) w.pody[x] = p; } const zy = this.zyciowe(t); w.prop = [...new Set([zy[0]?.juz, w.prop[0], zy[0]?.bl, ...w.prop.slice(1)].filter(Boolean))].slice(0, 4); if (!w.gale.length) w.nowy = zy.find(x => !x.juz)?.nazwa || this.nowyT(t, '', T); tu.push({t, r, g: w.gale[0]});
+      const u = wyk?.uwagi.find(u => u.t.includes(t)), sz = u && this.D.szkice.get(String(wyk.nr)), T = this.tematyMysli(sz ? [t, u.i >= 0 ? sz.W[u.i][1] : '', sz.tytul].join('. ') : t, kon, this.zWersetow(P0.filter(x => t.includes(x.tekst.slice(0, 40)) || x.tekst.includes(t.slice(0, 40))))).filter(x => !calG.includes(x.g)); /* w temacie całości jest już cały ten tekst, więc nie jest tu wskazówką */ w.prop = this.podpowT(T, t); const moje = this.mojeTematy(t, T); w.prop = [...new Set([...moje, ...w.prop])].slice(0, 4); if (z) { w.stan = 'jest'; w.naj = z.t; w.byla = z.g; continue; }
+      const pow = tu.find(m => normS(m.t) === normS(t)); if (pow) { w.stan = 'jest'; w.naj = pow.t; w.byla = pow.g; continue; } w.gale = moje.slice(0, 3); if (stG) { w.gale = [...new Set([stG, ...w.gale])].slice(0, 2); w.prop = [...new Set([stG, ...w.prop])].slice(0, 4); } w.stan = w.gale.length ? 'dopisz' : 'bez'; w.pody = {}; for (const x of new Set([...w.gale, ...w.prop])) { const p = this.podtemat(t, x); if (p) w.pody[x] = p; } const zy = this.zyciowe(t); w.prop = [...new Set([zy[0]?.juz, ...(zy[0]?.ile > 1 ? [zy[0].bl] : []), ...w.prop.slice(0, 1), zy[0]?.bl, ...w.prop.slice(1)].filter(Boolean))].slice(0, 3 + (zy[0]?.juz ? 1 : 0)); if (!w.gale.length) w.nowy = zy.find(x => !x.juz)?.nazwa || this.nowyT(t, '', T); tu.push({t, r, g: w.gale[0]});
     }
     // Na początku cała notatka: jeden temat dla całego komentarza albo przemówienia. Pojedyncze myśli można dopisać jeszcze gdzie indziej.
     if (!wyk && !stT && wy.length) { const p = [...new Set([...calG, ...this.mojeTematy(n.tytul + '. ' + n.tresc, CAL).slice(0, 2), ...this.zyciowe(n.tresc).slice(0, 1).flatMap(x => [x.juz, x.bl]).filter(Boolean), ...CAL.slice(0, 5).map(x => x.g)])].slice(0, Math.max(5, calG.length)); wy.unshift({guid: g, cal: 1, nazwa: n.tytul.trim() || wy[0].tekst.slice(0, 60).replace(/\s\S*$/, '') + '…', tekst: n.tresc.trim(), zrodlo: '', etyk, sekcja: wy.find(w => w.sekcja)?.sekcja || 'Inne myśli', gale: calG, prop: p, nowy: calG.length ? '' : this.nowyCaly(n), stan: calG.length ? 'dopisz' : 'bez'}); }
