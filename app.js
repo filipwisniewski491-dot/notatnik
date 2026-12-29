@@ -676,7 +676,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 98;  // ten sam numer co w sw.js
+const PROGRAM = 99;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -1387,7 +1387,7 @@ async function rozdziel() {
       dymek('Claude rozdziela myśli…');
       try { const przed = wydano(); W = await aiRozloz(silnik, {tryb: 'mysl', czeka: [{guid: n.guid}], ile: 1, wpisy: [], koszt: 0}, {u: {klucz: ust.klucz, model: ust.model}, prywatne: frazy(), licz, stop: () => false, zapisz: async () => {}, postep: () => {}}); ai = wydano() - przed; } catch (e) { W = null; uwaga = ' Bez pomocy Claude: ' + e.message; }
     }
-    if (!silnik._strI) { dymek('Czytam Twoje tematy…'); await new Promise(r => setTimeout(r, 30)); } await znaczenia(); await silnik.indeksStronW(); silnik._werL = await wstawioneW(silnik.n.get(n.guid).tresc);
+    if (!silnik._strI) { dymek('Czytam Twoje tematy…'); await new Promise(r => setTimeout(r, 30)); } await znaczenia(); if (!silnik._wzor) { dymek('Uczę się Twoich tematów…'); await Promise.race([silnik.uczTematy(), new Promise(r => setTimeout(r, 25000))]); } await silnik.indeksStronW(); silnik._werL = await wstawioneW(silnik.n.get(n.guid).tresc);
     const P = W && W.some(w => w.cal) ? null : await api('/api/rozdziel', {guid: n.guid}); if (W) for (const w of W) if (!w.cal && w.tekst) w.prop = [...new Set([...(w.gale || []), ...silnik.tematyMysli(w.tekst, new Map()).map(x => x.g)])].slice(0, 4);
     if (W) for (const w of W) if (w.tekst) w.nowy ||= w.gale?.length ? '' : silnik.zyciowe(w.tekst).find(x => !x.juz)?.nazwa || '';
     if (!W) W = P; else if (P?.[0]?.cal) W.unshift(P[0]); if (!W.length) throw Error('Nie widzę tu myśli do rozdzielenia.');
