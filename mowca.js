@@ -203,7 +203,7 @@ function doPytania(t) {
   return O.sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);
 }
 function szukajDo(wiersz) {
-  const Z = silnik.znaczenia(), T = wiersz.replace(/\p{L}/u, l => l.toUpperCase()), wer = wersetyW(T), M = new Map(), dod = L => { for (const m of L) if (m.tekst.length > 12 && !['Humor', 'Przysłowie', 'Historia', 'Wydarzenie', 'Życiorys', 'Ciekawostka', 'Porównanie', 'Słowo'].includes(m.rodzaj) && !M.has(normS(m.tekst))) M.set(normS(m.tekst), m); }, zL = x => ({guid: x.l.st, temat: silnik._gal.get(x.l.g)?.nazwa || '', tekst: x.l.x, rodzaj: rodzajM(x.l)});
+  const Z = silnik.znaczenia(), T = wiersz.replace(/\p{L}/u, l => l.toUpperCase()), wer = wersetyW(T), M = new Map(), dod = L => { for (const m of L) if (m.tekst.length > 12 && !['Humor', 'Przysłowie', 'Historia', 'Wydarzenie', 'Życiorys', 'Ciekawostka', 'Porównanie', 'Słowo', 'Figura'].includes(m.rodzaj) && !M.has(normS(m.tekst))) M.set(normS(m.tekst), m); }, zL = x => ({guid: x.l.st, temat: silnik._gal.get(x.l.g)?.nazwa || '', tekst: x.l.x, rodzaj: rodzajM(x.l)});
   for (const w of wer) dod(silnik.mysliHasla({q: w.nazwa, w}).mysli);
   const r = !wer.length && /^(\d?\s?\p{L}[\p{L}. ]*?)\.?\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?$/u.exec(T.trim()), ks = r && ksiega(r[1].trim());
   if (ks) { const a = +r[2], b = +(r[3] || r[2]); if (!Z.werL) Z.werL = Z.L.filter(x => x.l.x.includes(':')).map(x => [x, wersetyW(x.l.x)]); dod(Z.werL.filter(([, W]) => W.some(w => w.b === ks && w.c >= a && w.c <= b)).map(x => zL(x[0]))); return [...M.values()]; }
