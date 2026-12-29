@@ -195,6 +195,20 @@ Object.assign(Silnik.prototype, {
     }
     return W.map(w => w.t);
   },
+  /* Myśl idzie do tematu razem z kontekstem. Sąsiednie kawałki mówiące o tym samym, a także krótkie i niejasne, łączą się,
+     więc notatka dzieli się dopiero wtedy, gdy naprawdę mówi o różnych sprawach. */
+  zKontekstem(L, kon, calosc) {
+    const oc = t => { const T = this.tematyMysli(t, kon, this.zWersetow(wersetyW(t).slice(0, 3))), x = T[0], sl = this._wek ? slowaPL(t) : []; return {t, n: ileSlow(t), g: x?.g, p: x ? x.p ?? (x.s >= 5 ? .8 : 0) : 0, sl}; };
+    const zl = (a, b) => a + (/[.!?:;,…–-]["”)]*$/.test(a) ? ' ' : '. ') + b, sam = u => u.n >= 80 || u.n >= 25 && u.p >= .6;
+    if (L.length > 1 && L.reduce((s, t) => s + ileSlow(t), 0) <= 120) return [L.reduce(zl)];
+    // Akapit zapisany przez użytkownika jest całością. W środku tnie się go tylko między dwoma dużymi kawałkami o wyraźnie różnych tematach albo gdy pada „potem było o…”.
+    let poz = 0; const U = L.map((t, k) => { const i = calosc.indexOf(t.slice(0, 25), poz), u = oc(t); u.sr = k > 0 && i > 0 && !calosc.slice(poz, i).includes('\n') && !PRZEJSCIE.test(normS(t).trim()); if (i >= 0) poz = i + 1; return u; });
+    while (U.length > 1) {
+      let naj = null; for (let i = 0; i + 1 < U.length; i++) { const a = U[i], b = U[i + 1], ten = a.g === b.g, m = Math.min(a.n, b.n), pyt = a.n < 60 && /[?:]\s*$/.test(a.t); if (!ten && !pyt && (b.sr ? m >= 60 && a.p >= .5 && b.p >= .5 : sam(a) && sam(b) || m >= 25 && this._wek && this.bliskoZ(a, b) < .5) || a.n + b.n > 350 && m >= 40) continue; const w = (ten ? 1 : 0) + (pyt ? 1 : 0) + (this._wek ? this.bliskoZ(a, b) : 0) - m / 60 + (b.sr ? 1 : 0); if (!naj || w > naj[0]) naj = [w, i]; }
+      if (!naj) break; const i = naj[1], sr = U[i].sr; U.splice(i, 2, {...oc(zl(U[i].t, U[i + 1].t)), sr});
+    }
+    return U.map(u => u.t);
+  },
   /* Znaczenia słów: dla każdego trzonu 64 liczby wyuczone na publikacjach. Słowa z tych samych tematów mają podobne liczby, więc program widzi,
      że „spóźnić się” i „punktualność” mówią o tym samym. Plik jest częścią programu i czyta się go dopiero przy pierwszej potrzebie. */
   wczytajZnaczenia(b) {
@@ -309,8 +323,8 @@ Object.assign(Silnik.prototype, {
     for (const [z, rx, ob] of POSTAC) { const ile = I.filter(x => rx.test(x)).length, g = ile && (!ob || ob.test(s.replace(/\s+/g, ' '))) && id(z); if (g) M.set(g, z === 'Sędziowie i królowie' ? this._wzor ? .2 : 1.2 : 1.8 + .6 * Math.min(3, ile - 1)); }
     for (const [z, rx, x] of WSKAZ) if (rx.test(s)) { const g = id(z); if (g) M.set(g, (M.get(g) || 0) + x); } return M;
   },
-  /* Tematy, do których myśl trafia od razu: najlepszy, a drugi tylko przy remisie albo gdy też pasuje bardzo mocno. */
-  odRazu(T) { T = T.filter(x => !DLA_STARSZYCH.test(normS(this._gal.get(x.g)?.nazwa || ''))); if (T[0]?.p !== undefined) { const m = Math.max(...T.map(x => x.s)); return T.slice(0, 2).filter((x, i) => x.s >= 2.5 && (i ? x.p >= .25 && x.p >= T[0].p / 2 && !OGOLNY_T.test(normS(this._gal.get(x.g)?.nazwa || '')) : x.p >= .3 || x.p >= .26 && x.s === m)).map(x => x.g); } if (!T.length || T[0].s < PEWNE - .3) return []; const r = T[1] ? T[0].s - T[1].s : 9; return T[1] && (T[0].s < 5 && r < .15 && T[1].s >= PEWNE || T[1].s >= 6.5 && r < 1.2) ? [T[0].g, T[1].g] : [T[0].g]; },
+  /* Temat, do którego myśl trafia od razu: tylko jeden i tylko gdy jest naprawdę pewny. Resztę program podpowiada. */
+  odRazu(T) { T = T.filter(x => !DLA_STARSZYCH.test(normS(this._gal.get(x.g)?.nazwa || ''))); if (T[0]?.p !== undefined) { return T.slice(0, 1).filter(x => x.s >= 2.5 && x.p >= .75).map(x => x.g); } if (!T.length || T[0].s < PEWNE - .3) return []; const r = T[1] ? T[0].s - T[1].s : 9; return T[1] && (T[0].s < 5 && r < .15 && T[1].s >= PEWNE || T[1].s >= 6.5 && r < 1.2) ? [T[0].g, T[1].g] : [T[0].g]; },
   /* Temat całej notatki, gdy wraca w większości jej myśli i wyraźnie wyprzedza inne. */
   temCalosci(L, CAL, KP) {
     if (L.length < 2) return ''; if (KP) { const M = new Map(); let q = 0; for (const [t, T] of L) { const w = Math.min(60, ileSlow(t)); q += w; for (const x of T) M.set(x.g, (M.get(x.g) || 0) + w * (x.p || 0)); }
@@ -376,20 +390,22 @@ Object.assign(Silnik.prototype, {
     const aW = wersetyW(n.tytul)[0], zW = aW && aW.i === 0 && aW.k === n.tytul.trim().length ? n.tytul.trim() : '', calG = this.gdzieCala(g), P0 = this.przyWersie(n).filter(x => !x.caly);
     // Odkrycia ze studium idą najpierw do tematu, którego ono dotyczy.
     const stT = n.tytul.startsWith(ST_TYT) ? normS(n.tytul.slice(ST_TYT.length)) : '', stG = stT && [...this._gal.values()].find(x => normS(x.nazwa) === stT && this.stronaT(x.id))?.id;
-    const wyk = this.D.wyklady.get(g); for (const t of this.mysliOsobne(wyk && wyk.tekst === n.tresc ? wyk.uwagi.map(u => u.t).join('\n') : n.tytul.startsWith(ST_TYT) ? odkrycia(n.tresc) : this.bezWersetow(n.tresc))) {
+    const wyk = this.D.wyklady.get(g), MY = this.mysliOsobne(wyk && wyk.tekst === n.tresc ? wyk.uwagi.map(u => u.t).join('\n') : n.tytul.startsWith(ST_TYT) ? odkrycia(n.tresc) : this.bezWersetow(n.tresc)); for (const t of wyk || stT ? MY : this.zKontekstem(MY, kon, n.tresc)) {
       const r = rdzenie(t), w = {guid: g, tekst: t, zrodlo: n.zrodlo || zW, etyk, sekcja: this.sekcjaDla(t, null), gale: []}; wy.push(w); if (ileSlow(t) < 3) { w.stan = 'krotkie'; continue; }
       const z = this.powtorka(t, calG);
-      const zP = this.zWersetow(P0.filter(x => t.includes(x.tekst.slice(0, 40)) || x.tekst.includes(t.slice(0, 40)))), u = wyk?.uwagi.find(u => u.t.includes(t)), sz = u && this.D.szkice.get(String(wyk.nr)), T = this.tematyMysli(sz ? [t, u.i >= 0 ? sz.W[u.i][1] : '', sz.tytul].join('. ') : t, kon, zP.size ? zP : this.zWersetow(wersetyW(t).slice(0, 3))), wszT = T.slice(); LT.push([t, wszT, w]); w.prop = this.podpowT(T, t); const moje = this.mojeTematy(t, T).filter(g => !this._wzor?.K.has(g) || T.some(x => x.g === g && x.p >= .12)); w.prop = [...new Set([...moje, ...w.prop])].slice(0, 4); if (z) { w.stan = 'jest'; w.naj = z.t; w.byla = z.g; continue; }
+      const zP = this.zWersetow(P0.filter(x => t.includes(x.tekst.slice(0, 40)) || x.tekst.includes(t.slice(0, 40)))), u = wyk?.uwagi.find(u => u.t.includes(t)), sz = u && this.D.szkice.get(String(wyk.nr)), T = this.tematyMysli(sz ? [t, u.i >= 0 ? sz.W[u.i][1] : '', sz.tytul].join('. ') : t, kon, zP.size ? zP : this.zWersetow(wersetyW(t).slice(0, 3))), wszT = T.slice(); LT.push([t, wszT, w]); w.prop = this.podpowT(T, t); const moje = this.mojeTematy(t, T).filter(g => !this._wzor?.K.has(g) || T.some(x => x.g === g && x.p >= .4)); w.prop = [...new Set([...moje, ...w.prop])].slice(0, 4); if (z) { w.stan = 'jest'; w.naj = z.t; w.byla = z.g; continue; }
       const pow = tu.find(m => normS(m.t) === normS(t)); if (pow) { w.stan = 'jest'; w.naj = pow.t; w.byla = pow.g; continue; } w.gale = moje.slice(0, 3); if (stG) { w.gale = [...new Set([stG, ...w.gale])].slice(0, 2); w.prop = [...new Set([stG, ...w.prop])].slice(0, 4); } w.stan = w.gale.length ? 'dopisz' : 'bez'; w.pody = {}; for (const x of new Set([...w.gale, ...w.prop])) { const p = this.podtemat(t, x); if (p) w.pody[x] = p; } const zy = this.zyciowe(t); w.prop = [...new Set([zy[0]?.juz, ...(zy[0]?.ile > 1 ? [zy[0].bl] : []), ...w.prop.slice(0, 1), zy[0]?.bl, ...w.prop.slice(1)].filter(Boolean))].slice(0, 3 + (zy[0]?.juz ? 1 : 0)); if (!w.gale.length) w.nowy = zy.find(x => !x.juz)?.nazwa || this.nowyT(t, '', T); tu.push({t, r, g: w.gale[0]});
     }
     // Przydział od razu. Myśl, która najlepiej pasuje do tematu całej notatki, już tam jest razem z nią, więc gdzie indziej trafia tylko przy mocnym trafieniu.
     const cT = !wyk && !stT && !calG.length ? this.temCalosci(LT, CAL, kon.p) : '', cale = calG.length ? calG : cT && !this.zdjete(g, 'cala', cT) ? [cT] : [];
     for (const [t, T, w] of LT) {
-      if (w.stan === 'jest' || w.stan === 'krotkie') continue; const wC = cale.length > 0, R = T.filter(x => !cale.includes(x.g)), moc = !wC || R[0]?.p !== undefined || R[0]?.s >= 5 && (R[0].s >= 6.5 || R[0].s - (R[1]?.s || 0) >= .4), mC = Math.max(0, ...T.filter(x => cale.includes(x.g)).map(x => x.p || 0)), od = moc && !(R[0]?.p < 1.5 * mC) ? this.odRazu(R).filter(x => !this.zdjete(g, t, x)) : []; if (!w.gale.length || this._wzor && od.length) w.gale = [...new Set([...od, ...w.gale.filter(x => !cale.includes(x) && !this.zdjete(g, t, x))])].slice(0, 2); else w.gale = w.gale.filter(x => !cale.includes(x) && !this.zdjete(g, t, x));
+      if (w.stan === 'jest' || w.stan === 'krotkie') continue; const wC = cale.length > 0, R = T.filter(x => !cale.includes(x.g)), moc = !wC || R[0]?.p !== undefined || R[0]?.s >= 5 && (R[0].s >= 6.5 || R[0].s - (R[1]?.s || 0) >= .4), mC = Math.max(0, ...T.filter(x => cale.includes(x.g)).map(x => x.p || 0)), od = moc && !(wC && this._wzor && ileSlow(t) < 40) && !(R[0]?.p < 1.5 * mC) ? this.odRazu(R).filter(x => !this.zdjete(g, t, x)) : []; if (!w.gale.length || this._wzor && od.length) w.gale = [...new Set([...od, ...w.gale.filter(x => !cale.includes(x) && !this.zdjete(g, t, x))])].slice(0, 2); else w.gale = w.gale.filter(x => !cale.includes(x) && !this.zdjete(g, t, x));
       if (wC && !w.gale.length) w.wCal = 1; w.prop = [...new Set([...w.gale, ...R.slice(0, 1).filter(x => x.p === undefined && x.s > 3).map(x => x.g), ...w.prop])].filter(x => !cale.includes(x)).slice(0, 4); w.stan = w.gale.length ? 'dopisz' : 'bez'; w.pody ||= {}; for (const x of w.prop) if (!w.pody[x]) { const p = this.podtemat(t, x); if (p) w.pody[x] = p; } if (w.gale.length || w.wCal) delete w.nowy;
     }
+    // Gdy notatka jest jedną myślą, idzie do tematu w całości i nie ma po co pokazywać jej drugi raz.
+    const jedna = !wyk && !stT && this._wzor && wy.length === 1 && wy[0].stan !== 'jest' && wy[0].stan !== 'krotkie' ? wy.pop() : null; if (jedna && !cale.length) { const x = LT[0][1][0], q = x?.p === undefined ? 0 : .5 * x.p + .5 * (kon.p?.get(x.g) || 0); cale.push(...[...jedna.gale, ...(q >= .65 && x.s >= 2.5 && !DLA_STARSZYCH.test(normS(this._gal.get(x.g)?.nazwa || '')) ? [x.g] : [])].filter(x => !this.zdjete(g, 'cala', x)).slice(0, 1)); jedna.q = q; }
     // Na początku cała notatka: jeden temat dla całego komentarza albo przemówienia. Pojedyncze myśli można dopisać jeszcze gdzie indziej.
-    if (!wyk && !stT && wy.length) { const p = [...new Set([...cale, ...this.mojeTematy(n.tytul + '. ' + n.tresc, CAL).slice(0, 2), ...this.zyciowe(n.tresc).slice(0, 1).flatMap(x => [x.juz, x.bl]).filter(Boolean), ...CAL.slice(0, 5).map(x => x.g)])].slice(0, Math.max(5, calG.length)); wy.unshift({guid: g, cal: 1, nazwa: n.tytul.trim() || wy[0].tekst.slice(0, 60).replace(/\s\S*$/, '') + '…', tekst: n.tresc.trim(), zrodlo: '', etyk, sekcja: wy.find(w => w.sekcja)?.sekcja || 'Inne myśli', gale: cale, prop: p, nowy: cale.length ? '' : this.nowyCaly(n), stan: cale.length ? 'dopisz' : 'bez'}); }
+    if (!wyk && !stT && (wy.length || jedna)) { const p = [...new Set([...cale, ...(jedna?.prop.slice(0, 3) || []), ...this.mojeTematy(n.tytul + '. ' + n.tresc, CAL).slice(0, 2), ...this.zyciowe(n.tresc).slice(0, 1).flatMap(x => [x.juz, x.bl]).filter(Boolean), ...CAL.slice(0, 5).map(x => x.g)])].slice(0, Math.max(5, calG.length)); wy.unshift({guid: g, cal: 1, q: jedna?.q, nazwa: n.tytul.trim() || (jedna || wy[0]).tekst.slice(0, 60).replace(/\s\S*$/, '') + '…', tekst: n.tresc.trim(), zrodlo: '', etyk, sekcja: (jedna || wy.find(w => w.sekcja))?.sekcja || 'Inne myśli', gale: cale, prop: p, nowy: cale.length ? '' : this.nowyCaly(n) || jedna?.nowy || '', stan: cale.length ? 'dopisz' : 'bez'}); }
     return wy;
   },
   /* Myśl po ręcznym podzieleniu albo połączeniu: tematy dobiera od nowa. */
