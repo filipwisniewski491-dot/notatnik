@@ -37,7 +37,7 @@ Strony tematów (identyfikator: nazwa):
 ${drzewo.map(p => `[${p.nazwa}]\n` + p.g.map(g => `${g.id}: ${g.nazwa}`).join('\n')).join('\n')}`;
 const AI_POWTORKI = `Dostajesz ponumerowane myśli z jednej strony notatnika. Znajdź nowe myśli, które mówią to samo co inna myśl z listy, choćby innymi słowami, i niczego nie wnoszą. To nie jest powtórka, jeśli myśl dodaje inny werset, przykład, szczegół, zastosowanie albo wniosek. Gdy nie masz pewności, nie zgłaszaj jej. Dla każdej powtórki podaj jej numer („nowa”) i numer myśli, którą powtarza („jak”).`;
 const obiekt = (p) => ({type: 'object', properties: p, required: Object.keys(p), additionalProperties: false}), lista_ = items => ({type: 'array', items});
-const schematMysli = (ids, cal) => obiekt({notatki: lista_(obiekt({nr: {type: 'integer'}, ...(cal ? {calosc: {type: 'string', enum: ids}} : {}), mysli: lista_(obiekt({akapity: lista_({type: 'integer'}), tematy: lista_({type: 'string', enum: ids}), dzial: {type: 'string', enum: SEKCJE.filter(s => s !== WYKLADY)}, ocena: {type: 'string', enum: OCENY}}))}))});
+const schematMysli = (ids, cal) => obiekt({notatki: lista_(obiekt({nr: {type: 'integer'}, ...(cal ? {calosc: {type: 'string', enum: ids}} : {}), mysli: lista_(obiekt({akapity: lista_({type: 'integer'}), tematy: lista_({type: 'string', enum: ids}), dzial: {type: 'string', enum: SEKCJE.filter(s => s !== WYKLADY && s !== 'Pytania w głąb')}, ocena: {type: 'string', enum: OCENY}}))}))});
 const SCHEMAT_POWT = obiekt({powtorki: lista_(obiekt({nowa: {type: 'integer'}, jak: {type: 'integer'}}))});
 
 /* u: {klucz, model}; licz(usd) dostaje koszt każdej odpowiedzi, stop() mówi, czy przerwano. */

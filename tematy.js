@@ -1,6 +1,6 @@
 'use strict';
 /* Strony tematów: dzieli notatki na myśli, wykrywa powtórki po słowach, ocenia wartość i proponuje dział. */
-const SEKCJE = ['Perły', 'Definicja', 'Co mówi Biblia', 'Przykłady', 'Doświadczenia', 'Próby', 'Inne myśli', 'Poczucie humoru', 'Przysłowia i powiedzenia', 'Historie obrazowe', 'Wykłady i dłuższe notatki'];
+const SEKCJE = ['Perły', 'Definicja', 'Pytania w głąb', 'Co mówi Biblia', 'Przykłady', 'Doświadczenia', 'Próby', 'Inne myśli', 'Poczucie humoru', 'Przysłowia i powiedzenia', 'Historie obrazowe', 'Wykłady i dłuższe notatki'];
 const OGOLNE = /^(ulubion.*|❤.*|przyklad|doswiadczenie|wyklad.*|notatki|wazne|perl.*)$/;  // te etykiety nie mówią o temacie
 const POSPOLITE = new Set('jest jego jemu jezeli jesli kiedy ktory ktora ktore ktorzy ktorych ktorym ktorej ktorego bedzie beda bylo byla byly bardzo tego temu tych tymi tylko takze takie taki taka rowniez przez przed poniewaz dlatego dlaczego oraz albo moze moga mozna mozemy mamy mial miala swoje swoja swoj swoich swojego naszego nasze nasza naszych nasz siebie sobie sposob wszystko wszyscy wszystkich innych inni inne inny czyli wiec wtedy teraz zawsze nigdy nawet jeszcze juz jako jaki jaka jakie jakis cos ktos czego czemu gdzie gdyby zeby aby chce chcemy trzeba powinnismy powinien robic zrobic kazdy kazda wiele duzo mysle jehowa jehowy jehowie jehowe'.split(' '));
 const WZORY = {
