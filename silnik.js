@@ -427,6 +427,7 @@ class Silnik {
     if (ichMeta.wyglosz) { const M = new Map((this.meta('wyglosz') || []).map(m => [m.id, m])); for (const m of ichMeta.wyglosz) if (!(czas(M.get(m.id)?.zm) >= czas(m.zm))) M.set(m.id, m); this.ust('meta', 'wyglosz', [...M.values()]); }
     if (ichMeta.starsi && !(czas(this.meta('starsi')?.kiedy) >= czas(ichMeta.starsi.kiedy))) this.ust('meta', 'starsi', ichMeta.starsi);
     if (ichMeta.skarbiec && !(czas(this.meta('skarbiec')?.kiedy) >= czas(ichMeta.skarbiec.kiedy))) this.ust('meta', 'skarbiec', ichMeta.skarbiec);
+    if (ichMeta.tez && !(czas(this.meta('tez')?.kiedy) >= czas(ichMeta.tez.kiedy))) this.ust('meta', 'tez', ichMeta.tez);
     if (ichMeta.wydarzenia && !(czas(this.meta('wydarzenia')?.kiedy) >= czas(ichMeta.wydarzenia.kiedy))) this.ust('meta', 'wydarzenia', ichMeta.wydarzenia);
     if (ichMeta.zbiorki && !(czas(this.meta('zbiorki')?.kiedy) >= czas(ichMeta.zbiorki.kiedy))) this.ust('meta', 'zbiorki', ichMeta.zbiorki);
     if (ichMeta.wstawki && !(czas(this.meta('wstawki')?.kiedy) >= czas(ichMeta.wstawki.kiedy))) this.ust('meta', 'wstawki', ichMeta.wstawki);
@@ -466,7 +467,7 @@ class Silnik {
     this.zbuduj(); for (const [k, e] of T('etyk')) if (!this.D.etyk.has(k)) this.tag(e.guid, e.nazwa, !!e.dodana);
     for (const [t] of T('etyk_usun')) if (this.raw.tagi.has(t)) this.ust('etyk_usun', t, 1);
     for (const [g, b] of T('bogata')) { const n = this.n.get(g), my = this.D.bogata.get(g); if (n && b.tekst === n.tresc && my?.tekst !== n.tresc) this.ust('bogata', g, b); }
-    for (const m of ['przypiete', 'dzial', 'historia', 'galezie', 'galaz', 'przejrzane', 'temat', 'etgal', 'wyklady']) for (const [k, v] of T(m)) if (!this.D[m].has(k) || m === 'przejrzane' && k.startsWith('zbm:') && czas(v.kiedy) > czas(this.D[m].get(k).kiedy)) this.ust(m, k, v);
+    for (const m of ['przypiete', 'dzial', 'historia', 'galezie', 'galaz', 'przejrzane', 'temat', 'etgal', 'wyklady']) for (const [k, v] of T(m)) if (!this.D[m].has(k) || m === 'przejrzane' && /^(zbm|wiz):/.test(k) && czas(v.kiedy) > czas(this.D[m].get(k).kiedy)) this.ust(m, k, v);
     for (const [k, v] of T('szkice')) if ((this.D.szkice.get(k)?.wersja || '') <= (v.wersja || '')) this.ust('szkice', k, v);
     // Dwie strony tego samego tematu z dwóch urządzeń: zostaje jedna, brakujące myśli dopisze ekran.
     for (const [gal, g] of T('temat')) { const my = this.D.temat.get(gal); if (my === g || !this.n.has(g)) continue; if (!this.n.has(my)) this.ust('temat', gal, g); else { this._sklej?.push({guid: my, tresc: this.n.get(g).tresc, html: this.htmlDo(g, this.n.get(g).tresc)}); this.usun(g); } }
@@ -525,7 +526,7 @@ class Silnik {
   async polecenie(co, d) {
     if (co === 'cofnij') return this.cofnij(); if (!this.raw) throw Error('Najpierw wczytaj kopię z JW Library.');
     const zb = {polacz: 'łączenie etykiet', polacz_wiele: 'łączenie etykiet', usun_tag: 'usunięcie etykiety', usun_puste_tagi: 'usunięcie pustych etykiet', tag_wielu: 'etykieta dla wielu notatek', zatwierdz: 'zatwierdzenie gałęzi', usun_pewne: 'usunięcie zbędnych notatek', usun_galaz: 'usunięcie gałęzi', temat_dopisz: 'dopisanie do tematu', auto_dopisz: 'rozłożenie po tematach', usun_wiele: 'przeniesienie do kosza', stare: 'zmiana w starych notatkach'};
-    if (zb[co] && !d.cicho) this.migawka(zb[co]); else if (!zb[co] && co !== 'szkic' && co !== 'wlasna' && co !== 'wyklad' && co !== 'mowa_zapisz' && co !== 'wyglosz_zapisz' && co !== 'zbiorka_zapisz') this.cofka = null; const w = this.rob(co, d) || {}; await this.utrwal(); return {ok: 1, ...w};
+    if (zb[co] && !d.cicho) this.migawka(zb[co]); else if (!zb[co] && co !== 'szkic' && co !== 'wlasna' && co !== 'wyklad' && co !== 'mowa_zapisz' && co !== 'wyglosz_zapisz' && co !== 'zbiorka_zapisz' && co !== 'wizyta_zapisz') this.cofka = null; const w = this.rob(co, d) || {}; await this.utrwal(); return {ok: 1, ...w};
   }
   rob(co, d) {
     const g = d.guid, n = this.n.get(g);
@@ -536,6 +537,7 @@ class Silnik {
       case 'studium_stan': return this.studium_stan(d);
       case 'zbiorka_zapisz': return void this.ust('przejrzane', 'zbm:' + d.id, d.z || undefined);  // zmieniona albo własna zbiórka
       case 'mowa_zapisz': return this.mowaZapisz(d);
+      case 'wizyta_zapisz': return void this.ust('przejrzane', 'wiz:' + d.id, d.w);  // karta wizyty
       case 'wyglosz_zapisz': return this.wygloszZapisz(d);
       case 'do_wersetu': return this.doWersetu(d);
       case 'nowa': { const x = guid(), t = teraz(); this.wstaw(x, d.tytul || '', d.tresc || '', t, t, null, new Set()); this.dziennik(x, {}); if (d.html) this.ust('bogata', x, {html: d.html, tekst: d.tresc}); for (const e of d.tagi || []) this.tag(x, e, true); return {guid: x}; }

@@ -141,6 +141,10 @@ const slowoI = new Map(), slowoT = w => { let r = slowoI.get(w); if (r !== undef
 /* Wyrażenia z kilku słów według pierwszego słowa, żeby nie szukać wszystkich w każdej myśli. */
 const POJ_P = new Map(); POJ_F.forEach(([q], i) => { const s = q.slice(1), k = s.slice(0, s.indexOf(' ')); (POJ_P.get(k) || POJ_P.set(k, []).get(k)).push([s, i, s.split(' ').length + 1]); });
 const slowaT = t => { const M = new Map(), L = slowaP(t); let F = null; for (let i = 0; i < L.length; i++) { const r = slowoT(L[i]), f = POJ_P.get(L[i]); if (f) for (const [s, nr, ile] of f) if (L.slice(i, i + ile).join(' ').startsWith(s)) (F ||= []).push(nr); if (r) for (let j = 0; j < r.length; j++) { const s = r[j][0], k = r[j][1]; if (!(M.get(s) >= k)) M.set(s, k); } } if (F) for (const i of F.sort((a, b) => a - b)) M.set('#' + POJ_F[i][1], 1); return M; };
+/* Trzony z polskimi znakami, do pliku ze znaczeniami słów: „wieża” i „więzienie” to różne rzeczy. */
+const KONC_P = /(?:ościami|ościach|ością|ości|ość|iami|ami|iach|ach|ego|emu|owie|owi|ych|ich|ymi|imi|iem|iej|ej|em|om|ów|ie|ia|ią|ię|iu|a|ą|e|ę|i|o|u|y)$/;
+const trzonP = w => { if (w.length < 5) return w; const m = KONC_P.exec(w); return (m && w.length - m[0].length > 3 ? w.slice(0, -m[0].length) : m && w.length - m[0].length < 4 ? w.slice(0, 4) : w).slice(0, 9); };
+const pusteP = new Map(), slowaPL = t => { if (t.includes(':')) t = t.replace(WERSET, ' '); if (/[([]/.test(t)) t = t.replace(PRZYP, ' '); const W = []; for (const w of t.toLowerCase().match(/[a-ząćęłńóśźż]{3,}/g) || []) { let r = pusteP.get(w); if (r === undefined) { const n = normS(w); r = ZBEDNE.has(n) || POSPOLITE.has(n) || PUSTE.has(trzon(n)) ? '' : trzonP(w); pusteP.set(w, r); } if (r) W.push(r); } return W; };
 const trzony = t => [...slowaT(t).keys()];
 
 /* Osobne zdania punktu. Odsyłacz albo dwa słowa same nie są zdaniem, więc zostają przy poprzednim. */
@@ -207,7 +211,7 @@ Object.assign(Silnik.prototype, {
   },
   /* C: części tekstu {t: tekst, n: śródtytuł}. Każda pozycja trafia tylko do jednej części. */
   pomysly(C, tytul, {nie = new Set(), razem = 9, rodz} = {}) {
-    const Z = this.znaczenia(), U = this.skarbDo(Z), nG = Z.G.length, waz = s => Z.C.get(s)?.w || 0, cos = (a, b) => { let s = 0; for (let i = 0; i < nG; i++) s += a[i] * b[i]; return s > 0 ? s : 0; }, MAX = {Ciekawostka: 2, 'Słowo': 2, 'Porównanie': 2, Humor: 2, 'Historia': 1, Opowiastka: 1, 'Przysłowie': 1, Figura: 1, ...rodz}, WY = C.map(() => []), X = [];
+    const Z = this.znaczenia(), U = this.skarbDo(Z), nG = Z.G.length, waz = s => Z.C.get(s)?.w || 0, cos = (a, b) => { let s = 0; for (let i = 0; i < nG; i++) s += a[i] * b[i]; return s > 0 ? s : 0; }, MAX = {Ciekawostka: 2, 'Słowo': 2, 'Porównanie': 2, Humor: 2, 'Historia': 1, Opowiastka: 1, 'Przysłowie': 1, Figura: 1, 'Wstęp': 0, 'Dla dzieci': 0, ...rodz}, WY = C.map(() => []), X = [];
     const slowaM = (t, k, M) => { for (const [s, c] of slowaT(t)) if (waz(s)) M.set(s, Math.max(M.get(s) || 0, k * c)); return M; }, vT = tytul ? Z.wek(slowaM(tytul, 1, new Map())) : new Float32Array(nG), mT = Math.max(.01, ...vT), kl0 = u => u.e.r === 'Figura' ? u.txt : u.e.id, odrz = new Set(U.filter(u => nie.has(normS(u.txt))).map(kl0));
     C.forEach((c, k) => {
       const M = slowaM(c.t, c.n ? .55 : 1, new Map()); if (c.n) slowaM(c.n, 1, M); if (!M.size) return; const v = Z.wek(M), m = Math.max(.01, ...v), Q = [...M].map(([s, x]) => [s, x * waz(s)]).sort((a, b) => b[1] - a[1]).slice(0, 10), d = Q.slice(0, 4).reduce((a, x) => a + x[1], 0) || 1, W = new Set(wersetyW(c.t).flatMap(x => x.W.map(w => [x.b, x.c, w].join()))), Wr = new Set([...W].map(x => x.slice(0, x.lastIndexOf(',')))), naj = new Map();
@@ -218,6 +222,13 @@ Object.assign(Silnik.prototype, {
     const byly = new Set(), ile = new Map(); for (const {u, s, k} of X.sort((a, b) => b.s - a.s)) { const r = u.e.r, kl = k + r, n = ile.get(kl) || 0; if (byly.has(u.e.id) || n >= MAX[r] || WY[k].length >= razem) continue; byly.add(u.e.id); ile.set(kl, n + 1); const i = u.I[0], g = Z.G[i]; WY[k].push({guid: '', gal: g, temat: this._gal.get(g).nazwa, tekst: u.txt, rodzaj: r === 'Opowiastka' ? 'Historia' : r, s, o: u.o, nz: u.e.t, sk: u.e.id}); }
     // Na wierzchu po jednej pozycji każdego rodzaju, od najlepiej dopasowanej.
     return WY.map(L => { const n = new Map(); for (const m of L) { m.kol = n.get(m.rodzaj) || 0; n.set(m.rodzaj, m.kol + 1); } return L.sort((a, b) => a.kol - b.kol || b.s - a.s); });
+  },
+  /* Gotowe pary: wstęp i zakończenie, które do niego wraca. */
+  paryMowy(tekst, tytul) {
+    const D = new Map((this.meta('skarbiec')?.T || []).filter(x => x.para).map(x => [x.id, x])); if (!D.size) return [];
+    const Z = Object.fromEntries(['Ciekawostka', 'Słowo', 'Porównanie', 'Humor', 'Historia', 'Opowiastka', 'Przysłowie', 'Figura', 'Dla dzieci'].map(k => [k, 0]));
+    const L = this.pomysly([{n: tytul, t: tekst.slice(0, 3000)}], tytul, {razem: 6, rodz: {...Z, 'Wstęp': 6}})[0].map(m => D.get(m.sk)), byl = [...D.values()].filter(x => tekst.includes(x.para[0]));
+    return [...new Set([...byl, ...L])];
   },
   /* Myśli do przemówienia. Liczą się cztery rzeczy naraz: temat całości, śródtytuł, samo zdanie i treść podanych przy nim wersetów.
      Temat całości działa jak sito: myśl, która zgadza się tylko jednym słowem, a mówi o czym innym, nie przechodzi. */

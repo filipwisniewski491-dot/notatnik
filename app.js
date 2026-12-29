@@ -62,7 +62,7 @@ function bok() {
     h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
   }
   if (!f) h += `<div class="inne">${widoki([['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']])}</div>`;
-  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : ['biblia', 'zmiany', 'potrzeby', 'sprawy', 'starsi', 'zbiorki', 'obsluga'].includes(filtr.widok) ? (filtr.widok === 'zmiany' ? 'drzewo' : filtr.widok === 'biblia' || !b.closest('#zakladki') ? filtr.widok : 'zbor') : filtr.gal || filtr.widok !== 'pisz' && EKRANY[filtr.widok] ? 'drzewo' : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : ['biblia', 'zmiany', 'potrzeby', 'sprawy', 'starsi', 'zbiorki', 'obsluga', 'wizyta', 'pasterskie'].includes(filtr.widok) ? (filtr.widok === 'zmiany' ? 'drzewo' : filtr.widok === 'biblia' || !b.closest('#zakladki') ? filtr.widok : 'zbor') : filtr.gal || filtr.widok !== 'pisz' && EKRANY[filtr.widok] ? 'drzewo' : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   document.body.classList.toggle('kopia', trzebaKopii()); document.body.classList.toggle('pisanie', filtr.widok === 'pisz'); document.body.dataset.ekr = filtr.widok || '';
 }
 const ZAKL = ['tematy', 'etykiety', 'zrodla'];
@@ -99,7 +99,7 @@ function ileWynikow() { $('#ile').textContent = [wynM.mysli.length + (wynM.czesc
 async function wczytaj(dalej) {
   if (!stan.gotowe || filtr.widok === 'pisz') return;
   const nr = ++nrListy, m = myslowe(), q = $('#szukaj').value.trim(), w = await api('/api/lista?' + param(dalej ? lista.length : 0)), wm = !m ? null : dalej ? wynM : await api('/api/szukaj?' + new URLSearchParams({q, gal: filtr.gal || ''})); if (nr !== nrListy) return;
-  if (!dalej && q !== ostS) { ileM = 12; ileCz = ileSe = 6; wszMi = false; } ostS = q; wynM = wm; if (wm && !dalej) { wm.sens ||= []; wm.inne = filtr.gal ? [] : inneDzialy(wm.T); } $('#sort').hidden = $('#zaznacz').hidden = !!wm; clearTimeout(tSens); if (wm && !dalej && q.length > 2) tSens = setTimeout(async () => { const stop = () => nr !== nrListy || wynM !== wm; if (stop() || !await silnik.grzejTresc(q, stop)) return; Object.assign(wm, silnik.szukajInaczej(q, filtr.gal || '', wm)); const y = $('#wyniki').scrollTop; ileWynikow(); rysuj(); $('#wyniki').scrollTop = y; }, 350);
+  if (!dalej && q !== ostS) { ileM = 12; ileCz = ileSe = 6; wszMi = false; } ostS = q; wynM = wm; if (wm && !dalej) { wm.sens ||= []; wm.inne = filtr.gal ? [] : inneDzialy(wm.T); } $('#sort').hidden = $('#zaznacz').hidden = !!wm; clearTimeout(tSens); if (wm && !dalej && q.length > 2) tSens = setTimeout(async () => { const stop = () => nr !== nrListy || wynM !== wm; if (stop() || !await silnik.grzejTresc(q, stop)) return; if (await znaczenia() && !await silnik.slowaZ(stop) || stop()) return; wm.inne = filtr.gal ? [] : inneDzialy(wm.T, q); Object.assign(wm, silnik.szukajInaczej(q, filtr.gal || '', wm)); const y = $('#wyniki').scrollTop; ileWynikow(); rysuj(); $('#wyniki').scrollTop = y; }, 350);
   w.notatki.forEach(n => n.skrot &&= n.skrot.replace(/ ?↗/g, '')); lista = dalej ? lista.concat(w.notatki) : w.notatki; razem = w.razem;
   const nad = temat(filtr.gal)?.pien.nazwa || filtr.tag && stan.tagi.find(t => t.nazwa === filtr.tag)?.dzial; $('#skad').textContent = nad || ''; $('#skad').hidden = !nad;
   $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie notatki', pisz: 'Wszystkie notatki', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie notatki', drzewo: 'Wszystkie notatki', przeglad: 'Wszystkie notatki', nowe: 'Wszystkie notatki', praca: 'Wszystkie notatki', ai: 'Wszystkie notatki'}[filtr.widok]; galazAkcje();
@@ -113,13 +113,16 @@ function podsw(t, S) {
 }
 /* To, co jest poza tematami: zbiórki, potrzeby zboru, trudne sprawy, wydarzenia i tematy dla starszych. Liczy się nazwa i krótki opis. */
 let inneS = null, inneZ = null;
-function inneDzialy(T) {
-  if (!T?.length) return []; const z = [silnik.D.bogata.get(silnik.stronaT('potrzeby')), silnik.D.bogata.get(silnik.stronaT('sprawy')), silnik.meta('zbiorki'), silnik.meta('wydarzenia'), silnik.meta('skarbiec'), silnik.meta('starsi'), zbSwoje().map(x => x.kiedy).join()], pl = s => ' ' + normS(s).replace(/[^\p{L}\d]+/gu, ' ');
-  if (!inneS || z.some((x, i) => x !== inneZ[i])) { inneZ = z; const w = (rodz, k, id, n, o) => ({rodz, k, id, n, t: pl(n), o: pl(o)}); inneS = [...zbD().map(x => w('Zbiórka', 'zb', x.id, x.t, x.o + ' ' + x.k)), ...(potrzebyDane()?.L || []).map(x => w('Potrzeba zboru', 'po', x.id, x.nazwa, x.kat)), ...(sprawyDane()?.L || []).map(x => w('Trudna sprawa', 'sp', x.nazwa, x.nazwa, x.szukaj.join(' '))), ...wydD().map(x => w('Wydarzenie', 'wy', x.id, x.t, x.k + ' ' + x.kiedy + ' ' + x.o.join(' '))), ...skD().map(x => w(x.r, 'sk', x.id, x.t, x.o.join(' '))), ...(silnik.meta('starsi')?.T || []).map(x => w('Dla starszych', 'st', x.id, x.t, x.k))]; }
+function inneDzialy(T, q = '') {
+  if (!T?.length || T.every(t => /^\d/.test(t.r))) return []; const z = [silnik.D.bogata.get(silnik.stronaT('potrzeby')), silnik.D.bogata.get(silnik.stronaT('sprawy')), silnik.meta('zbiorki'), silnik.meta('wydarzenia'), silnik.meta('skarbiec'), silnik.meta('starsi'), zbSwoje().map(x => x.kiedy).join()], pl = s => ' ' + normS(s).replace(/[^\p{L}\d]+/gu, ' ');
+  if (!inneS || z.some((x, i) => x !== inneZ[i])) { inneZ = z; const w = (rodz, k, id, n, o) => ({rodz, k, id, n, t: pl(n), o: pl(o), z: n + ' ' + o.slice(0, 500)}); inneS = [...zbD().map(x => w('Zbiórka', 'zb', x.id, x.t, x.o + ' ' + x.k)), ...(potrzebyDane()?.L || []).map(x => w('Potrzeba zboru', 'po', x.id, x.nazwa, x.kat)), ...(sprawyDane()?.L || []).map(x => w('Trudna sprawa', 'sp', x.nazwa, x.nazwa, x.szukaj.join(' '))), ...wydD().map(x => w('Wydarzenie', 'wy', x.id, x.t, x.k + ' ' + x.kiedy + ' ' + x.o.join(' '))), ...skD().map(x => w(x.r, 'sk', x.id, x.t, x.o.join(' '))), ...(silnik.meta('starsi')?.T || []).map(x => w('Dla starszych', 'st', x.id, x.t, x.k)), ...(silnik.meta('skarbiec')?.R || []).map(x => w('Rozmowa pasterska', 'pa', x.id, x.t, [x.o, x.h].flat().filter(Boolean).join(' ')))]; }
   const suma = T.reduce((a, t) => a + t.w, 0) || 1, ma = (s, t) => s.includes(' ' + t.r), W = inneS.map(x => { let n = 0, o = 0; for (const t of T) if (ma(x.t, t)) n += t.w; else if (ma(x.o, t)) o += t.w; return [x, n / suma, o / suma]; }).filter(([, n, o]) => n >= .6 || n + o > .99).sort((a, b) => b[1] - a[1] || b[2] - a[2] || a[0].t.length - b[0].t.length), ile = {};
+  const P = q && silnik._wek && silnik.pytZ(q), byl = new Set(W.map(x => x[0]));
+  if (P?.T?.length) { const S = []; for (const x of inneS) { if (byl.has(x)) continue; x.nr ||= silnik.numeryZ(x.z); const s = silnik.ocenaZ(P, x.nr) * (1 + .02 * Math.max(0, x.nr.length - 14) / (1 + x.nr.length / 60)); if (s > .62) S.push([x, s]); } S.sort((a, b) => b[1] - a[1]); W.push(...S.slice(0, 5)); }
   return W.map(x => x[0]).filter(x => (ile[x.k] = (ile[x.k] || 0) + 1) < 3).slice(0, 5);
 }
 async function otworzInne({k, id}) {
+  if (k === 'pa') return pasterskieEkran(id);
   if (k === 'zb') { zbZ = {q: '', f: '', id, y: 0}; return zbiorkiEkran(); } if (k === 'po') { potZ = {q: '', id, y: 0, u: potZ.u}; return potrzebyEkran(); } if (k === 'wy') return wydarzeniaEkran({id}); if (k === 'sk') return skarbiecEkran({id});
   if (k === 'st') { stZ = {q: '', id, ag: false, y: 0}; return starsiEkran(); } sprZ = {...sprPuste(), lista: true, karta: id}; return sprawyEkran();
 }
@@ -142,8 +145,8 @@ function podpowiedzi() {
 }
 /* Na stronie myśl ma na końcu strzałkę do źródła, więc porównuje same litery i cyfry. */
 const znajdzWiersz = tekst => { const f = t => t.replace(/[^\p{L}\p{N}]/gu, ''), a = f(tekst), L = [...$('#tresc').querySelectorAll('li,p')]; return L.find(x => f(x.textContent) === a) || L.find(x => f(x.textContent).startsWith(a)); };
-async function doMysli(guid, tekst) {
-  await otworz(guid); const c = znajdzWiersz(tekst), wq = wersetZ($('#szukaj').value); if (wq) return pokazWTekscie(wq, c); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); }
+async function doMysli(guid, tekst, zeSladem) {
+  await otworz(guid, zeSladem); const c = znajdzWiersz(tekst), wq = wersetZ($('#szukaj').value); if (wq) return pokazWTekscie(wq, c); if (c) { c.scrollIntoView({block: 'center'}); c.animate?.([{background: '#ffd46b88'}, {background: 'transparent'}], 2600); }
 }
 /* Otwiera stronę tematu od razu na podanym śródtytule. */
 async function doCzesci({id, sek, pod}) {
@@ -608,10 +611,12 @@ function boczne() {
   const n = akt, l = (t, a) => a.length ? `<h2>${t}</h2>` + a.map(x => `<button data-o="${esc(x.guid)}">${esc(x.tytul || 'Bez tytułu')}<small>${esc(x.zrodlo)}</small></button>`).join('') : '';
   przyBiblii();
   const h = (n.wersety.length ? `<h2>Wersety w tej notatce</h2><div class="wer">${n.wersety.map(w => `<a href="${esc(w.app)}">${esc(w.nazwa)}</a>`).join('')}</div>` : '') + l('Notatki, które tu prowadzą', n.wskazuja || []);
-  const bylo = $('#boczne details')?.open; $('#boczne').innerHTML = h || n.guid ? `<details${bylo ? ' open' : ''}><summary>Wersety i podobne notatki</summary>${h}<div id="podob"></div></details>` : '';
+  const bylo = $('#boczne details:not(.tezT)')?.open; $('#boczne').innerHTML = h || n.guid ? `<details${bylo ? ' open' : ''}><summary>Wersety i podobne notatki</summary>${h}<div id="podob"></div></details>` : '';
+  const galT = n.stronaTematu && silnik.meta('tez') && [...silnik.D.temat].find(([, g]) => g === n.guid)?.[0], tz = galT && silnik.meta('tez').T[galT] ? `<details class="tezT"><summary>Pasuje też z innych tematów</summary><div></div></details>` : ''; if (tz) $('#boczne').insertAdjacentHTML('afterbegin', tz);
+  if (tz) $('.tezT').ontoggle = e => { const d = e.target.querySelector('div'); if (!e.target.open || d.innerHTML) return; const L = silnik.tezT(galT); d.innerHTML = L.map((m, i) => `<button class="mw" data-tz="${i}"><span>${esc(m.tekst)}</span><small>${esc([m.temat, m.pod].filter(Boolean).join(' › '))}</small></button>`).join('') || '<p class="male">Nic więcej nie znalazłem.</p>'; d.L = L; };
   // Podobnych szukam dopiero po rozwinięciu, żeby notatka otwierała się od razu.
-  const D = $('#boczne details'), szuk = () => { if (!D.open || $('#podob').innerHTML) return; const P = silnik.podobneN(n.guid); $('#podob').innerHTML = l('Podobne notatki', P) || (h ? '' : '<p class="male">Nie ma tu wersetów ani podobnych notatek.</p>'); }; if (D) { D.ontoggle = szuk; if (bylo) szuk(); }
-  $('#boczne').onclick = bezp(async e => { const b = e.target.closest('[data-o]'); if (b) await otworz(b.dataset.o); });
+  const D = $('#boczne details:not(.tezT)'), szuk = () => { if (!D.open || $('#podob').innerHTML) return; const P = silnik.podobneN(n.guid); $('#podob').innerHTML = l('Podobne notatki', P) || (h ? '' : '<p class="male">Nie ma tu wersetów ani podobnych notatek.</p>'); }; if (D) { D.ontoggle = szuk; if (bylo) szuk(); }
+  $('#boczne').onclick = bezp(async e => { const z = e.target.closest('[data-tz]'); if (z) { const m = z.closest('div').L[+z.dataset.tz]; slad.push({guid: n.guid, y: $('#edytor').scrollTop}); return doMysli(m.guid, m.tekst, true); } const b = e.target.closest('[data-o]'); if (b) await otworz(b.dataset.o); });
 }
 /* Wszystko, co można zrobić z notatką, jest pod trzema kropkami. Pod tekstem nie ma przycisków. */
 function notatkaMenu() {
@@ -669,7 +674,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 90;  // ten sam numer co w sw.js
+const PROGRAM = 91;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -766,7 +771,7 @@ async function porzadki() {
 
 /* ---- drzewo myśli ---- */
 let powrot = '', sesja = null;
-const EKRANY = {obsluga: () => obslugaEkran(), pisz: () => czysta(), porzadki: () => porzadki(), drzewo: () => drzewoEkran(), temat: () => tematEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), biblia: () => bibliaEkran(), haslo: () => hasloEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran(), artykuly: () => artykulyEkran(), artykul: () => artykulEkran(), listaP: () => listaPEkran(), zmiany: () => zmianyEkran(), starsi: () => starsiEkran(), zbiorki: () => zbiorkiEkran(), wydarzenia: () => wydarzeniaEkran(), skarbiec: () => skarbiecEkran(), potrzeby: () => potrzebyEkran(), sprawy: () => sprawyEkran(), os: () => osEkran(), pytania: () => pytaniaEkran()};
+const EKRANY = {obsluga: () => obslugaEkran(), wizyta: () => wizytaEkran(), pasterskie: () => pasterskieEkran(), pisz: () => czysta(), porzadki: () => porzadki(), drzewo: () => drzewoEkran(), temat: () => tematEkran(), przeglad: () => sesja ? karta() : przeglad(), nowe: () => noweEkran(), praca: () => pracaEkran(), ai: () => aiEkran(), biblia: () => bibliaEkran(), haslo: () => hasloEkran(), mowa: () => mowaEkran(), wyklady: () => wykladyEkran(), studium: () => studiumEkran(), artykuly: () => artykulyEkran(), artykul: () => artykulEkran(), listaP: () => listaPEkran(), zmiany: () => zmianyEkran(), starsi: () => starsiEkran(), zbiorki: () => zbiorkiEkran(), wydarzenia: () => wydarzeniaEkran(), skarbiec: () => skarbiecEkran(), potrzeby: () => potrzebyEkran(), sprawy: () => sprawyEkran(), os: () => osEkran(), pytania: () => pytaniaEkran()};
 /* Każdy powrót („‹ …”) na górze ekranu to duży przycisk, który zostaje widoczny także po przewinięciu. */
 new MutationObserver(() => { for (const b of document.querySelectorAll('#edytor>.por>button.link,#edytor>.por>button.lk')) if (b.textContent.startsWith('‹')) b.classList.add('powr'); }).observe($('#edytor'), {childList: true});
 /* Tytuł części pisany samymi wielkimi literami jest na przycisku zwykły i bez czasu, żeby dało się go przeczytać. */
@@ -936,7 +941,7 @@ async function zmianyEkran() {
 }
 /* Potrzeby zboru: gotowe pomysły na dodatek do przemówienia, ułożone według kategorii. Treść jest w temacie „potrzeby”, czyli tylko w notatkach. */
 /* Na telefonie: wszystko do obsługi zborów w jednym miejscu. */
-const obslugaEkran = () => ekran('obsluga', `<div class="por obs"><h1>Obsługa</h1>${[['potrzeby', 'Potrzeby', 'Pomysły na potrzeby zboru', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.2 3.2 0 0 1 0 6.2M18 14.300c2.200.700 3.500 2.700 3.500 5.700"/>'], ['sprawy', 'Trudne sprawy', 'Krok po kroku, z publikacjami', '<path d="M12 4v16M7 20h10M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>'], ['zbiorki', 'Zbiórki', 'Gotowe zbiórki do służby', '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>'], ['starsi', 'Spotkanie starszych', 'Tematy i agenda', '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>']].map(([k, n, o, i]) => `<button data-ek="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg><span><b>${n}</b><small>${o}</small></span><i>›</i></button>`).join('')}</div>`);
+const obslugaEkran = () => ekran('obsluga', `<div class="por obs"><h1>Obsługa</h1>${[wizRzad(), ['potrzeby', 'Potrzeby', 'Pomysły na potrzeby zboru', '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 5a3.2 3.2 0 0 1 0 6.2M18 14.300c2.200.700 3.500 2.700 3.500 5.700"/>'], ['sprawy', 'Trudne sprawy', 'Krok po kroku, z publikacjami', '<path d="M12 4v16M7 20h10M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>'], ['zbiorki', 'Zbiórki', 'Gotowe zbiórki do służby', '<path d="M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.500"/>'], ['starsi', 'Spotkanie starszych', 'Tematy i agenda', '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>'], ['pasterskie', 'Rozmowy pasterskie', 'O co zapytać i co przeczytać', '<path d="M4 5h16v11H11l-4 4v-4H4zM8 9h8M8 12h5"/>']].map(([k, n, o, i]) => `<button data-ek="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${i}</svg><span><b>${n}</b><small>${o}</small></span><i>›</i></button>`).join('')}</div>`);
 const ZBOR = [['potrzeby', 'Potrzeby'], ['sprawy', 'Sprawy'], ['zbiorki', 'Zbiórki'], ['starsi', 'Starsi']], ZBOR_S = k => `<div class="segT zbs" role="group" aria-label="Obsługa">${ZBOR.map(([i, n]) => `<button data-ek="${i}" class="${i === k ? 'on' : ''}"${i === k ? ' aria-current="page"' : ''}>${n}</button>`).join('')}</div>`;
 let potZ = {q: '', id: '', y: 0};
 /* Waga spraw według Biblii: od tego, co zagraża przyjaźni z Jehową, do dobrych zwyczajów. */
@@ -1106,7 +1111,7 @@ async function karta() {
   k.onpointerup = bezp(async () => { const d = dx; x0 = null; dx = 0; if (Math.abs(d) >= 100) return dec(d < 0 ? 'kosz' : 'zostaw'); k.style.transform = ''; k.dataset.ruch = ''; }); k.onpointercancel = () => { x0 = null; dx = 0; k.style.transform = ''; k.dataset.ruch = ''; };
 }
 document.addEventListener('click', bezp(async e => {
-  const b = e.target.closest?.('[data-ek]'); if (!b) return; if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') { dzialO = ''; return drzewoEkran(); } if (c === 'wyklady') return wykladyEkran(); if (c === 'zbor') return obslugaEkran(); if (c === 'potrzeby') { if (filtr.widok === 'potrzeby') potZ = {q: '', id: '', y: 0, u: potZ.u}; return potrzebyEkran(); } if (c === 'zbiorki') { zbZ = filtr.widok === 'zbiorki' ? {q: '', f: '', id: '', y: 0} : zbZ; return zbiorkiEkran(); } if (c === 'starsi') { stZ = filtr.widok === 'starsi' ? {q: '', id: '', ag: false, y: 0} : {...stZ, ag: false}; return starsiEkran(); } if (c === 'sprawy') { if (filtr.widok === 'sprawy') sprZ = {opis: '', wyb: null, y: 0, wynik: null, nowe: ''}; else sprZ.y = 0; return sprawyEkran(); } if (c === 'zmiany') { if (filtr.widok === 'zmiany') zmZ = {q: '', k: '', y: 0}; return zmianyEkran(); } if (c === 'biblia') { if (filtr.widok === 'biblia') bib = {}; return bibliaEkran(); }
+  const b = e.target.closest?.('[data-ek]'); if (!b) return; if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') { dzialO = ''; return drzewoEkran(); } if (c === 'wyklady') return wykladyEkran(); if (c === 'zbor') return obslugaEkran(); if (c === 'wizyta') return wizytaEkran(''); if (c === 'pasterskie') { paZ = {id: '', q: '', y: 0}; return pasterskieEkran(); } if (c === 'potrzeby') { if (filtr.widok === 'potrzeby') potZ = {q: '', id: '', y: 0, u: potZ.u}; return potrzebyEkran(); } if (c === 'zbiorki') { zbZ = filtr.widok === 'zbiorki' ? {q: '', f: '', id: '', y: 0} : zbZ; return zbiorkiEkran(); } if (c === 'starsi') { stZ = filtr.widok === 'starsi' ? {q: '', id: '', ag: false, y: 0} : {...stZ, ag: false}; return starsiEkran(); } if (c === 'sprawy') { if (filtr.widok === 'sprawy') sprZ = {opis: '', wyb: null, y: 0, wynik: null, nowe: ''}; else sprZ.y = 0; return sprawyEkran(); } if (c === 'zmiany') { if (filtr.widok === 'zmiany') zmZ = {q: '', k: '', y: 0}; return zmianyEkran(); } if (c === 'biblia') { if (filtr.widok === 'biblia') bib = {}; return bibliaEkran(); }
   return listaNotatek();
 }));
 /* Notatki to lista. Czysta kartka jest pod plusem i pod przyciskiem „Nowa notatka”. */
@@ -1370,6 +1375,8 @@ function pokazLuke(l) {
   const s = {tytul: l.nazwa, cel: l.brak.length ? 'Uzupełnij to, czego jeszcze nie ma na stronie tego tematu.' : 'O tym temacie masz na razie niewiele.', pyt, wer: [], prakt: 'Zapisz jedną rzecz, którą zrobisz w tym tygodniu.'}, juz = [...silnik.n.values()].find(n => n.tytul.trim() === ST_TYT + l.nazwa)?.guid;
   okno(`<h2>${esc(l.nazwa)}</h2><p>${esc(s.cel)}</p><ul>${pyt.map(p => `<li>${esc(p)}</li>`).join('')}</ul><div class="stp"><button class="gl" data-c="start">${juz ? 'Otwórz moje studium' : 'Zacznij studium'}</button><button class="zw" data-c="temat">Otwórz temat</button></div>`, null, null, bezp(async e => { const c = e.target.closest('button')?.dataset.c; if (c === 'start') return juz ? doStudium(juz) : zacznijStudium(s); if (c === 'temat') { $('#okno').close(); await doTematu(l.gal); powrot = 'studium'; } }));
 }
+/* Plik ze znaczeniami słów czyta się dopiero przy pierwszym rozdzielaniu albo szukaniu. Bez niego wszystko działa po staremu. */
+let znacz = null; const znaczenia = async () => { if (!znacz) znacz = fetch('slowa.bin').then(r => { if (!r.ok) throw Error('brak'); return r.arrayBuffer(); }).catch(() => { znacz = null; return null; }); const b = await znacz; if (b && !silnik._wek) silnik.wczytajZnaczenia(b); return !!silnik._wek; };
 async function rozdziel() {
   const n = akt; if (!n || rozdziela) return; await zapisz(); if (!silnik.n.get(n.guid)?.tresc.trim()) throw Error('Najpierw coś napisz.'); rozdziela = true; document.activeElement?.blur(); const b = $('#rozdziel'); if (b) b.disabled = true;
   try {
@@ -1378,7 +1385,7 @@ async function rozdziel() {
       dymek('Claude rozdziela myśli…');
       try { const przed = wydano(); W = await aiRozloz(silnik, {tryb: 'mysl', czeka: [{guid: n.guid}], ile: 1, wpisy: [], koszt: 0}, {u: {klucz: ust.klucz, model: ust.model}, prywatne: frazy(), licz, stop: () => false, zapisz: async () => {}, postep: () => {}}); ai = wydano() - przed; } catch (e) { W = null; uwaga = ' Bez pomocy Claude: ' + e.message; }
     }
-    if (!silnik._strI) { dymek('Czytam Twoje tematy…'); await new Promise(r => setTimeout(r, 30)); } await silnik.indeksStronW();
+    if (!silnik._strI) { dymek('Czytam Twoje tematy…'); await new Promise(r => setTimeout(r, 30)); } await znaczenia(); await silnik.indeksStronW();
     const P = W && W.some(w => w.cal) ? null : await api('/api/rozdziel', {guid: n.guid}); if (W) for (const w of W) if (!w.cal && w.tekst) w.prop = [...new Set([...(w.gale || []), ...silnik.tematyMysli(w.tekst, new Map()).map(x => x.g)])].slice(0, 4);
     if (W) for (const w of W) if (w.tekst) w.nowy ||= w.gale?.length ? '' : silnik.zyciowe(w.tekst).find(x => !x.juz)?.nazwa || '';
     if (!W) W = P; else if (P?.[0]?.cal) W.unshift(P[0]); if (!W.length) throw Error('Nie widzę tu myśli do rozdzielenia.');

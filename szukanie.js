@@ -81,6 +81,9 @@ starszy_zboru starsi_zboru starszych_zboru nadzorc pasters odwiedzili_go_starsi 
 const PUSTE_Q = new Set('gdzie kiedy ktory ktora ktore ktorego ktorej ktorym jakis jakas jakies taki taka takie bylo byla byl byli jest ona ono oni one jego jej ich mu go po przed przez potem pozniej wszyscy wszystkich wszystko cala caly cale tam bo ale dopiero juz jeszcze takze rowniez chodzi szukam szukalem szukalam mysl mysli cos ktos o w z na do ze za od i a oraz albo lub gdy jak czy to ten ta tego tej tym te sie nie jeden jedna pewien pewna pewnego bardzo mial miala mieli majac zostal zostala zostali osoba osoby ludzie czlowiek jehowa jehowy jehowie historia opowiesc relacja sytuacja mowa opowiada swoj swoja swoje swojego swojej swojemu swoim swoich swoimi wtedy nawet tylko chcial chciala'.split(' '));
 const SLABE_Q = new Set('brat brata bratu bratem bracia braci siostra siostry siostre siostrze swiadek swiadkowie swiadka'.split(' '));
 const RODZAJ_Q = [[/^(doswiadczen|przezyc|przezyl)/, 'Doświadczenie'], [/^(przyklad|ilustrac|porownan)/, 'Przykład'], [/^(perl|perel)/, 'Perełka'], [/^(humor|zart|smieszn|zabawn)/, 'Humor'], [/^(przyslowi|powiedzeni|porzekad|wierszyk)/, 'Przysłowie']];
+/* Krótka przerwa na ekran i klawiaturę. Zwykły zegar przeglądarka na telefonie potrafi wydłużyć do sekundy. */
+let kanS = null; const oddechS = () => new Promise(r => { if (typeof document === 'undefined') return setTimeout(r); if (!kanS) { kanS = new MessageChannel(); kanS.L = []; kanS.port1.onmessage = () => kanS.L.shift()?.(); } kanS.L.push(r); kanS.port2.postMessage(0); });
+const SZUK_ZN = {od: .35, pot: 1.3, bl: .95, max: 9, min: 2, wsz: .3, dl: 14, kd: .02, tem: .1, prog: .6, waga: 2.5}, ZRODLO_K = /\s*\([^()]*[„”][^()]*\)\s*↗?\s*$/;
 const wzorT = p => { const cale = p.endsWith('='), q = p.replace(/=$/, ''); return new RegExp('(?:^|[^a-z0-9])' + q.replace(/ $/, '(?![a-z])').replace(/ /g, '[a-z]* ') + (cale ? '(?![a-z0-9])' : '')); };
 const TRESCI_R = TRESCI.map(L => { const s = [], w = []; for (const p of L) if (p.includes(' ')) w.push(wzorT(p)); else s.push(p.endsWith('=') ? [p.slice(0, -1), true] : [p, false]); return {s, w, p: L.map(x => x.replace(/=$/, '')).filter(x => !x.includes(' '))}; });
 
@@ -112,7 +115,7 @@ Object.assign(Silnik.prototype, {
   async grzejTresc(q, stop) {
     const {V, W} = this.spisSlow(); for (const i of new Set(this.trescQ(q).L.flatMap(t => t.i))) {
       const t = TRESCI_R[i]; if (!t.w.length || this._gt?.W === W && this._gt.M.has(i)) continue; const S = new Set(); for (const [v, L] of V) if (t.s.some(([p, c]) => c ? v === p : v.startsWith(p))) for (const l of L) S.add(l);
-      for (let j = 0, k = performance.now(); j < W.length; j++) { if (!S.has(W[j]) && t.w.some(w => w.test(W[j].n))) S.add(W[j]); if (j % 500 === 499 && performance.now() - k > 12) { await new Promise(r => setTimeout(r)); if (stop()) return false; k = performance.now(); } }
+      for (let j = 0, k = performance.now(); j < W.length; j++) { if (!S.has(W[j]) && t.w.some(w => w.test(W[j].n))) S.add(W[j]); if (j % 500 === 499 && performance.now() - k > 12) { await oddechS(); if (stop()) return false; k = performance.now(); } }
       if (this._gt?.W !== W) this._gt = {W, M: new Map()}; this._gt.M.set(i, S);
     } return !stop();
   },
@@ -128,10 +131,49 @@ Object.assign(Silnik.prototype, {
     wy.sort((a, b) => b[1] - a[1]); const prog = (wy[0]?.[1] || 0) * .68, R = []; for (const [l, p] of wy) { if (p < prog || R.length >= ile) break; if (!byl.has(l.n)) { byl.add(l.n); R.push([l, p]); } else R.push([l, p]); }
     return {W: R, pods: [...new Set(L.filter(t => t.w >= 1).flatMap(t => [...t.r, ...t.i.flatMap(i => TRESCI_R[i].p)]))].filter(x => x && x.length > 2)};
   },
+  /* Myśli z innych tematów, które pasują też tutaj. Lista powstaje przy układaniu kopii, a tu zostaje to, co nadal gdzieś jest i czego w tym temacie jeszcze nie ma. */
+  tezT(gal) {
+    const L = this.meta('tez')?.T[gal]; if (!L) return []; const M = new Map(), S = new Set(L.map(x => x[2])), tu = new Set(); for (const l of this.spisSlow().W) if (S.has(l.x)) { if (l.g === gal) tu.add(l.x); else if (!M.has(l.g + l.x)) M.set(l.g + l.x, l); }
+    return L.filter(x => !tu.has(x[2])).map(x => M.get(x[0] + x[2])).filter(Boolean).map(l => ({guid: l.st, gal: l.g, tekst: l.x, temat: this._gal.get(l.g)?.nazwa || '', pod: l.pod}));
+  },
+  /* ---- szukanie po znaczeniu słów (plik slowa.bin) ---- */
+  /* Numery znanych słów w każdej myśli. Liczy się raz, po kawałku, a potem tylko dla nowych i zmienionych myśli. */
+  *liczSlowaZ() {
+    const {W} = this.spisSlow(); if (this._szI?.W === W) return this._szI; const C = this._szC ||= new Map(), I = this._wek.i, L = []; let nr = 0;
+    for (const l of W) { if (l.g === 'w-ulubione' || l.x.length < 25 || l.x.length > 1500) continue; let k = C.get(l.x); if (!k) { if (++nr % 40 === 0) yield; const S = new Set(); for (const t of slowaPL(l.x.replace(ZRODLO_K, ''))) { const i = I.get(t); if (i !== undefined) S.add(i); } C.set(l.x, k = Int32Array.from(S)); } L.push([l, k]); }
+    return this._szI = {W, L};
+  },
+  async slowaZ(stop = () => false, ile = 12) { const g = this.liczSlowaZ(); for (;;) { const k = performance.now() + ile; while (performance.now() < k) if (g.next().done) return true; await oddechS(); if (stop()) return false; } },
+  /* Każde wpisane słowo: jak bliskie znaczeniem jest mu każde znane słowo, i ile waży (rzadkie więcej). */
+  pytZ(q) {
+    const Z = this._wek, U = SZUK_ZN; if (!Z) return null; if (this._pz?.q === q && this._pz.Z === Z) return this._pz; const Q = new Map();
+    for (const w of q.toLowerCase().match(/[\p{L}]{3,}/gu) || []) { const n = normS(w); if (PUSTE_Q.has(n)) continue; const t = slowaPL(w)[0], i = t && (Z.i.get(t) ?? Z.bz.get(normS(t))); if (i !== undefined && t) Q.set(i, SLABE_Q.has(n) ? .25 : 1); }
+    const T = [], {dim, v, w: wg} = Z, n = Z.sl.length; let suma = 0;
+    for (const [a, waga] of Q) {
+      const oa = a * dim, B = new Float32Array(n); let qa = 0; for (let d = 0; d < dim; d++) qa += v[oa + d] ** 2;
+      for (let i = 0; i < n; i++) { let s = 0, o = i * dim; for (let d = 0; d < dim; d++) s += v[oa + d] * v[o + d]; const c = s / qa; B[i] = c <= U.od ? 0 : ((c - U.od) / (1 - U.od)) ** U.pot * U.bl; } B[a] = 1;
+      const w = waga * Math.min(U.max, -Math.log(Math.max(1e-6, (255 / wg[a] - 1) / 2000 + 2e-5)) - U.min); if (w > 0) { T.push([B, w]); suma += w; }
+    }
+    return this._pz = {q, Z, T, suma};
+  },
+  /* Myśl dostaje za każde wpisane słowo najlepszą bliskość spośród swoich słów. k: numery słów myśli. */
+  ocenaZ({T, suma}, k) { const U = SZUK_ZN; let s = 0, m = 1; for (const [B, w] of T) { let x = 0; for (let i = 0; i < k.length; i++) if (B[k[i]] > x) x = B[k[i]]; s += w * x; if (x < m) m = x; } return s / suma * (1 + U.wsz * m) / (1 + Math.max(0, k.length - U.dl) * U.kd); },
+  numeryZ(t) { const I = this._wek.i; return [...new Set(slowaPL(t))].map(x => I.get(x)).filter(x => x !== undefined); },
+  szukajZnaczen(q, gal, bez = new Set(), ile = 40) {
+    const P = this.pytZ(q), U = SZUK_ZN; if (!P?.T?.length) return []; let I; for (const g = this.liczSlowaZ(); ;) { const x = g.next(); if (x.done) { I = x.value; break; } }
+    const N = new Map(), wy = []; for (const [l, k] of I.L) { if (gal && l.g !== gal || bez.has(l.n)) continue; let s = this.ocenaZ(P, k); if (s < .3) continue; const kn = l.g + '|' + l.pod; let z = N.get(kn); if (z === undefined) { z = 0; const L = this.numeryZ((this._gal.get(l.g)?.nazwa || '') + ' ' + l.pod); for (const [B, w] of P.T) { let x = 0; for (const i of L) if (B[i] > x) x = B[i]; z += w * x; } N.set(kn, z = U.tem * z / P.suma); } wy.push([l, s + z, k]); }
+    wy.sort((x, y) => y[1] - x[1]); const prog = Math.max(.42, (wy[0]?.[1] || 0) * U.prog), R = [], M = new Set(); for (const x of wy) { if (x[1] < prog) break; if (!M.has(x[0].n)) { if (M.size >= ile) break; M.add(x[0].n); } R.push(x); } return R;
+  },
+  /* Oba sposoby razem: wygrywa myśl, która jest wysoko na obu listach. Oddaje też słowa do podkreślenia. */
+  sensRazem(q, gal, bez, ile) {
+    const a = this.szukajSensu(q, gal, bez, ile), b = this.szukajZnaczen(q, gal, bez, ile); if (!b.length) return a; const O = new Map(), L = new Map(), dod = (W, waga) => { let i = -1; const byl = new Set(); for (const [l] of W) { if (!byl.has(l.n)) { byl.add(l.n); i++; } const x = L.get(l.n); if (x) { if (!x.includes(l)) x.push(l); } else L.set(l.n, [l]); if (byl.size === i + 1 && !O.get(l.n)?.has(waga)) (O.get(l.n) || O.set(l.n, new Map()).get(l.n)).set(waga, 1 / (8 + i)); } };
+    dod(a.W, 1); dod(b, SZUK_ZN.waga); const wy = [...O].map(([n, M]) => [n, [...M].reduce((s, [w, x]) => s + w * x, 0)]).sort((x, y) => y[1] - x[1]).slice(0, ile), pods = new Set(), P = this.pytZ(q), Z = this._wek; for (const [, , k] of b.slice(0, 40)) for (const [B] of P.T) { let x = .5, n = -1; for (const i of k) if (B[i] > x) { x = B[i]; n = i; } if (n >= 0) pods.add(normS(Z.sl[n])); }
+    return {W: wy.flatMap(([n, p]) => L.get(n).map(l => [l, p])), pods: [...new Set([...a.pods, ...pods])]};
+  },
   /* Do pola „Szukaj”: myśli, które mówią o tym samym innymi słowami. Liczy się osobno, po krótkiej przerwie w pisaniu, żeby pole nie zwalniało. */
   szukajInaczej(q, gal, w) {
     if (/["„”]/.test(q) || /\d\s*$/.test(q) || w.popr && slowa(q).length < 2 || (w.T || []).length < 2 && w.mysli.length > 9) return {sens: [], podsS: []};
-    const s = this.szukajSensu(q, gal, new Set((w.luzne ? [] : [...w.mysli, ...(w.czesc || [])]).map(m => normS(m.tekst))), 30), M = new Map(), naz = g => ({id: g, nazwa: this._gal.get(g)?.nazwa || '', strona: this.stronaT(g)});
+    const s = this.sensRazem(q, gal, new Set((w.luzne ? [] : [...w.mysli, ...(w.czesc || [])]).map(m => normS(m.tekst))), 30), M = new Map(), naz = g => ({id: g, nazwa: this._gal.get(g)?.nazwa || '', strona: this.stronaT(g)});
     for (const [l, p] of s.W) { const x = M.get(l.n); if (x) { if (x.temat.id !== l.g && !x.tez.some(t => t.id === l.g)) x.tez.push(naz(l.g)); } else M.set(l.n, {guid: l.st, gal: l.g, tekst: l.x, sekcja: l.sek, pod: l.pod, p, tez: [], temat: naz(l.g)}); }
     const sens = [...M.values()]; return {sens, podsS: s.pods, ...(gal ? {} : {tematy: this.tematyDo(w.T, [...(w.luzne ? [] : w.mysli), ...sens, ...(w.czesc || [])])})};
   },

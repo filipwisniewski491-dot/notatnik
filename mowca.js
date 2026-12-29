@@ -65,9 +65,10 @@ function podpowiedzMowe(k) {
   const jest = jakoTekst(mowa.html), P = [...mowa.P].sort((a, b) => !!b.ogolny - !!a.ogolny), W = P.flatMap(p => p.prop).filter(m => !m.blisko && !jest.includes(m.tekst) && m.tekst.length < (m.rodzaj === 'Historia' ? 700 : 420)), nazwa = k === 'wst' ? WST : ZAK;
   const ocena = k === 'wst' ? m => ['Przykład', 'Doświadczenie', 'Historia', 'Przysłowie', 'Ciekawostka', 'Porównanie'].includes(m.rodzaj) * 2 + /\?/.test(m.tekst) * 2 : m => /\b(chc[eę]|postan|możesz|możemy|spróbuj|zastan|pamięta|warto|bądź|nie bój|Jehowa (da|pomo|chce|widzi|ceni))/i.test(m.tekst) * 2 + (m.rodzaj === 'Perełka' || m.rodzaj === 'Werset');
   const L = W.map((m, i) => [m, ocena(m) - i / 60]).filter(x => x[1] > .3).sort((a, b) => b[1] - a[1]).slice(0, 10).map(x => x[0]);
-  okno(`<h2>${k === 'wst' ? 'Na początek' : 'Na koniec'}</h2>${L.length ? `<p>Stuknij myśl, a dopiszę ją do ${k === 'wst' ? 'wstępu' : 'zakończenia'}.</p><div class="wyb">${L.map((m, i) => `<button data-i="${i}">${esc(m.tekst)}<small>${esc(m.rodzaj + ' · ' + m.temat)}</small></button>`).join('')}</div>` : '<p>Nie mam nic, co by tu pasowało. Napisz własnymi słowami.</p>'}`, null, null, bezp(async e => {
-    const m = L[e.target.closest('[data-i]')?.dataset.i]; if (!m) return; $('#okno').close();
-    await wKartkeZapisz(d => { let h = [...d.children].find(x => x.nodeName === 'H2' && x.textContent.trim() === nazwa); if (!h) { h = document.createElement('h2'); h.textContent = nazwa; const rob = [...d.children].find(x => x.nodeName === 'H2' && x.textContent.trim() === ROBOCZE); k === 'wst' ? d.prepend(h) : rob ? rob.before(h) : d.append(h); } wstawBlok(d, h, m.tekst); });
+  const PA = silnik.paryMowy(jest, mowa.tytul || ''), ma = i => jest.includes(PA[i].para[0]), dod = (d, nazwa, wst, t) => { if (d.textContent.includes(t)) return; let h = [...d.children].find(x => x.nodeName === 'H2' && x.textContent.trim() === nazwa); if (!h) { h = document.createElement('h2'); h.textContent = nazwa; const rob = [...d.children].find(x => x.nodeName === 'H2' && x.textContent.trim() === ROBOCZE); wst ? d.prepend(h) : rob ? rob.before(h) : d.append(h); } wstawBlok(d, h, t); };
+  okno(`<h2>${k === 'wst' ? 'Na początek' : 'Na koniec'}</h2>${PA.length ? `<h3>Gotowy wstęp i zakończenie</h3><p class="male">Stuknij, a dopiszę jedno i drugie. Zakończenie wraca do wstępu. To propozycja, nie z publikacji.</p><div class="wyb par">${PA.map((x, i) => `<button data-p="${i}"><b>${esc(x.t)}</b>${ma(i) ? '' : `<span>${esc(x.para[0])}</span>`}<span><i>Na koniec:</i> ${esc(x.para[1])}</span><small>${esc(x.b.map(b => b[0]).join('; '))}</small></button>`).join('')}</div>` : ''}${L.length ? `<h3>Z Twoich notatek</h3><p class="male">Stuknij myśl, a dopiszę ją do ${k === 'wst' ? 'wstępu' : 'zakończenia'}.</p><div class="wyb">${L.map((m, i) => `<button data-i="${i}">${esc(m.tekst)}<small>${esc(m.rodzaj + ' · ' + m.temat)}</small></button>`).join('')}</div>` : PA.length ? '' : '<p>Nie mam nic, co by tu pasowało. Napisz własnymi słowami.</p>'}`, null, null, bezp(async e => {
+    const x = e.target.closest('[data-i],[data-p]')?.dataset; if (!x) return; $('#okno').close();
+    await wKartkeZapisz(d => { if (x.i) return dod(d, nazwa, k === 'wst', L[x.i].tekst); const [w, z] = PA[x.p].para; dod(d, WST, true, w); dod(d, ZAK, false, z); });
   }));
 }
 async function wersetyMowy(html) {
@@ -131,13 +132,14 @@ function wyglos({tytul, html, klucz}) {
 }
 
 /* ---- wygłoszone przemówienia ---- */
-const polaWygl = x => `<label class="pw">Kiedy<input id="wg-k" type="date" value="${esc(x.kiedy || '')}"></label><label class="pw">Gdzie<input id="wg-g" placeholder="Na przykład nazwa zboru" value="${esc(x.gdzie || '')}" autocorrect="off"></label>`;
+const polaWygl = x => `<label class="pw">Kiedy<input id="wg-k" type="date" value="${esc(x.kiedy || '')}"></label><label class="pw">Gdzie<input id="wg-g" list="zborL" placeholder="Na przykład nazwa zboru" value="${esc(x.gdzie || (x.kiedy && wizT()?.zbor) || '')}" autocorrect="off"></label>${zborLista()}`;
 const czytajWygl = () => { const kiedy = $('#wg-k').value; if (!kiedy) throw Error('Wpisz datę.'); return {kiedy, gdzie: $('#wg-g').value.trim()}; };
 const opisWygl = w => [data(w.kiedy + 'T12:00:00'), w.gdzie].filter(Boolean).join(', ');
 let padloC = null;
 function padlo(tekst) {
-  const L = silnik.meta('wyglosz') || []; if (padloC?.L !== L) { const M = new Map(); for (const w of [...L].filter(w => !w.usun).sort((a, b) => a.kiedy < b.kiedy ? -1 : 1)) for (const t of w.mysli || []) M.set(normS(t), w); padloC = {L, M}; }
-  const w = padloC.M.size && padloC.M.get(normS(tekst)); return w ? `<small class="padlo">Padło: ${esc(opisWygl(w))}</small>` : '';
+  const L = silnik.meta('wyglosz') || []; if (padloC?.L !== L) { const M = new Map(); for (const w of [...L].filter(w => !w.usun).sort((a, b) => a.kiedy < b.kiedy ? -1 : 1)) for (const t of w.mysli || []) { const k = normS(t); (M.get(k) || M.set(k, []).get(k)).push(w); } padloC = {L, M}; }
+  const W = padloC.M.size && padloC.M.get(normS(tekst)); if (!W) return ''; const z = zborN(wizT()?.zbor), w = z ? W.findLast(x => zborN(x.gdzie) === z) : W.at(-1);
+  return w ? `<small class="padlo">${z ? 'Padło w tym zborze' : 'Padło'}: ${esc(z ? data(w.kiedy + 'T12:00:00') : opisWygl(w))}</small>` : '';
 }
 const wygloszH = () => { const L = silnik.wygloszone(); return `<h2>Wygłoszone</h2>${L.length ? L.slice(0, ileMow > 100 ? 1e4 : 4).map(w => `<button class="wiersz" data-wg="${esc(w.id)}"><span><b>${esc(w.tytul)}</b><small>${esc([opisWygl(w), w.czas ? zegar(w.czas) : ''].filter(Boolean).join(' · '))}</small></span><i>›</i></button>`).join('') : ''}<div class="mo2"><button class="link" data-wg="+">Dopisz wygłoszone wcześniej</button><label class="link plikM">Wczytaj przemówienie z pliku<input type="file" id="mo-w2" accept=".zip,application/zip"></label></div>`; };
 function pokazWygl(id) {
