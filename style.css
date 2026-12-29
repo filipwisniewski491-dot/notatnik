@@ -379,3 +379,9 @@ dialog .wyb button:not(.nowyT){padding:12px 0;border-bottom:1px solid var(--lin)
 #czeka{position:fixed;top:40%;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;pointer-events:none}@media(min-width:701px) and (max-width:1050px){body.gotowe:not(.nota,.ekran):has(#tresc) #nowa2{right:auto;left:266px}}
 
 .por h2.grupa,.grupa{margin:22px 0 8px;color:var(--akc)}.dzialy .dt{border-top:1px solid var(--lin)}.dnag+.dt{border-top:0}
+
+/* Drugie menu na stronie Tematy, karty myśli z sercem i koszem. */
+.por.drz .men2{margin:44px 0 4px;font-size:25px;letter-spacing:-.01em;color:var(--ink)}#ro-q{width:100%}.rdz [role=status]{margin:10px 0}.rodz{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:8px;margin:4px 0 8px}.rodz button{display:flex;flex-direction:column;justify-content:center;gap:2px;text-align:left;background:var(--lista);border-radius:14px;min-height:62px;padding:10px 14px;line-height:1.25}.rodz b{font-weight:600;font-size:15.5px}.rodz small{color:var(--sz);font-size:13px}@media(hover:hover){.rodz button:hover{background:var(--et)}}
+.mwk{background:var(--lista);border:1px solid var(--lin);border-radius:14px;margin:0 0 12px;display:flex;flex-direction:column}.tmt .mwk>.mw{background:none;border:0;margin:0;padding:15px 18px 4px;flex:1;border-radius:14px}.mwa{display:flex;justify-content:flex-end;gap:6px;padding:0 8px 4px}.mwa .znak svg{width:21px;height:21px}.mwa .zw{min-height:44px;margin:4px 6px 8px}#ro-g{width:100%;margin:8px 0 4px;min-height:46px}.tmt>.znaki{margin:4px 0 12px}
+@media(min-width:1051px) and (min-height:481px){.tmt .mwk{margin:0}.rodz{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))}}
+.tmt:is(.rdz,.ulb,.usn){padding-left:0}

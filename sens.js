@@ -183,7 +183,7 @@ Object.assign(Silnik.prototype, {
   },
   /* Wydarzenia i życiorysy mają zdania o tym, do czego się nadają. Według nich program je dobiera, a do kartki trafia sama historia. */
   doUzycia(Z, wer) {
-    const WD = this.meta('wydarzenia')?.T || []; if (Z.uz?.WD === WD) return Z.uz; const nr = new Map(Z.G.map((g, i) => [g, i])), z = Z.G.map(g => this._gal.get(g)?.pien === 'zyc'), L = [];
+    const WD = this.zbiorT('wydarzenia'); if (Z.uz?.WD === WD) return Z.uz; const nr = new Map(Z.G.map((g, i) => [g, i])), z = Z.G.map(g => this._gal.get(g)?.pien === 'zyc'), L = [];
     const bez = v => { let d = 0; const w = v.slice(); for (let i = 0; i < w.length; i++) { if (z[i]) w[i] = 0; d += w[i] * w[i]; } d = Math.sqrt(d) || 1; for (let i = 0; i < w.length; i++) w[i] /= d; return w; };
     const dod = (u, S, Sg) => L.push({...u, x: {S, Sg}, vb: bez(Z.wek([...[...S].map(s => [s, 1]), ...[...Sg].map(s => [s, .7])]))});
     for (const e of WD) { const V = e.b.flatMap(([, b, c, W]) => W.map(w => [b, c, w].join())), txt = e.o.join(' '); for (const [g, o] of e.u) if (nr.has(g)) dod({r: 'Wydarzenie', id: e.id, nz: e.t, g, gi: nr.get(g), naz: this._gal.get(g).nazwa, o, txt, V}, new Set(slowaT(o).keys()), new Set([...Z.naz[nr.get(g)], ...slowaT(e.t).keys()])); }
@@ -204,7 +204,7 @@ Object.assign(Silnik.prototype, {
   },
   /* Skarbiec: do podanego tekstu dobiera ciekawostki, porównania, humor i przysłowia. Liczą się tematy, do których są przypięte, zdanie o zastosowaniu i wersety. */
   skarbDo(Z) {
-    const D = this.meta('skarbiec')?.T || []; if (Z.sk?.D === D) return Z.sk.L; const nr = new Map(Z.G.map((g, i) => [g, i])), L = [];
+    const D = this.zbiorT('skarbiec'); if (Z.sk?.D === D) return Z.sk.L; const nr = new Map(Z.G.map((g, i) => [g, i])), L = [];
     for (const e of D) { const fig = e.r === 'Figura', V = new Set(e.b.flatMap(([, b, c, W]) => W.map(w => [b, c, w].join()))), Vr = new Set(e.b.map(([, b, c]) => b + ',' + c)), txt = fig ? '' : e.o.join(' '), wsz = new Set(slowaT(fig ? '' : txt + ' ' + e.t).keys());
       for (const [G, o] of e.u) { if (fig && /^Wzór/.test(o)) continue; const I = G.filter(g => nr.has(g)).map(g => nr.get(g)); if (!I.length) continue; const S = new Set(slowaT(o || txt).keys()), Sg = new Set([...I.flatMap(i => Z.naz[i]), ...wsz]); L.push({e, I, o, S, Sg, V, Vr, vb: Z.wek([...[...S].map(s => [s, 1]), ...[...wsz].map(s => [s, .5])], v => { let m = 1; for (const x of v) if (x > m) m = x; for (const i of I) v[i] += m * .8; }), txt: (o ? (txt + ' ' + o).trim() : txt) + (e.r === 'Opowiastka' ? ' (historia wymyślona, nie z publikacji)' : '')}); } }
     Z.sk = {D, L}; return L;
@@ -225,7 +225,7 @@ Object.assign(Silnik.prototype, {
   },
   /* Gotowe pary: wstęp i zakończenie, które do niego wraca. */
   paryMowy(tekst, tytul) {
-    const D = new Map((this.meta('skarbiec')?.T || []).filter(x => x.para).map(x => [x.id, x])); if (!D.size) return [];
+    const D = new Map(this.zbiorT('skarbiec').filter(x => x.para).map(x => [x.id, x])); if (!D.size) return [];
     const Z = Object.fromEntries(['Ciekawostka', 'Słowo', 'Porównanie', 'Humor', 'Historia', 'Opowiastka', 'Przysłowie', 'Figura', 'Dla dzieci'].map(k => [k, 0]));
     const L = this.pomysly([{n: tytul, t: tekst.slice(0, 3000)}], tytul, {razem: 6, rodz: {...Z, 'Wstęp': 6}})[0].map(m => D.get(m.sk)), byl = [...D.values()].filter(x => tekst.includes(x.para[0]));
     return [...new Set([...byl, ...L])];

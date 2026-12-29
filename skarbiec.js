@@ -3,7 +3,7 @@
    Treść jest tylko w notatkach (meta „skarbiec”), tu jest sam ekran. */
 const SKR = [['Ciekawostka', 'Ciekawostki'], ['Słowo', 'Greka i hebrajski'], ['Porównanie', 'Porównania'], ['Humor', 'Humor'], ['Historia', 'Historie'], ['Opowiastka', 'Opowiastki'], ['Przysłowie', 'Przysłowia'], ['Figura', 'Figury mowy'], ['Wstęp', 'Wstępy i zakończenia'], ['Dla dzieci', 'Dla dzieci i młodych']];
 let skZ = {q: '', f: '', r: '', gal: '', id: '', y: 0, ile: 40, skad: ''};
-const skD = () => silnik.meta('skarbiec')?.T || [];
+const skD = () => silnik.zbiorT('skarbiec');
 const skT = gal => skD().filter(x => x.u.some(([G]) => G.includes(gal)));
 const SK_POD = {'Wstęp': 'Wstęp i pasujące do niego zakończenie to propozycja, nie z publikacji.', 'Dla dzieci': 'Pomysł i wniosek to propozycja, nie z publikacji. Pokaż to najpierw samemu sobie, a przy dzieciach bądź obok.', Historia: 'Fakty pochodzą z podanych artykułów. Zastosowanie i wersety to propozycja, nie z publikacji.', Opowiastka: 'Opowiadanie wymyślone jako ilustracja. To propozycja, nie z publikacji.', 'Słowo': 'Znaczenie słowa jest z podanego hasła. Wniosek i dobór wersetów to propozycja, nie z publikacji.', Figura: 'Gotowe zdania i wzory to propozycja, nie z publikacji. Zdania „o mnie” powiedz tylko wtedy, gdy są prawdziwe.', Ciekawostka: 'Fakt pochodzi z podanego źródła. Zastosowanie i wersety to propozycja, nie z publikacji.'};
 async function skarbiecEkran(nowe) {
@@ -27,13 +27,13 @@ async function skarbiecEkran(nowe) {
 }
 async function skarbEkran(t) {
   const W = t.b.map(wersetSt), T = await Promise.all(W.map(w => trescWersetu(w).catch(() => ''))), zg = skZ.gal, U = t.u.map(([G, o]) => [G.filter(temat), o]).filter(([G]) => G.length).sort((a, b) => b[0].includes(zg) - a[0].includes(zg));
-  await ekran('skarbiec', `<div class="por pot wyd skb"><button class="link" data-c="wroc">‹ ${skZ.prosto ? 'Temat' : 'Skarbiec'}</button><h1>${esc(t.t)}</h1><p class="male">${esc(t.k || SKR.find(x => x[0] === t.r)?.[1] || '')}</p>${znakiH(t.id)}
+  await ekran('skarbiec', `<div class="por pot wyd skb"><button class="link" data-c="wroc">‹ ${skZ.skad === 'rodz' || skZ.skad === 'ulubione' ? 'Wróć' : skZ.prosto ? 'Temat' : 'Skarbiec'}</button><h1>${esc(t.t)}</h1><p class="male">${esc(t.k || SKR.find(x => x[0] === t.r)?.[1] || '')}</p>${znakiH(t.id)}
     ${t.o.map(p => `<p>${esc(p)}</p>`).join('')}${t.z.length ? `<p class="male">${t.z.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('<br>')}</p>` : ''}
     <h2>${t.r === 'Figura' ? 'Przykłady' : t.r === 'Wstęp' ? 'Do tematu' : 'Do czego użyć'}</h2>${U.map(([G, o]) => `<article>${o ? `<p>${esc(o)}</p>` : ''}<div class="mo2 tem">${G.map(g => `<button class="prop" data-t="${esc(g)}">${esc(temat(g).nazwa)}</button>`).join('')}</div></article>`).join('')}
     ${W.length ? `<h2>Wersety</h2>${W.map((w, i) => `<article><button class="wl" data-wi="${i}">${esc(w.nazwa)}</button>${T[i]}</article>`).join('')}` : ''}
     <button class="zw szer" data-c="kopiuj">Kopiuj</button><p class="male">${SK_POD[t.r] || 'To propozycja, nie z publikacji.'}</p></div>`);
   $('.skb').onclick = bezp(async e => {
-    const x = e.target.closest('button')?.dataset; if (!x || x.znak) return; if (x.wi) return pokazWerset(W[x.wi]); if (x.c === 'wroc') { skZ.id = ''; return skZ.prosto ? tematEkran() : skarbiecEkran(); }
+    const x = e.target.closest('button')?.dataset; if (!x || x.znak) return; if (x.wi) return pokazWerset(W[x.wi]); if (x.c === 'wroc') { if (skZ.skad === 'rodz' || skZ.skad === 'ulubione') return EKRANY[skZ.skad](); if (skZ.skad === 'drzewo') return wrocGora(); skZ.id = ''; return skZ.prosto ? tematEkran() : skarbiecEkran(); }
     if (x.c === 'kopiuj') { await navigator.clipboard.writeText([t.t, '', ...t.o, ...U.map(u => u[1]).filter(Boolean), '', W.map(w => w.nazwa).join('; '), ...t.z.map(q => q.join(' '))].join('\n')); return dymek('Skopiowano'); }
     if (x.t) return temat(x.t).strona ? tematEkran({gal: x.t, skad: 'skarb'}) : doTematu(x.t);
   });

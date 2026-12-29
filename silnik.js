@@ -167,9 +167,20 @@ class Silnik {
     for (const [g, b] of this.D.bogata) { const e = this.D.edycja.get(g); if (e && b.tekst === e.tresc) b.tekst = e.tresc; }  // jeden napis w pamięci zamiast dwóch takich samych
     const [b, d] = await baza; if (SQL) this.SQL = await SQL; if (b) { this.baza = b; this.raw = this.czytajBaze(d, true); this.zbuduj(); }
   }
-  ust(m, k, v) { if (m === 'bogata') v = Bogata.z(v); v === undefined ? this.D[m].delete(k) : this.D[m].set(k, v); this.op.set(m + '/' + k, v); }
+  ust(m, k, v) { if (m === 'bogata') v = Bogata.z(v); if (m === 'przejrzane' && String(k).startsWith('usm:')) this.usmZmiana(v || this.D[m].get(k)); v === undefined ? this.D[m].delete(k) : this.D[m].set(k, v); this.op.set(m + '/' + k, v); }
   meta(k) { return this.D.meta.get(k); }
   znak(k, id) { return this.D.przejrzane.has(k + ':' + id); }
+  /* Myśli z sercem (ulm) i usunięte (usm). Usunięta myśl znika z tematów, liczników i szukania, a tekst strony zostaje, żeby dało się ją przywrócić. */
+  static kluczM(n) { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < n.length; i++) { const k = n.charCodeAt(i); a = Math.imul(a ^ k, 2654435761); b = Math.imul(b ^ k, 1597334677); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); }
+  mysl(k, n) { return !!this.D.przejrzane.get(k + ':' + Silnik.kluczM(n))?.tak; }
+  usm() { if (!this._us) { this._us = {n: new Set(), id: new Set()}; for (const [k, v] of this.D.przejrzane) if (typeof k === 'string' && k.startsWith('usm:') && v?.tak) v.id ? this._us.id.add(v.id) : this._us.n.add(v.n); } return this._us; }
+  usmMa(n) { return this.usm().n.has(n); }
+  usmIle() { const u = this.usm(); return u.n.size + u.id.size; }
+  usunieteM() { return [...this.D.przejrzane].filter(([k, v]) => String(k).startsWith('usm:') && v?.tak).map(x => x[1]).sort((a, b) => a.kiedy < b.kiedy ? 1 : -1); }
+  get usmWer() { return this._usW || 0; }
+  usmZmiana(v) { this._us = null; this._usW = (this._usW || 0) + 1; this._sW = null; if (v?.n && !v.id) { let ile = 0; for (const [g, c] of this._ssz || []) if (c.t && (v.x && c.t.includes(v.x) || c.L.some(l => l.n === v.n))) { ile++; this._ssz.delete(g); this._lic?.delete(g); } if (!ile) { this._ssz?.clear(); this._lic?.clear(); } } }
+  /* Skarbiec i wydarzenia bez usuniętych pozycji. Ta sama lista wraca, dopóki nic się nie zmieni. */
+  zbiorT(k) { const T = this.meta(k)?.T; if (!T) return []; const S = this._sW ||= {}; if (S[k]?.T !== T) { const id = this.usm().id; S[k] = {T, L: id.size ? T.filter(x => !id.has(x.id)) : T}; } return S[k].L; }
   async utrwal() { const op = this.op, pl = this.pliki; if (!op.size && !Object.keys(pl).length) return; this.op = new Map(); this.pliki = {}; try { await this.mag.pisz(op, pl); } catch (e) { this.op = new Map([...op, ...this.op]); this.pliki = {...pl, ...this.pliki}; throw Error('Nie udało się zapisać w pamięci urządzenia: ' + (e?.message || e)); } }
 
   /* ---- odczyt kopii JW Library ---- */
@@ -467,7 +478,7 @@ class Silnik {
     this.zbuduj(); for (const [k, e] of T('etyk')) if (!this.D.etyk.has(k)) this.tag(e.guid, e.nazwa, !!e.dodana);
     for (const [t] of T('etyk_usun')) if (this.raw.tagi.has(t)) this.ust('etyk_usun', t, 1);
     for (const [g, b] of T('bogata')) { const n = this.n.get(g), my = this.D.bogata.get(g); if (n && b.tekst === n.tresc && my?.tekst !== n.tresc) this.ust('bogata', g, b); }
-    for (const m of ['przypiete', 'dzial', 'historia', 'galezie', 'galaz', 'przejrzane', 'temat', 'etgal', 'wyklady']) for (const [k, v] of T(m)) if (!this.D[m].has(k) || m === 'przejrzane' && /^(zbm|wiz):/.test(k) && czas(v.kiedy) > czas(this.D[m].get(k).kiedy)) this.ust(m, k, v);
+    for (const m of ['przypiete', 'dzial', 'historia', 'galezie', 'galaz', 'przejrzane', 'temat', 'etgal', 'wyklady']) for (const [k, v] of T(m)) if (!this.D[m].has(k) || m === 'przejrzane' && /^(zbm|wiz|ulm|usm):/.test(k) && czas(v.kiedy) > czas(this.D[m].get(k).kiedy)) this.ust(m, k, v);
     for (const [k, v] of T('szkice')) if ((this.D.szkice.get(k)?.wersja || '') <= (v.wersja || '')) this.ust('szkice', k, v);
     // Dwie strony tego samego tematu z dwóch urządzeń: zostaje jedna, brakujące myśli dopisze ekran.
     for (const [gal, g] of T('temat')) { const my = this.D.temat.get(gal); if (my === g || !this.n.has(g)) continue; if (!this.n.has(my)) this.ust('temat', gal, g); else { this._sklej?.push({guid: my, tresc: this.n.get(g).tresc, html: this.htmlDo(g, this.n.get(g).tresc)}); this.usun(g); } }
@@ -532,6 +543,7 @@ class Silnik {
     const g = d.guid, n = this.n.get(g);
     switch (co) {
       case 'zapisz': { if (!n) throw Error('Nie ma takiej notatki.');
+        if (this.usm().n.size && n.tresc !== d.tresc) { const kl = l => normS(l).replace(/[^\p{L}\d]/gu, ''), byl = new Map(); for (const l of n.tresc.split('\n')) byl.set(kl(l), (byl.get(kl(l)) || 0) + 1); for (const l of d.tresc.split('\n')) { const i = byl.get(kl(l)) || 0; if (i) { byl.set(kl(l), i - 1); continue; } const x = normS(l.replace(/^[•☐☑\s]+/, '').trim()); if (this.usmMa(x)) { const k = 'usm:' + Silnik.kluczM(x); this.ust('przejrzane', k, {...this.D.przejrzane.get(k), tak: false, kiedy: teraz()}); } } }  // myśl wpisana od nowa wraca
         if (n.tytul !== d.tytul || n.tresc !== d.tresc) { const ost = Math.max(0, ...[...this.D.historia.values()].filter(h => h.guid === g).map(h => czas(h.kiedy))); if ((n.nt || n.nc) && Date.now() - ost > 6e5) this.doHistorii(g, n.tytul, n.tresc, 'przed edycją'); this.dziennik(g, {tytul: d.tytul, tresc: d.tresc, usunieta: 0}); this.wstaw(g, d.tytul, d.tresc, this.D.edycja.get(g).zmieniono, n.utworzono, n.ref, n.tagi); }
         this.ust('bogata', g, {html: d.html, tekst: d.tresc}); return {wersety: wersety(d.tytul + '\n' + d.tresc), zmieniono: this.n.get(g).zmieniono}; }
       case 'studium_stan': return this.studium_stan(d);
@@ -543,6 +555,7 @@ class Silnik {
       case 'nowa': { const x = guid(), t = teraz(); this.wstaw(x, d.tytul || '', d.tresc || '', t, t, null, new Set()); this.dziennik(x, {}); if (d.html) this.ust('bogata', x, {html: d.html, tekst: d.tresc}); for (const e of d.tagi || []) this.tag(x, e, true); return {guid: x}; }
       case 'tag': return void this.tag(g, d.dodaj ? d.nazwa.trim() : d.nazwa, d.dodaj);
       case 'tag_wielu': for (const x of d.guidy) this.tag(x, d.nazwa.trim(), true); return;
+      case 'mysl_znak': return void this.ust('przejrzane', `${d.k}:${d.id ? '#' + d.id : Silnik.kluczM(d.n)}`, {kiedy: teraz(), tak: !!d.tak, x: d.x, n: d.n, g: d.g, ...(d.id ? {id: d.id} : {})});
       case 'znak': return void this.ust('przejrzane', d.k + ':' + d.id, d.tak ? d.k === 'obs' ? Date.now() : 1 : undefined);  // czyt = przeczytany życiorys, ulub = ulubiony
       case 'przypnij': return void this.ust('przypiete', g, d.tak ? 1 : undefined);
       case 'stare': return this.stare(d.co);

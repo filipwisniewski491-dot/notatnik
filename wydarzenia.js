@@ -1,7 +1,7 @@
 'use strict';
 /* Prawdziwe wydarzenia do przemówień: lista, a każde wydarzenie na osobnej stronie. Treść jest tylko w notatkach (meta „wydarzenia”), tu jest sam ekran. */
 let wydZ = {q: '', f: '', gal: '', id: '', y: 0, skad: ''};
-const wydD = () => silnik.meta('wydarzenia')?.T || [];
+const wydD = () => silnik.zbiorT('wydarzenia');
 const wydT = gal => wydD().filter(x => x.u.some(([g]) => g === gal));
 const wydZnak = (k, x) => silnik.znak(k, x.id);
 async function wydarzeniaEkran(nowe) {
@@ -24,13 +24,13 @@ async function wydarzeniaEkran(nowe) {
 }
 async function wydarzenieEkran(t) {
   const W = t.b.map(wersetSt), T = await Promise.all(W.map(w => trescWersetu(w).catch(() => ''))), U = t.u.filter(([g]) => temat(g)), zg = wydZ.gal; if (zg) U.sort((a, b) => (b[0] === zg) - (a[0] === zg));
-  await ekran('wydarzenia', `<div class="por pot wyd"><button class="link" data-c="wroc">‹ ${wydZ.prosto ? 'Temat' : 'Wydarzenia'}</button><h1>${esc(t.t)}</h1><p class="male">${esc(t.kiedy)}</p>${znakiH(t.id)}
+  await ekran('wydarzenia', `<div class="por pot wyd"><button class="link" data-c="wroc">‹ ${wydZ.skad === 'rodz' || wydZ.skad === 'ulubione' ? 'Wróć' : wydZ.prosto ? 'Temat' : 'Wydarzenia'}</button><h1>${esc(t.t)}</h1><p class="male">${esc(t.kiedy)}</p>${znakiH(t.id)}
     ${t.o.map(p => `<p>${esc(p)}</p>`).join('')}<p class="male">${t.z.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('<br>')}</p>
     <h2>Do czego użyć</h2>${U.map(([g, o]) => `<article><button class="wl" data-t="${esc(g)}">${esc(temat(g).nazwa)}</button><p>${esc(o)}</p></article>`).join('')}
     <h2>Wersety</h2>${W.map((w, i) => `<article><button class="wl" data-wi="${i}">${esc(w.nazwa)}</button>${T[i]}</article>`).join('')}
     <button class="zw szer" data-c="kopiuj">Kopiuj opowiadanie</button><p class="male">Fakty pochodzą z podanych artykułów. Zastosowanie i dobór wersetów to propozycja, nie z publikacji.</p></div>`);
   $('.wyd').onclick = bezp(async e => {
-    const x = e.target.closest('button')?.dataset; if (!x || x.znak) return; if (x.wi) return pokazWerset(W[x.wi]); if (x.c === 'wroc') { wydZ.id = ''; return wydZ.prosto ? tematEkran() : wydarzeniaEkran(); }
+    const x = e.target.closest('button')?.dataset; if (!x || x.znak) return; if (x.wi) return pokazWerset(W[x.wi]); if (x.c === 'wroc') { if (wydZ.skad === 'rodz' || wydZ.skad === 'ulubione') return EKRANY[wydZ.skad](); if (wydZ.skad === 'drzewo') return wrocGora(); wydZ.id = ''; return wydZ.prosto ? tematEkran() : wydarzeniaEkran(); }
     if (x.c === 'kopiuj') { await navigator.clipboard.writeText([t.t, t.kiedy, '', ...t.o, '', ...t.z.map(q => q.join(' '))].join('\n')); return dymek('Skopiowano'); }
     if (x.t) return temat(x.t).strona ? tematEkran({gal: x.t, skad: 'wyd'}) : doTematu(x.t);
   });

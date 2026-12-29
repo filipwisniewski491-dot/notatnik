@@ -428,14 +428,14 @@ Object.assign(Silnik.prototype, {
   licznikT() {
     const C = this._lic ||= new Map(), K = {}; for (const p of this.drzewo()) { const D = new Set(); for (const {id: g} of p.g) {
       const st = this.stronaT(g); if (!st || g === 'sprawy') continue; const t = this.n.get(st).tresc; let c = C.get(g);
-      if (c?.t !== t) { const H = new Set(); this.wierszeT(g, x => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < x.length; i++) { const k = x.charCodeAt(i); a = Math.imul(a ^ k, 2654435761); b = Math.imul(b ^ k, 1597334677); } H.add((a >>> 0) * 2097152 + (b >>> 11)); }); C.set(g, c = {t, H: Float64Array.from(H)}); }
+      if (c?.t !== t) { const H = new Set(), U = this.usm().n; this.wierszeT(g, x => { if (U.size && U.has(normS(x))) return; let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < x.length; i++) { const k = x.charCodeAt(i); a = Math.imul(a ^ k, 2654435761); b = Math.imul(b ^ k, 1597334677); } H.add((a >>> 0) * 2097152 + (b >>> 11)); }); C.set(g, c = {t, H: Float64Array.from(H)}); }
       if (c.H.length) K[g] = c.H.length; for (const h of c.H) D.add(h); } if (D.size) K['#' + p.id] = D.size; }
     return K;
   },
   /* Wiersze jednego tematu. Karty trudnych spraw mają własny ekran i nie mieszają się z myślami do przemówień. */
   linieT(g) {
     const C = this._ssz ||= new Map(), st = this.stronaT(g), t = st && g !== 'sprawy' ? this.n.get(st).tresc : '', c = C.get(g); if (c?.t === t && c.st === st) return c;
-    const L = [], P = new Map(); this.wierszeT(t ? g : '', (x, sek, pod, dz) => { let wp = P.get(pod); if (!wp) P.set(pod, wp = new Set(slowa(pod))); L.push({x, sek, pod, dz, g, st, n: normS(x), wp}); }); const w = {t, st, L}; C.set(g, w); return w;
+    const L = [], P = new Map(), U = this.usm().n; this.wierszeT(t ? g : '', (x, sek, pod, dz) => { const n = normS(x); if (U.size && U.has(n)) return; let wp = P.get(pod); if (!wp) P.set(pod, wp = new Set(slowa(pod))); L.push({x, sek, pod, dz, g, st, n, wp}); }); const w = {t, st, L}; C.set(g, w); return w;
   },
   spisSlow() {
     const C = this._ssz ||= new Map(); this.drzewo(); const zyje = [...this.D.temat.keys()].filter(g => g !== 'sprawy' && this._gal.has(g) && this.stronaT(g)), S = zyje.map(g => this.linieT(g));
