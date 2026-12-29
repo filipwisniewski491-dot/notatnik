@@ -256,7 +256,7 @@ function podlaczEdytor() {
   $('.guz').addEventListener('click', e => { if (e.target.closest('[data-nagr]')) { panel(''); document.activeElement?.blur(); return bezp(nagrajOkno)(); } const k = e.target.closest('[data-k]'); if (k) { panel(''); return cofnij(+k.dataset.k); } const p = e.target.closest('[data-p]')?.dataset.p; panel(p && $('#panel').dataset.co !== p ? p : ''); });
   $('#tytul').oninput = () => { wys(); zmiana(); }; $('#tytul').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#tresc').focus(); } };
   const t = $('#tresc'); t.oninput = e => { if (!$('#panel').hidden) panel(''); if (e.inputType === 'insertParagraph') bezZakreslacza(); else if (!e.isComposing) bezZnaku(); czyPusta(); zmiana(); }; t.onfocus = () => panel(''); document.execCommand('defaultParagraphSeparator', false, 'p');
-  t.onpaste = e => { e.preventDefault(); const h = e.clipboardData.getData('text/html'), x = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, h ? oczysc(h) : x.includes('\n') ? naHtml(x) : esc(x)); };
+  t.onpaste = e => { e.preventDefault(); const h = e.clipboardData.getData('text/html'), x = e.clipboardData.getData('text/plain'); document.execCommand('insertHTML', false, h ? oczysc(h) : x.includes('\n') ? naHtml(x) : esc(x)); if (x.length > 25 || /\d:\d/.test(x)) { const n = akt; setTimeout(() => { if (akt === n) bezp(porzadkujT)(false, true); }, 250); } };
   t.onclick = bezp(async e => { const a = e.target.closest('a[data-note]'); if (a) { const m = akt.mowa; await otworz(a.dataset.note); if (m) powrot = 'mowa'; return; } const zew = e.target.closest('a[href]'); if (zew && JWORG.test(zew.getAttribute('href'))) { e.preventDefault(); window.open(zew.href, '_blank', 'noopener'); return; } const li = e.target.closest('ul.zad > li'); if (li && e.offsetX < 26 && e.target === li) { li.classList.toggle('ok'); if (!li.className) li.removeAttribute('class'); zmiana(); } });
   t.addEventListener('beforeinput', e => { if (/^history/.test(e.inputType)) { e.preventDefault(); cofnij(e.inputType === 'historyUndo' ? -1 : 1); } });
   t.onkeydown = e => { if (e.key === 'Tab' && document.queryCommandState('insertUnorderedList') | document.queryCommandState('insertOrderedList')) { e.preventDefault(); document.execCommand(e.shiftKey ? 'outdent' : 'indent'); } };
@@ -286,9 +286,9 @@ function szukajWszedzie(slowo = '') {
 /* Wygląd całego programu: tło i wielkość tekstu. Zmiana działa od razu i zostaje na tym urządzeniu. */
 function wygladOkno() {
   const g = (k, L, n) => `<h3>${n}</h3><div class="segT wygl" role="group" aria-label="${n}">${L.map(([v, t]) => `<button data-wy="${k}" data-v="${v}" class="${String(wyglad[k]) === String(v) ? 'on' : ''}" aria-pressed="${String(wyglad[k]) === String(v)}">${t}</button>`).join('')}</div>`;
-  const tr = () => `<h2>Wygląd</h2>${g('tlo', Object.entries(TLA), 'Tło')}${g('sk', SKALE, 'Wielkość tekstu')}<p>Tak będzie wyglądał tekst w całym programie.</p>${g('pis', [['1', 'Tak'], ['0', 'Nie']], 'Poprawiaj błędy podczas pisania')}<p class="male">Backspace zaraz po poprawce przywraca Twoje słowo.</p>`;
+  const tr = () => `<h2>Wygląd</h2>${g('tlo', Object.entries(TLA), 'Tło')}${g('sk', SKALE, 'Wielkość tekstu')}<p>Tak będzie wyglądał tekst w całym programie.</p>${g('pis', [['1', 'Tak'], ['0', 'Nie']], 'Poprawiaj błędy podczas pisania')}<p class="male">Backspace zaraz po poprawce przywraca Twoje słowo.</p>${g('wer', [['1', 'Tak'], ['0', 'Nie']], 'Wstawiaj treść wersetów')}<p class="male">Treść wersetu ze środka zdania pojawia się pod akapitem.</p>`;
   okno(`<div id="wygl">${tr()}</div>`, null, null, async e => {
-    const b = e.target.closest('[data-wy]'); if (!b) return; const {wy, v} = b.dataset; wyglad[wy] = wy === 'sk' ? +v : v; if (wy === 'pis') try { localStorage.setItem('pisownia', v); } catch {} if (wy === 'sk') wyglad.roz = Math.round(18 * v);
+    const b = e.target.closest('[data-wy]'); if (!b) return; const {wy, v} = b.dataset; wyglad[wy] = wy === 'sk' ? +v : v; if (wy === 'pis' || wy === 'wer') try { localStorage.setItem(wy === 'pis' ? 'pisownia' : 'wersety', v); } catch {} if (wy === 'sk') wyglad.roz = Math.round(18 * v);
     try { localStorage.setItem('wyglad', JSON.stringify(wyglad)); } catch {} ustawWyglad(); $('#wygl').innerHTML = tr(); $(`#wygl [data-wy="${wy}"][data-v="${v}"]`)?.focus();
   });
 }
@@ -363,6 +363,7 @@ function krok() {
   przedZm = null; if (n.y !== o.y || n.h !== o.h) { kroki.length = ktory + 1; kroki.push(n); let ile = 0, i = kroki.length; while (i-- && (ile += kroki[i].h.length) < 2e7 && kroki.length - i < 200); if (i > 0) kroki.splice(0, Math.min(i, kroki.length - 2)); ktory = kroki.length - 1; } przyciskiK();
 }
 function cofnij(w) {
+  poCofnieciu();
   krok(); if (!kroki[ktory + w]) return; const k = w < 0 ? kroki[ktory].przed : kroki[ktory + 1].po, n = kroki[ktory += w];
   $('#tytul').value = n.y; if ($('#tresc').innerHTML !== n.h) $('#tresc').innerHTML = n.h; zakres = null; ustawKursor(k); wys(); czyPusta(); zmiana(true); przyciskiK();
 }
@@ -495,7 +496,7 @@ const CZCIONKI = {in: ['Inter', '"N Inter",system-ui,sans-serif'], ro: ['Roboto'
 /* Na liście jest pięć podstawowych i ta, która jest teraz ustawiona. Pozostałe działają dalej w starszych notatkach. */
 const PODST = ['sf', 'in', 'ro', 'ny', 'ge'], listaCz = () => [...new Set([...PODST, wyglad.cz])].filter(k => CZCIONKI[k]).map(k => [k, CZCIONKI[k]]);
 const ROZMIARY = [16, 18, 20, 23, 27], TLA = {auto: 'Jak w urządzeniu', jasne: 'Jasne', kremowe: 'Kremowe', ciemne: 'Ciemne'};
-const SKALE = [[.9, 'Mała'], [1, 'Zwykła'], [1.12, 'Większa'], [1.25, 'Duża'], [1.4, 'Największa']], wyglad = {cz: 'ny', roz: 18, tlo: 'auto', sk: 1, pis: '1'}; try { Object.assign(wyglad, JSON.parse(localStorage.getItem('wyglad') || '{}')); } catch {}
+const SKALE = [[.9, 'Mała'], [1, 'Zwykła'], [1.12, 'Większa'], [1.25, 'Duża'], [1.4, 'Największa']], wyglad = {cz: 'ny', roz: 18, tlo: 'auto', sk: 1, pis: '1', wer: '1'}; try { Object.assign(wyglad, JSON.parse(localStorage.getItem('wyglad') || '{}')); } catch {}
 function ustawWyglad() { const d = document.documentElement; d.style.setProperty('--cz', (CZCIONKI[wyglad.cz] || CZCIONKI.ny)[1]); d.style.setProperty('--roz', (+wyglad.roz || 18) + 'px'); d.style.setProperty('--sk', +wyglad.sk || 1); d.dataset.tlo = wyglad.tlo; const m = $('meta[name=theme-color]'); if (m) m.content = getComputedStyle($('#lista')).backgroundColor; }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => ustawWyglad());
 ustawWyglad();
@@ -622,7 +623,7 @@ function boczne() {
 function notatkaMenu() {
   const n = akt; if (!n || !n.guid) return wiecejMenu(); const w = (k, t, o = '', atr = 'a') => `<button class="wiersz" data-${atr}="${k}"><span><b>${t}</b>${o ? `<small>${esc(o)}</small>` : ''}</span><i>›</i></button>`;
   okno(`<h2>Ta notatka</h2>${w('etyk', 'Etykiety', n.tagi.map(t => t.trim()).join(', ') || 'Nie ma')}${w('gal', 'Temat', n.galaz ? n.galaz.pien + ' › ' + n.galaz.nazwa : n.galProp?.length ? 'Może: ' + n.galProp.map(x => x.nazwa).join(', ') : 'Nie wybrano')}${silnik.D.wyklady.has(n.guid) ? w('wyklad', 'Otwórz przy szkicu') : ''}${n.stronaTematu ? '' : w('mowa', 'Ułóż z tego przemówienie')}${w('skup', 'Skupienie', 'Na ekranie zostaje sam tekst')}${w('usun', 'Do kosza')}
-  <details class="mwi"><summary>Więcej</summary>${w('wyglos', 'Wygłoś', '', 'nk')}${w('popraw', 'Popraw błędy w tekście')}${w('druk', 'Drukuj albo zapisz jako PDF', '', 'nk')}${w('wyslij', 'Wyślij na drugie urządzenie', '', 'nk')}${n.stronaTematu ? '' : w('temat', 'Dopisz całość do jednego tematu')}${w('pin', n.przyp ? 'Odepnij' : 'Przypnij')}${n.historia.length ? w('hist', 'Poprzednie wersje', String(n.historia.length)) : ''}</details>${filtr.widok === 'pisz' && matchMedia('(max-width:1050px)').matches ? w('app', 'Kopie i ustawienia') : ''}`, null, null, bezp(async e => { const b = e.target.closest('.wiersz'); if (!b) return; $('#okno').close(); await zapisz(); if (akt === n) await akcjaNotatki(b, n); }));
+  <details class="mwi"><summary>Więcej</summary>${w('wyglos', 'Wygłoś', '', 'nk')}${w('popraw', 'Popraw błędy i wstaw wersety')}${w('druk', 'Drukuj albo zapisz jako PDF', '', 'nk')}${w('wyslij', 'Wyślij na drugie urządzenie', '', 'nk')}${n.stronaTematu ? '' : w('temat', 'Dopisz całość do jednego tematu')}${w('pin', n.przyp ? 'Odepnij' : 'Przypnij')}${n.historia.length ? w('hist', 'Poprzednie wersje', String(n.historia.length)) : ''}</details>${filtr.widok === 'pisz' && matchMedia('(max-width:1050px)').matches ? w('app', 'Kopie i ustawienia') : ''}`, null, null, bezp(async e => { const b = e.target.closest('.wiersz'); if (!b) return; $('#okno').close(); await zapisz(); if (akt === n) await akcjaNotatki(b, n); }));
 }
 function etykietyOkno() {
   const e = $('#et'), o = $('#okno'); okno('<h2>Etykiety</h2><div id="et-tu"></div>'); $('#et-tu').append(e); etykiety();
@@ -633,7 +634,7 @@ async function akcjaNotatki(b, n) {
     if (b.dataset.nk) return notatkaKlik(b.dataset.nk, n); if (b.dataset.a === 'etyk') return etykietyOkno(); if (b.dataset.a === 'skup') return skupienie(true); if (b.dataset.a === 'app') return wiecejMenu();
     const dajGal = async id => { await zrob('decyzja', {guid: n.guid, galaz: id}); const x = await api('/api/notatka?guid=' + encodeURIComponent(n.guid)); n.galaz = x.galaz; if (akt === n) boczne(); await odswiez(true); };
     if (b.dataset.g) return dajGal(b.dataset.g); if (b.dataset.a === 'gal') return wybierzGalaz(dajGal, n.galaz && (async () => { await zrob('decyzja_cofnij', {guid: n.guid, co: 'galaz'}); n.galaz = null; boczne(); await odswiez(true); }));
-    if (b.dataset.a === 'popraw') { $('#okno').open && $('#okno').close(); const t = $('#tresc'), h = t.innerHTML, ile = await poprawNotatke(); if (ile) zmiana(); return ile ? dymek('Poprawione słowa: ' + ile, () => { if ($('#tresc') !== t) return; t.innerHTML = h; zmiana(); dymek('Przywrócono tekst'); }) : dymek('Nie widzę tu błędów, które umiem poprawić na pewno'); }
+    if (b.dataset.a === 'popraw') { if ($('#okno').open) $('#okno').close(); return porzadkujT(true, true); }
     if (b.dataset.a === 'wyklad') { await zapisz(); return sluchaj(silnik.D.wyklady.get(n.guid).nr, n.guid); } if (b.dataset.a === 'rozdziel') return rozdziel(); if (b.dataset.a === 'mowa') { await zapisz(); const x = silnik.n.get(n.guid); if (!x.tresc.trim()) throw Error('Najpierw wklej tu szkic.'); return nowyMowa(x.tytul.trim(), x.tresc); } if (b.dataset.a === 'temat') { if (!ust.klucz) return zbieraj({guid: n.guid}); await zapisz(); if (silnik.aiPrywatna(silnik.n.get(n.guid), frazy())) return zbieraj({guid: n.guid}); return aiPraca('nowe', [{guid: n.guid, nowa: 1}]); } if (b.dataset.a === 'pin') { n.przyp = !n.przyp; await zrob('przypnij', {guid: n.guid, tak: n.przyp}); boczne(); await odswiez(true); }
     if (b.dataset.a === 'usun') { await zapisz(); await zrob('usun_wiele', {guidy: [n.guid]}); akt = null; if (filtr.widok === 'pisz') await czysta(true); else if (powrot) await naListe(); else { pusto(); await odswiez(); } dymek('Notatka jest w koszu', 1); }
     if (b.dataset.a === 'hist') okno(`<h2>Poprzednie wersje</h2>${n.historia.map((h, i) => `<div class="hist"><h3>${new Date(h.kiedy).toLocaleString('pl-PL')} – ${esc(h.powod)}</h3><pre>${esc(h.tytul + '\n' + h.tresc)}</pre><button class="link" data-h="${i}">Przywróć tę wersję</button></div>`).join('') || '<p>Ta notatka nie ma jeszcze wcześniejszych wersji.</p>'}`, null, null, bezp(async e => { const i = e.target.dataset?.h; if (i === undefined) return; $('#tytul').value = n.historia[i].tytul; $('#tresc').innerHTML = naHtml(n.historia[i].tresc); wys(); zmiana(); await zapisz(); $('#okno').close(); }));
@@ -675,7 +676,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 93;  // ten sam numer co w sw.js
+const PROGRAM = 94;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
