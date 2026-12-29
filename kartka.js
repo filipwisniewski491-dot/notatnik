@@ -164,7 +164,7 @@ async function mysliKlik(e) {
   if (x.w) { const [i, j] = x.w.split('|').map(Number), m = P[i].prop[j], k = kluczM(i, m); if (wyb.has(k)) await zdejmijMysl(k); else { await wstawMysl(i, m); if (!szeroki()) dymek('Wstawione do kartki'); } rysMysli(); }
 }
 
-/* Werset wpisany w notatce albo w przemówieniu, np. „mt 12:41”. Sam w wierszu: Enter wstawia jego treść.
+/* Werset wpisany w notatce albo w przemówieniu, np. „mt 12:41”. Sam w wierszu: treść wchodzi po krótkiej przerwie w pisaniu albo od razu po Enterze. Cofnięcie zostawia sam skrót.
    W środku zdania obok kursora pojawia się przycisk, a na Macu wystarczy Tab. Bez tego wpis zostaje zwykłą wzmianką. */
 let wstW = null, wstNr = 0, wstBrak = false;
 const schowajWst = () => { wstNr++; wstW = null; const e = document.getElementById('wstw'); if (e) e.hidden = true; };
@@ -190,18 +190,21 @@ async function sprawdzWerset() {
 function wstawWerset(nowy) {
   const p = wersetPrzed(), g = wstW; if (!p || !g || p.w.nazwa !== g.w.nazwa) return false; const s = getSelection(); let ile = p.q.length; schowajWst();
   // Zaznacza sam wpisany skrót, żeby treść weszła w jego miejsce i dała się cofnąć jednym krokiem.
-  const t = document.getElementById('tresc'), W = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), T = []; while (W.nextNode()) T.push(W.currentNode); const kon = s.getRangeAt(0), r = document.createRange(); r.setEnd(kon.endContainer, kon.endOffset);
-  let i = T.indexOf(kon.endContainer), o = kon.endOffset; if (i < 0) return false; while (ile > o && i > 0) { ile -= o; o = T[--i].length; } r.setStart(T[i], Math.max(0, o - ile)); s.removeAllRanges(); s.addRange(r);
+  const t = document.getElementById('tresc'), W = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), T = []; while (W.nextNode()) T.push(W.currentNode); const kon = s.getRangeAt(0), r = document.createRange(); r.setStart(t, 0); r.setEnd(kon.endContainer, kon.endOffset);
+  let i = T.indexOf(kon.endContainer), o = kon.endOffset; if (i < 0) { i = T.findLastIndex(x => r.comparePoint(x, x.length) <= 0); if (i < 0) return false; o = T[i].length; } while (ile > o && i > 0) { ile -= o; o = T[--i].length; } r.setStart(T[i], Math.max(0, o - ile)); s.removeAllRanges(); s.addRange(r);
   document.execCommand('insertHTML', false, p.sam ? `<b>${esc(g.w.nazwa)}</b> ${esc(g.t)}` : `${esc(g.w.nazwa)}: ${/[„”]/.test(g.t) ? esc(g.t) : '„' + esc(g.t) + '”'}`);
   if (nowy) { document.execCommand('insertParagraph'); if (document.queryCommandState('bold')) document.execCommand('bold'); } return true;
 }
-let tWst = 0;
-document.addEventListener('input', e => { if (e.target.id !== 'tresc') return; clearTimeout(tWst); wstNr++; const el = document.getElementById('wstw'); if (el && !el.hidden) { el.hidden = true; } wstW = null; tWst = setTimeout(sprawdzWerset, 160); });
+let tWst = 0, tWst2 = 0, wstNie = new Set();
+const wstSam = async t => { if (t !== document.getElementById('tresc')) return; const p = wersetPrzed(); if (!p?.sam || !naWierzchu() || wstNie.has(p.w.nazwa)) return; if (!wstW) await sprawdzWerset(); if (wstW?.sam && wstawWerset()) wstOst = p.w.nazwa; };
+let wstOst = ''; const naWierzchu = () => document.activeElement?.id === 'tresc';
+document.addEventListener('input', e => { if (e.target.id !== 'tresc') return; clearTimeout(tWst); wstNr++; const el = document.getElementById('wstw'); if (el && !el.hidden) { el.hidden = true; } wstW = null; tWst = setTimeout(sprawdzWerset, 160);
+  clearTimeout(tWst2); if (e.inputType === 'historyUndo') { if (wstOst) wstNie.add(wstOst); } else if (e.inputType === 'insertText' && !e.isComposing) tWst2 = setTimeout(wstSam, 1400, e.target); });
 document.addEventListener('keydown', e => {
   if (e.target.id !== 'tresc' || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return; if (e.key === 'Escape' && wstW) { e.preventDefault(); return schowajWst(); }
-  if (e.shiftKey || e.key !== 'Enter' && e.key !== 'Tab') return; const p = wersetPrzed(); if (!p || e.key === 'Enter' && !p.sam || !Biblia.d && !wstW) return;
+  if (e.shiftKey || e.key !== 'Enter' && e.key !== 'Tab') return; const p = wersetPrzed(); if (!p || e.key === 'Enter' && !p.sam || e.key === 'Tab' && !Biblia.d && !wstW) return; clearTimeout(tWst2);
   const enter = e.key === 'Enter'; if (wstW) { e.preventDefault(); e.stopPropagation(); wstawWerset(enter); return; }
-  e.preventDefault(); e.stopPropagation(); clearTimeout(tWst); sprawdzWerset().then(() => { if (!wstawWerset(enter) && enter) document.execCommand('insertParagraph'); });
+  e.preventDefault(); e.stopPropagation(); clearTimeout(tWst); sprawdzWerset().then(() => { if (wstawWerset(enter) || !enter) return; document.execCommand('insertParagraph'); if (!Biblia.d) dymek('Nie mam tu treści Biblii. Wczytaj ją w zakładce Biblia.'); });
 }, true);
-document.addEventListener('scroll', () => { if (wstW) schowajWst(); }, {passive: true, capture: true}); document.addEventListener('focusout', e => { if (e.target.id === 'tresc') { clearTimeout(tWst); schowajWst(); } });
+document.addEventListener('scroll', () => { if (wstW) schowajWst(); }, {passive: true, capture: true}); document.addEventListener('focusout', e => { if (e.target.id === 'tresc') { clearTimeout(tWst); clearTimeout(tWst2); schowajWst(); } });
 document.addEventListener('pointerdown', e => { if (!e.target.closest?.('#wstw')) schowajWst(); });

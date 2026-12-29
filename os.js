@@ -32,7 +32,7 @@ async function osEkran(gal) {
       <input type="range" class="osP" min="0" step="1" aria-label="Przesuń po osi czasu">
       <div class="osB"><button data-c="wstecz" aria-label="Poprzednie wydarzenie">‹</button><button class="gl" data-c="graj">Odtwórz</button><button data-c="dalej" aria-label="Następne wydarzenie">›</button></div></section>
     <div class="srt" role="group" aria-label="Co pokazać">${[['', 'Wszystko', D.L.length], ...K.map(k => [k, k, D.L.filter(x => x.k === k).length])].map(([k, n, i]) => `<button data-k="${esc(k)}">${esc(n)}<i>${i}</i></button>`).join('')}</div>
-    <input id="os-q" type="search" placeholder="Rok, osoba albo słowo" aria-label="Szukaj na osi czasu" autocorrect="off" value="${esc(z.q)}"><div id="os-l"></div><button class="zw szer" data-c="strona">Otwórz jako notatkę</button></div>`);
+    <input id="os-q" type="search" placeholder="Rok, osoba albo słowo" aria-label="Szukaj na osi czasu" autocorrect="off" value="${esc(z.q)}"><div id="os-l"></div>${D.L.some(x => x.gl && x.k !== 'Polska') ? '<p class="male">Liczby głosicieli pochodzą z rocznych sprawozdań i z książki „Świadkowie Jehowy — głosiciele Królestwa Bożego”, rozdział <a href="https://wol.jw.org/pl/wol/d/r12/lp-p/1101993046" target="_blank" rel="noopener">„Ważne wydarzenia w nowożytnej historii Świadków Jehowy”</a>.</p>' : ''}<button class="zw szer" data-c="strona">Otwórz jako notatkę</button></div>`);
   const $o = s => document.querySelector('.os ' + s);
   /* Rok i liczba głosicieli dochodzą płynnie do nowej wartości. */
   const licz = (x, plynnie) => {

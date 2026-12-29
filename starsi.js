@@ -1,6 +1,6 @@
 'use strict';
 /* Spotkanie starszych: gotowe tematy ze wskazówkami i linkami, a z zaznaczonych powstaje agenda w PDF. Treść jest tylko w notatkach (meta „starsi”), tu jest sam ekran. */
-let stZ = {q: '', id: '', ag: false, y: 0};
+let stZ = {q: '', kat: '', id: '', ag: false, y: 0};
 const starsiStan = () => { try { const s = JSON.parse(localStorage.getItem('starsi')); if (s?.L) return s; } catch {} return {L: [], zbor: '', data: '', uz: {}}; };
 const starsiPisz = s => localStorage.setItem('starsi', JSON.stringify(s));
 const DATA_PL = d => { const [r, m, k] = d.split('-').map(Number); return r && m && k ? `${k} ${['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'][m - 1]} ${r}` : ''; };
@@ -42,14 +42,14 @@ async function starsiEkran() {
   for (const x of D) x.n ||= norm([x.k, x.t, ...x.z.map(y => y[0]), ...x.b.map(y => y[0])].join(' '));
   await ekran('starsi', `<div class="por pot sta"><h1>Spotkanie starszych</h1>${ZBOR_S('starsi')}<p class="male">Zaznacz tematy. Dotknij nazwy, żeby zobaczyć wskazówki i dodać wersety.</p><input id="po-q" type="search" placeholder="Na przykład: wózek, szkolenie, datki" aria-label="Szukaj tematu" autocorrect="off" value="${esc(z.q)}"><div id="po-l"></div></div>${pasekSt()}`);
   const rys = () => {
-    const s = starsiStan(), wyb = new Set(s.L.map(x => x.id)), q = norm(z.q).split(/\s+/).filter(Boolean).map(w => w.length > 4 ? w.slice(0, -1) : w), W = D.filter(x => q.every(w => x.n.includes(w)));
+    const s = starsiStan(), wyb = new Set(s.L.map(x => x.id)), q = norm(z.q).split(/\s+/).filter(Boolean).map(w => w.length > 4 ? w.slice(0, -1) : w), W = D.filter(x => (q.length || !z.kat || x.k === z.kat) && q.every(w => x.n.includes(w)));
     if (q.length) W.sort((a, b) => q.filter(w => norm(b.t).includes(w)).length - q.filter(w => norm(a.t).includes(w)).length);
     const w = x => `<div class="stw">${tylkoNO(x) ? '<label></label>' : `<label><input type="checkbox" data-z="${esc(x.id)}" aria-label="Dodaj do agendy: ${esc(x.t)}"${wyb.has(x.id) ? ' checked' : ''}></label>`}<button data-p="${esc(x.id)}"><span>${esc(x.t)}${x.l && zrobSt(s, x).length ? `<small>${zrobSt(s, x).length} z ${x.z.length} zrobione</small>` : ''}${s.uz?.[x.id] ? `<small>${esc(s.uz[x.id])}</small>` : ''}</span><i>›</i></button></div>`;
-    $('#po-l').innerHTML = `<p class="male" role="status">${odm(W.length, 'temat', 'tematy', 'tematów')}</p><div class="dzialy">${[...new Set(W.map(x => x.k))].map(k => `<section><h2>${esc(k)}</h2>${W.filter(x => x.k === k).map(w).join('')}</section>`).join('')}</div>`;
+    const dz = [...new Set(W.map(x => x.k))]; $('#po-l').innerHTML = `<p class="male" role="status">${odm(W.length, 'temat', 'tematy', 'tematów')}</p>${!q.length && z.kat ? '<button class="link" data-dz="">‹ Wszystkie działy</button>' : ''}${!q.length && dz.length > 3 ? `<div class="zbk" role="group" aria-label="Działy">${dz.map(k => `<button data-dz="${esc(k)}"><b>${esc(k)}</b><small>${W.filter(x => x.k === k).length}</small></button>`).join('')}</div>` : ''}<div class="dzialy">${[...new Set(W.map(x => x.k))].map(k => `<section><h2>${esc(k)}</h2>${W.filter(x => x.k === k).map(w).join('')}</section>`).join('')}</div>`;
   }; rys(); $('#edytor').scrollTop = z.y;
   $('#po-q').oninput = e => { z.q = e.target.value.trim(); z.y = 0; rys(); };
   $('.sta').onchange = e => { const id = e.target.dataset?.z; if (id) { const t = D.find(x => x.id === id), Z = t.l ? zrobSt(starsiStan(), t) : []; starsiWybierz(id, e.target.checked, x => { x.bez = Z.length < t.z.length ? Z : []; }); pasekSt(true); } };
-  $('.sta').onclick = bezp(async e => { const b = e.target.closest('button[data-p]'); if (b) { z.y = $('#edytor').scrollTop; z.id = b.dataset.p; return starsiEkran(); } }); pasekKlik();
+  $('.sta').onclick = bezp(async e => { const d = e.target.closest('[data-dz]'); if (d) { z.kat = d.dataset.dz; rys(); $('#edytor').scrollTop = 0; return; } const b = e.target.closest('button[data-p]'); if (b) { z.y = $('#edytor').scrollTop; z.id = b.dataset.p; return starsiEkran(); } }); pasekKlik();
 }
 function starsiWybierz(id, tak, zm) { const s = starsiStan(); let x = s.L.find(y => y.id === id); if (tak && !x) s.L.push(x = {id, min: 5, bez: [], w: []}); if (!tak) s.L = s.L.filter(y => y.id !== id); if (x && zm) zm(x); starsiPisz(s); }
 /* Pasek na dole: ile tematów i ile to potrwa. */

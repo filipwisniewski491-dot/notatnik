@@ -1,4 +1,50 @@
 'use strict';
+/* Przy tych sprawach nie pokazują się żarty: śmierć, ciężka choroba, przemoc, depresja, krzywda. */
+const BOLESNE = /\b(smierc|smierte|zmarl|umarl|umier|umrze|pogrzeb|zalob|po stracie|strat[ayeę] |samoboj|odebrac sobie|nie chc\w* zyc|depres|rozpacz|zalam|gwalt|zgwalc|molest|wykorzyst\w* seks|przemoc|bije |pobi|maltret|nowotw|bialacz|na raka|chorob|choroj|choruj|szpital|poronie|poronil|aborc|zdrad|cudzol|rozwod|rozwied|wykluczon|usuniet\w* ze zboru|przesladow|tortur|wojn|wypadek|katastrof|krzywd|skrzywdz|cierpi|bol[ue]? |placz|smut|wdow|osieroc|zabojst|morder|uzalezn)/;
+const bolesne = t => BOLESNE.test(' ' + normS(t) + ' ');
+/* Pytania z życia: słowa, którymi ktoś pyta, i tematy, w których jest odpowiedź. */
+const ZYCIE = String.raw`przepros|przeprasza=przebaczanie jednosc w-spory
+kloc\w+ sie|klotn|sprzecz=w-spory jednosc n-problemymalz
+(kloc|sprzecz|spor|problem)\w* .*(zon|mez|malzen)=n-problemymalz malzenstwo w-spory
+(smierc|strat|zmarl|umarl|pogrzeb)\w*.*(dzieck|dziec|syn|cork|mam|matk|tat|ojc|zon|mez|brat|siostr|babc|dziad|blisk)|poronil|poronien|po stracie|zalob=zaloba w-jakpokrzepiac smierc
+nie mam (juz )?sil|brak\w* (mi )?sil|jestem zmeczon|wypalon=zniechecenie w-przemeczenie w-wytrwam
+nie mam (juz )?sil\w* glosic|nie chce mi sie glosic|sluzb\w* (mnie )?nie cieszy|nikt nie slucha|obojetn\w* ludzi=w-zniechecenisluzba n-gorliwosc
+boje sie glosic|strach\w* .*(glosic|drzwi)|wstydze sie glosic=w-strachgloszenie n-niesmialosc
+(boje|martwi\w*|obawia\w*|niepokoj\w*) sie .*(dzieck|dziec|syn|cork|wnuk)=dzieci lek modlitwa
+martwi\w* sie|zamartwi|niepokoj|stres=lek
+nie zasluguj|jestem (do niczego|beznadziejn|gorsz)|bezwartosc|nic nie wart=w-wartosc wina w-kocha
+(czy )?jehowa .*(kocha|przebaczy|wybaczy|slysz)|nie czuje .*jehow=w-kocha w-poupadku w-bezodpowiedzi
+zgrzeszyl|zgrzeszylam|popelnil\w* (grzech|blad)|znowu upadl=w-poupadku w-wyznanie n-skrucha
+wybacz|przebacz=przebaczanie
+zranil|obrazil|urazil=w-wspolwyznawca przebaczanie jednosc
+pokor|skromn=pokora n-skromnosc
+cierpliw=wytrwalosc w-cierpliwosc
+gniew|zlosc|denerw|wybuch=w-gniew n-panowanie pokojc
+samotn|nikogo nie mam=samotnosc
+wychow\w* dzieck|wychow\w* dziec|nastolat|dorasta=dzieci mlodzi
+tesciow|tesc\b|dziadk=n-rodzina2
+telefon|media spolecz|internet|gry komp|serial=rozrywka w-skupienie
+brak\w* pieni|bezroboc|stracil\w* prac|kredyt|rachunk=w-finanse praca n-dlugi
+stres\w* .*prac|nadgodzin|szef=praca w-przemeczenie
+odszedl .*(syn|cork|mezu|maz|zon|brat|prawd|jehow)|(syn|cork|maz|zon|brat)\w* .*odszedl|wykluczon|usuniet\w* ze zboru=w-odszedl powrot
+wrocic do (jehow|zbor)|nieczynn|od lat nie chodz=powrot
+alkohol|pije\b|upi\w+ sie|pijan=n-alkohol nalogi
+pal\w* (papieros|trawk|marihu)|rzucic palen|e papieros|vape=n-palenie nalogi
+pornogr|nieczyst\w* mysl=w-pornografia pokusy
+wmowic|obgad|plotk=w-plotki n-oszczerstwo
+nie wiem co (robic|wybrac|zrobic)|jak podjac decyz|decyzj=w-decyzje n-madrosc
+podziekow|dziekuj=n-wdziecznosc w-pochwaly
+(jak )?(pochwal|docen)=w-pochwaly
+(jak )?(zwrocic uwage|udziel\w* rad|skorygowac)=w-udzielanierad starsi
+zwrocil\w* mi uwage|dostal\w* rade|skarcen=w-przyjmowanierad
+odebra\w* (mi )?przywilej|strac\w* przywilej|juz nie jestem (starszym|sluga|pionier)=w-przywilej
+porownuj=w-porownywanie n-zazdrosc
+bog\w* dopuszcza|dlaczego .*cierpi=zarzuty n-nadzieja
+wolny|bez meza|bez zony|nie mam (meza|zony)=n-stanwolny
+nie odpowiada na (moje )?modlit|bog mnie nie slucha=w-bezodpowiedzi modlitwa
+starosc|starzej|nie moge juz tyle=w-podeszlywiek choroba
+rak\b|nowotw|chor\w+|choroj|szpital=choroba n-odpornosc`.split('\n').map(l => { const i = l.lastIndexOf('='); return [new RegExp('\\b(' + l.slice(0, i) + ')'), l.slice(i + 1).split(' ')]; });
+const zycieDo = q => { const n = normS(q); return [...new Set(ZYCIE.filter(([x]) => x.test(n)).sort((a, b) => b[0].source.length - a[0].source.length).flatMap(x => x[1]))]; };
 /* Szukanie po sensie. Zapytanie zamienia się na treści („głosił”, „rodzina”, „nie chciała”, „po śmierci”, „poznali prawdę”),
    a każda treść ma wiele sposobów wyrażenia. Myśl pasuje, gdy mówi o tym samym, choćby innymi słowami.
    Znak = oznacza całe słowo, a _ spację w wyrażeniu. */
@@ -178,7 +224,13 @@ Object.assign(Silnik.prototype, {
     const sens = [...M.values()]; return {sens, podsS: s.pods, ...(gal ? {} : {tematy: this.tematyDo(w.T, [...(w.luzne ? [] : w.mysli), ...sens, ...(w.czesc || [])])})};
   },
   /* Pole „Szukaj”: myśli, a do tego tematy i ich części, w których jest odpowiedź. */
-  szukajE(q, gal) {
+  szukajE(q0, gal) {
+    const P = this._pis, zle = /["„”]/.test(q0), q = !P || zle ? q0 : q0.replace(/\p{L}{4,}/gu, (x, i) => { const y = P.popraw(x.toLowerCase()); return y && Pisownia.fold(y) !== Pisownia.fold(x) && !this.znaneQ(x) ? y : x; }), lit = q !== q0;
+    this._zyc = gal || zle ? [] : zycieDo(q); const w = this.szukajE0(q, gal); return lit ? {...w, popr: q, q} : w;
+  },
+  /* Słowo, które naprawdę jest w myślach albo w nazwie tematu, nie jest literówką. */
+  znaneQ(x) { const n = normS(x); return this.spisSlow().V.has(n) || [...this._gal.values()].some(g => normS(g.nazwa).includes(n)); },
+  szukajE0(q, gal) {
     const W = q => this.szukajMysli(q, gal); let w = W(q); if (/["„”]/.test(q)) return w;
     if (!w.mysli.length) { const l = q.replace(/(^|\s)(\d{1,3}?)((?:\d{3})+)(?=\s|$)/g, (_, a, b, c) => a + '„' + b + c.replace(/\d{3}/g, ' $&') + '”'); if (l !== q) { const x = W(l); if (x.mysli.length) w = {...x, T: slowa(q).map(r => ({r, b: [], w: 1}))}; } }
     const k = q.replace(PYTANIE_Q, '').trim(); if (k && k !== q.trim() && (w.luzne || w.mysli.length < 10)) { const x = W(k); if (x.mysli.length && !x.luzne) { const B = new Set(w.luzne ? [] : w.mysli.map(m => m.tekst)); w = {...x, mysli: [...(w.luzne ? [] : w.mysli), ...x.mysli.filter(m => !B.has(m.tekst))]}; } }
@@ -191,7 +243,8 @@ Object.assign(Silnik.prototype, {
       const st = this.stronaT(g.id); if (!st || g.id === 'sprawy' || g.id === 'potrzeby' || g.id === 'w-ulubione') continue; const S = NAZWY_S.get(g.nazwa) || NAZWY_S.set(g.nazwa, slowa(g.nazwa).map(v => [v, pien(v)])).get(g.nazwa), ma = (L, r) => L.some(([v, p]) => v.startsWith(r) || p.length > 4 && r.startsWith(p));
       let n = 0; for (const t of T) if (ma(S, t.r)) n += t.w; else if (t.b.some(b => ma(S, b))) n += t.w * .4; n /= suma; const u = M.length > 2 ? (U.get(g.id) || 0) / raz : 0; if (n > .99 || n > .24 && (u > .03 || g.pien === 'postacie') || u > .16) O.push([g, n * (1 + .4 / S.length) + u * 1.3, st]);
     }
-    O.sort((a, b) => b[1] - a[1]); return O.filter(x => x[1] > O[0][1] * .3).slice(0, 5).map(([g, , strona]) => ({id: g.id, nazwa: g.nazwa, strona}));
+    O.sort((a, b) => b[1] - a[1]); const wl = O.filter(x => x[1] > O[0][1] * .3).map(([g, , strona]) => ({id: g.id, nazwa: g.nazwa, strona})), zy = (this._zyc || []).map(id => this._gal.get(id)).filter(g => g && this.stronaT(g.id)).slice(0, 3).map(g => ({id: g.id, nazwa: g.nazwa, strona: this.stronaT(g.id)}));
+    return [...zy, ...wl].filter((x, i, L) => L.findIndex(y => y.id === x.id) === i).slice(0, 5);
   },
   /* Śródtytuły w tematach, które mówią dokładnie o tym. */
   czesciDo(T) {

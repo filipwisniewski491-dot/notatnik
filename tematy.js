@@ -18,7 +18,11 @@ const OTWARTY = /\([^)]*$/;
 const PEWNE = 4, DLA_STARSZYCH = /jak pomoc|dla starszego|^uslugiwanie starszych|^powazne sprawy|^wizyty pasterskie/;
 /* Zdanie, które bez poprzedniego jest niezrozumiałe. */
 const ZALEZNE = /^(ale|lecz|jednak|a |i |wiec|dlatego|dzieki temu|przez to|to |ten |ta |te |tak |tym|tego|temu|takie|taki|on |ona |oni |one |jego |jej |ich |mu |potem|pozniej|wtedy|dopiero|tam |stad|poza tym|ponadto|takze|tez |rowniez|nie ma |nie jest|chodzi o|wystarczy|czyli|inaczej|na przyklad|np|zamiast|moze |zapyta|odpowiedz|powiedzia|okazalo|dzis |po (latach|chwili|roku)|w ten sposob|za to|zrobil|mial |miala |chcial|byl |byla |bylo )/;
-const PODZIAL = {kMin: 10, kProg: .8, kSl: .02, kT: 2, kPr2: .75, wiele: .3, dlug: .06, zn: 1.7, sr: .35, aZn: 2.5, aLacz: .02, aPyt: .3, aRow: .1, aWer: .15, aMax: 72, aMin: 19, aOkno: 3, max: 95, duzo: 42, nad: .006, cos: 1.9, k8: .7, k15: .2, k25: .05, dwu: .5, pyt: .15, nag: .4, lacz: .12, ciag: .02, pusta: .3, odW: .3, przedN: .25, prog: .4};
+/* Słowa, którymi w notatce z wykładu przechodzi się do nowej sprawy: „potem było o…”, „kolejna myśl”, „i na koniec”. */
+const PRZEJSCIE = /^(?:(?:i |a )?(?:potem|pozniej|nastepnie|dalej)(?: (?:bylo|byla|mowil|mowila|mowili|brat|mowca))* (?:o|ze)\b|(?:i |a )?(?:jeszcze )?(?:kolejna|nastepna|druga|trzecia|czwarta|inna|ostatnia|nowa) (?:mysl|rzecz|sprawa|lekcja)|(?:i |a )?jeszcze (?:jedno|jedna|mysl|o)\b|(?:i |a )?na (?:koniec|zakonczenie)\b(?! swiata)|z innej beczki|(?:inny|nowy|kolejny) temat|poza tym (?:bylo|mowil))/;
+/* Linijka zapisana jako punkt listy. */
+const PUNKT_M = /^\s*(?:[-=]>|[-–—•*>→▪◦](?![-–—*])|\d{1,2}[.)](?=\s))\s*(?=\S)/;
+const PODZIAL = {kMin: 10, kMin2: 5, kPr3: .35, lista: 1.3, kProg: .8, kSl: .02, kT: 2, kPr2: .75, wiele: .3, dlug: .06, zn: 1.7, sr: .35, aZn: 2.5, aLacz: .02, aPyt: .3, aRow: .1, aWer: .15, aMax: 72, aMin: 19, aOkno: 3, max: 95, duzo: 42, nad: .006, cos: 1.9, k8: .7, k15: .2, k25: .05, dwu: .5, pyt: .15, nag: .4, lacz: .12, ciag: .02, pusta: .3, odW: .3, przedN: .25, prog: .4};
 const PODZIAL_BEZ = {wiele: 0, dlug: 0, aLacz: .25, aMax: 85, aMin: 28, aOkno: 4, duzo: 60, nad: .004, cos: 2.35, k8: .6, k15: .12, k25: .15, pyt: .3, lacz: .15, ciag: .3, prog: .42};  // gdy nie ma pliku ze znaczeniami
 const ZBEDNE = new Set('jest oraz albo przez dla nie czy jak ale tak ten tego tym aby zeby sie moj moja moje mnie jego jej ich pod nad przy ktory ktora ktore ktorzy jaki jaka jakie gdzie kiedy bardzo tylko juz jeszcze byc bylo byl cos ktos'.split(' '));
 /* Początek słowa wspólny dla jego odmian. */
@@ -162,19 +166,22 @@ Object.assign(Silnik.prototype, {
   mysliOsobne(tresc) {
     const U = [], jeden = (tresc || '').split(/[\r\n\u2028]+/).filter(l => ileSlow(l) > 2).length === 1; let pusta = false;
     for (const l0 of (tresc || '').split(/\r\n|\r|\n|\u2028/)) {
-      const l = l0.replace(/^[\s•☐☑*_=~–—-]+:?\s*/, '').replace(/[\s_=~–—-]{3,}$/, '').replace(/\s+/g, ' ').trim(); if (!l) { pusta = true; continue; }
-      const nowa = pusta || /[–—_=-]{3,}/.test(l0) || /^\s*\d{1,2}[.)]\s/.test(l0); pusta = false;
-      const kr = ileSlow(l) <= PODZIAL.aMax; for (const [i, t] of this.dzielAkapit(l, jeden).entries()) U.push({t, p: i ? 0 : nowa ? 1 : 0, c: i ? 1 : 0, tw: i > 0 && kr});
+      const l = l0.replace(/^\s*[-=]?>\s*/, '').replace(/^[\s•☐☑*_=~–—→▪◦-]+:?\s*/, '').replace(/[\s_=~–—-]{3,}$/, '').replace(/\s+/g, ' ').trim(); if (!l) { pusta = true; continue; }
+      const nowa = pusta || /[–—_=-]{3,}/.test(l0) || /^\s*\d{1,2}[.)]\s/.test(l0), pk = PUNKT_M.test(l0); pusta = false;
+      const kr = ileSlow(l) <= PODZIAL.aMax; for (const [i, t] of this.dzielAkapit(l, jeden).entries()) U.push({t, p: i ? 0 : nowa ? 1 : 0, c: i ? 1 : 0, tw: i > 0 && kr || i > 0 && PRZEJSCIE.test(normS(t)), pk: pk && !i, nz: !/[.!?…:;,)”"]$/.test(l)});
     }
-    if (U.length < 2) return U.map(u => u.t); const idf = this.indeksStron().idf;
+    if (U.length < 2) return U.map(u => u.t);
+    // Lista punktów: po zdaniu z dwukropkiem lub pytaniem należy do niego, a bez takiego wstępu każdy punkt jest osobną myślą. To samo z linijkami bez kropek na końcu.
+    for (let i = 0; i < U.length; i++) { const k = U[i].pk ? 'pk' : U[i].nz && !U[i].c ? 'nz' : ''; if (!k) continue; let j = i; while (j + 1 < U.length && U[j + 1][k] && !U[j + 1].c) j++; const prz = U[i - 1], wst = k === 'nz' ? null : prz && /[:?]["”)]*$/.test(prz.t) ? prz : null; if (j > i) for (let x = i; x <= j; x++) { if (wst) U[x].pod = 1; else { U[x].li = 1; if (x > i) U[x].od = 1; } } i = j; }
+    const idf = this.indeksStron().idf;
     const goly = t => t.replace(WERSET, ' ').replace(/[^\p{L}]+/gu, ' ').trim(), W = U.map(u => { const s = goly(u.t), n = ileSlow(u.t), v = new Map(); for (const [r, w] of slowaT(u.t)) v.set(r, w * (idf.get(r) || 3)); const w = u.t.search(WERSET); WERSET.lastIndex = 0;
-      return {t: u.t, sl: this._wek ? slowaPL(u.t) : [], n, p: u.p, c: u.c, tw: u.tw, v, wer: ileSlow(s) < 3 && /\d/.test(u.t), odW: w >= 0 && w < 4, lacz: LACZY.test(normS(u.t)), nag: n < 9 && !/[.!?…,;)”"]$/.test(u.t) && !/\d:\d/.test(u.t), kon: u.t, zd: (u.t.match(/\p{L}{3,}[.!?…]+["”)]*(?=\s+[\p{Lu}„"]|$)/gu) || []).length, m: 1}; });
+      return {t: u.t, od: u.od, li: u.li, pod: u.pod, sl: this._wek ? slowaPL(u.t) : [], n, p: u.p, c: u.c, tw: u.tw, v, wer: ileSlow(s) < (u.li ? 2 : 3) && /\d/.test(u.t), odW: w >= 0 && w < 4, lacz: LACZY.test(normS(u.t)), nag: !u.li && n < 9 && !/[.!?…,;)”"]$/.test(u.t) && !/\d:\d/.test(u.t), kon: u.t, zd: (u.t.match(/\p{L}{3,}[.!?…]+["”)]*(?=\s+[\p{Lu}„"]|$)/gu) || []).length, m: 1}; });
     const cos = (A, B) => { let s = 0, a = 0, c = 0; for (const x of A.values()) a += x * x; for (const [r, x] of B) { c += x * x; s += x * (A.get(r) || 0); } return s / (Math.sqrt(a * c) || 1); }, P = this._wek ? PODZIAL : {...PODZIAL, ...PODZIAL_BEZ};
-    const ocen = (a, z) => { if (z.tw) return -9; const n = a.n + z.n, m = Math.min(a.n, z.n); if (n > P.max && m > 7 || n > P.max * 1.5) return -9; const dwukr = /[:,–-]$/.test(a.kon);
-      return P.cos * cos(a.v, z.v) + (this._wek ? P.zn * (this.bliskoZ(a, z) - P.sr) : 0) + (m < 8 ? P.k8 : m < 15 ? P.k15 : m < 25 ? P.k25 : 0) + (dwukr ? P.dwu : 0) + (/\?["”)]*$/.test(a.kon) ? P.pyt : 0) + (a.sam && a.nag ? P.nag : 0) + (z.lacz ? P.lacz : 0) + (z.c ? -P.ciag : 0) - (z.p ? P.pusta : 0) - (z.c ? 0 : ((a.zd > 1) + (z.zd > 1)) * P.wiele + ((a.sam && a.n > 15) + (z.sam && z.n > 15)) * P.dlug) - (z.odW && !(a.sam && a.nag) ? P.odW : 0) - (z.nag && z.sam && !dwukr ? P.przedN : 0) - Math.max(0, n - P.duzo) * P.nad; };
+    const ocen = (a, z) => { if (z.tw || PRZEJSCIE.test(normS(z.t))) return -9; if (z.pod && z.sam) return a.n + z.n > P.max * 1.5 ? -9 : 9; const n = a.n + z.n, m = Math.min(a.n, z.n); if (n > P.max && m > 7 || n > P.max * 1.5) return -9; const dwukr = /[:,–-]$/.test(a.kon);
+      return P.cos * cos(a.v, z.v) + (this._wek ? P.zn * (this.bliskoZ(a, z) - P.sr) : 0) + (m < 8 ? P.k8 : m < 15 ? P.k15 : m < 25 ? P.k25 : 0) + (dwukr ? P.dwu : 0) + (/\?["”)]*$/.test(a.kon) ? P.pyt : 0) + (a.sam && a.nag ? P.nag : 0) + (z.lacz ? P.lacz : 0) - (z.od && z.sam && !z.lacz && !/[:,]$/.test(a.kon) ? P.lista : 0) + (z.c ? -P.ciag : 0) - (z.p ? P.pusta : 0) - (z.c ? 0 : ((a.zd > 1) + (z.zd > 1)) * P.wiele + ((a.sam && a.n > 15) + (z.sam && z.n > 15)) * P.dlug) - (z.odW && !(a.sam && a.nag) ? P.odW : 0) - (z.nag && z.sam && !dwukr ? P.przedN : 0) - Math.max(0, n - P.duzo) * P.nad; };
     const zlacz = i => { const a = W[i], z = W[i + 1], v = new Map(a.v); for (const [r, x] of z.v) v.set(r, Math.max(x, v.get(r) || 0)); W[i] = {...a, zn: null, sl: [...a.sl, ...z.sl], t: a.t + (/[.!?:;,…–-]["”)]*$/.test(a.kon) ? ' ' : a.sam && (a.nag || a.wer) ? ': ' : '. ') + z.t, n: a.n + z.n, v, sam: false, wer: a.wer && z.wer, kon: z.kon, zd: a.zd > 1 || z.zd > 1 ? 2 : 1}; W.splice(i + 1, 1); };
     // Sam adres wersetu idzie do myśli, która po nim następuje, a po pytaniu i na końcu notatki do poprzedniej.
-    for (const w of W) w.sam = true; for (let i = W.length - 1; i >= 0; i--) if (W[i].wer && W.length > 1) { const wst = i > 0 && (i === W.length - 1 || /[?:]$/.test(W[i - 1].kon) || W[i + 1].p && !W[i].p || W[i + 1].odW); zlacz(wst ? i - 1 : i); if (wst) i--; }
+    for (const w of W) w.sam = true; for (let i = W.length - 1; i >= 0; i--) if (W[i].wer && W.length > 1) { const wst = i > 0 && (i === W.length - 1 || W[i].li && W[i - 1].li || /[?:]$/.test(W[i - 1].kon) || W[i + 1].p && !W[i].p || W[i + 1].odW); zlacz(wst ? i - 1 : i); if (wst) i--; }
     const O = W.slice(1).map((z, i) => ocen(W[i], z));
     while (O.length) {
       let i = 0; for (let j = 1; j < O.length; j++) if (O[j] > O[i]) i = j; if (O[i] < P.prog) break; zlacz(i); O.splice(i, 1);
@@ -199,6 +206,7 @@ Object.assign(Silnik.prototype, {
   },
   /* Dłuższy akapit dzieli tylko tam, gdzie zdania przed i po najmniej mówią o tym samym. Krótki zostaje w całości, bo wyrwane zdanie nic nie znaczy. */
   dzielAkapit(t, sam) {
+    { const Z = this.zdaniaZ(t), C = [0]; for (let i = 1; i < Z.length; i++) if (PRZEJSCIE.test(normS(Z[i]).trim())) C.push(i); if (C.length > 1) return C.flatMap((x, k) => this.dzielAkapit(Z.slice(x, C[k + 1]).join('').trim(), false)); }
     const P = this._wek ? PODZIAL : {...PODZIAL, ...PODZIAL_BEZ}; if (ileSlow(t) <= P.aMax) return sam && this._wek ? this.dzielKrotki(t) : [t];
     const Z = this.zdaniaZ(t);
     const idf = this.indeksStron().idf, V = Z.map(z => slowaT(z)), SL = this._wek ? Z.map(z => slowaPL(z)) : [], D = Z.map(ileSlow), wek = (a, b) => { const M = new Map(); for (let i = a; i < b; i++) for (const [r, w] of V[i]) M.set(r, (M.get(r) || 0) + w * (idf.get(r) || 3)); return M; }, cos = (A, B) => { let s = 0, a = 0, b = 0; for (const [r, x] of A) { a += x * x; s += x * (B.get(r) || 0); } for (const x of B.values()) b += x * x; return s / (Math.sqrt(a * b) || 1); };
@@ -215,9 +223,9 @@ Object.assign(Silnik.prototype, {
   dzielKrotki(t) {
     const P = PODZIAL, Z = this.zdaniaZ(t); if (Z.length < 2) return [t]; const D = Z.map(ileSlow), SL = Z.map(z => slowaPL(z)), T = Z.map(z => slowaT(z)), idf = this.indeksStron().idf, od = [0];
     for (let i = 1; i < Z.length; i++) {
-      const a = od.at(-1), n = normS(Z[i]).trim(), l = D.slice(a, i).reduce((x, y) => x + y, 0), r = D.slice(i).reduce((x, y) => x + y, 0); if (l < P.kMin || r < P.kMin || LACZY.test(n) || ZALEZNE.test(n) || /[?:]["”)]*\s*$/.test(Z[i - 1])) continue;
-      const A = {sl: SL.slice(a, i).flat()}, B = {sl: SL.slice(i, i + 2).flat()}, x = this.bliskoZ(A, B), wA = this.wekZ(A.sl), wB = this.wekZ(B.sl); if (wA.ile < 3 || wB.ile < 3) continue;
-      let w = 0; for (const [s] of T[i]) for (let j = a; j < i; j++) if (T[j].has(s)) { w += idf.get(s) || 3; break; } if (x + P.kSl * w > P.kProg) continue; const oA = this.odcisk(Z.slice(a, i).join(' ')), oB = this.odcisk(Z.slice(i, i + 2).join(' ')); let c = 0; for (const [g, y] of oA) c += y * (oB.get(g) || 0); if (x + P.kSl * w + P.kT * c < P.kPr2) od.push(i);
+      const a = od.at(-1), n = normS(Z[i]).trim(), l = D.slice(a, i).reduce((x, y) => x + y, 0), r = D.slice(i).reduce((x, y) => x + y, 0); const maly = l < P.kMin || r < P.kMin; if (l < P.kMin2 || r < P.kMin2 || LACZY.test(n) || ZALEZNE.test(n) || /[?:]["”)]*\s*$/.test(Z[i - 1])) continue;
+      const A = {sl: SL.slice(a, i).flat()}, B = {sl: SL.slice(i, i + 2).flat()}, x = this.bliskoZ(A, B), wA = this.wekZ(A.sl), wB = this.wekZ(B.sl); if (wA.ile < (maly ? 2 : 3) || wB.ile < (maly ? 2 : 3)) continue;
+      let w = 0; for (const [s] of T[i]) for (let j = a; j < i; j++) if (T[j].has(s)) { w += idf.get(s) || 3; break; } if (x + P.kSl * w > P.kProg) continue; const oA = this.odcisk(Z.slice(a, i).join(' ')), oB = this.odcisk(Z.slice(i, i + 2).join(' ')); let c = 0; for (const [g, y] of oA) c += y * (oB.get(g) || 0); if (x + P.kSl * w + P.kT * c < (maly ? P.kPr3 : P.kPr2)) od.push(i);
     }
     const W = od.map((x, k) => Z.slice(x, od[k + 1]).join('').trim()); return W.join('').replace(/\s/g, '') === t.replace(/\s/g, '') ? W : [t];
   },
@@ -376,11 +384,12 @@ Object.assign(Silnik.prototype, {
     const idf = T.map(t => { let k = 0; for (const v of t.S.keys()) k += V.get(v)?.length || 0; return Math.log(1 + ile / (k + 1)); }), suma = idf.reduce((a, x) => a + x, 0) || 1;
     T.forEach((t, i) => { const naj = new Map(); for (const [v, waga] of t.S) for (const l of V.get(v) || []) if (waga > (naj.get(l) || 0)) naj.set(l, waga); for (const [l, x] of naj) { let a = P.get(l); if (!a) P.set(l, a = []); a[i] = x; } });
     if (!T.length && frazy.length) for (const l of W) P.set(l, []); const wy = [];
+    const nqT = T.map(t => t.r), swoje = new Set(gal || !nqT.length ? [] : [...this._gal.values()].filter(g => { const S = slowa(g.nazwa); return nqT.every(r => S.some(v => v.startsWith(r) || pien(v).length > 4 && r.startsWith(pien(v)))); }).map(g => g.id)), zyc = new Set(this._zyc || []);
     for (const [l, a] of P) {
       if (gal && l.g !== gal || frazy.some(f => !l.n.includes(f))) continue; let s = 0, traf = 0;
       T.forEach((t, i) => { let x = a[i] || 0; if (x && l.n.indexOf(t.r) >= poczZr(l)) x *= .45; if (x < .6 && [...l.wp].some(v => v.startsWith(t.r))) x = .6; if (x < .4 && [...l.wt].some(v => v.startsWith(t.r))) x = .4; if (x) { s += x * idf[i]; traf += idf[i]; } }); const pokr = T.length ? traf / suma : 1; if (pokr < .5) continue;
       if (T.length > 1) { const G = T.map((t, i) => a[i] ? l.n.search(new RegExp('\\b' + t.r)) : -1).filter(x => x >= 0); if (G.length > 1) { const r = Math.max(...G) - Math.min(...G); s += suma * .35 * Math.max(0, 1 - r / 140); } if (l.n.includes(normS(q))) s += suma * .8; }
-      s *= pokr * pokr * (1 / (1 + Math.max(0, l.x.length - 260) / 900)) * (l.sek === 'Perły' ? 1.12 : l.sek === 'Wykłady i dłuższe notatki' ? .85 : 1); wy.push([l, s, pokr]);
+      s *= pokr * pokr * (1 / (1 + Math.max(0, l.x.length - 260) / 900)) * (swoje.has(l.g) ? 1.45 : zyc.has(l.g) ? 1.3 : 1) * (l.sek === 'Perły' ? 1.12 : l.sek === 'Wykłady i dłuższe notatki' ? .85 : 1); wy.push([l, s, pokr]);
     }
     wy.sort((x, y) => y[1] - x[1]); const pelne = wy.some(x => x[2] > .99), M = pelne ? wy.filter(x => x[2] > .99) : wy;
     const nq = T.map(t => t.r), tematy = gal || !nq.length || frazy.length ? [] : [...this._gal.values()].map(g => { const S = slowa(g.nazwa), k = nq.filter(r => S.some(v => v.startsWith(r) || pien(v).length > 4 && r.startsWith(pien(v)))).length; return {id: g.id, nazwa: g.nazwa, pien: g.pienNazwa, strona: this.stronaT(g.id), k: k === nq.length ? k + 1 / S.length : 0}; }).filter(g => g.k && g.strona).sort((x, y) => y.k - x.k).slice(0, 6);
