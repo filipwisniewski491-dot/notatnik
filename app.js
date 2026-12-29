@@ -687,7 +687,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 110;  // ten sam numer co w sw.js
+const PROGRAM = 111;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -697,7 +697,7 @@ async function importuj(plik, o = {}) {
   try {
     if (plik && await wczytajPrzemowienie(plik)) return;
     const w = await silnik.importuj(new Uint8Array(await plik.arrayBuffer()), o); if ($('#okno').open) $('#okno').close(); akt = null; mowa = null; haslo = null; dzialO = ''; filtr = {widok: 'wszystkie'}; await odswiez(); await drzewoEkran(); navigator.storage?.persist?.().catch(() => {});
-    if (w.biblia) return dymek('Biblia jest wczytana');
+    if (w.biblia) return dymek('Biblia jest wczytana'); if (w.strony) return dymek('Strony są wczytane na tym urządzeniu');
     if (w.sklej?.length) { await sklej(w.sklej); await odswiez(); }
     if (w.nowe?.length > 300) { okno(`<h2>${notatek(w.nowe.length)} nowych lub zmienionych</h2><p>To dużo jak na jeden raz. Mogę rozłożyć je po tematach albo zostawić do przeglądu.${ust.klucz ? ' Szacowany koszt: około ' + dol(szacunek(silnik.aiZnaki(w.nowe.map(x => x.guid)), w.nowe.length)) + '.' : ''}</p>`, 'Rozłóż po tematach', () => rozloz(w.nowe)); $('#o-nie').textContent = 'Zostaw'; return; }
     if (w.nowe?.length) return await rozloz(w.nowe);

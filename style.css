@@ -397,3 +397,4 @@ dialog .wyb button:not(.nowyT){padding:12px 0;border-bottom:1px solid var(--lin)
 #gpa .gwi :is(b,span){color:var(--ink)}#gpa .gwi button{padding-inline:2px}.gtx>.ak:first-child{display:none}.gbi .tw{padding:0;margin-inline:0}
 @media(min-width:760px){#edytor:has(.gbi){padding-bottom:0}.gbi{padding-bottom:0!important}.gtx{margin-bottom:0!important;padding-bottom:16px}}
 @media(max-width:759px){.gak{gap:6px}.gak .prop{font-size:13.5px;padding-inline:9px}.gak{gap:5px!important}}
+.gwi small{display:block;color:var(--sz);font-size:13px;margin-top:2px}#gpa .gwy{font-size:19px;margin:0}#gpa .gpu>p{margin:4px 0}#gpa div.gpu{margin:10px 0 14px}.gpo{padding-left:14px;margin:0 0 10px;border-left:2px solid var(--lin)}.gpo .gzr:first-child{border-top:0}.gns{width:100%;height:auto;background:#fff;border-radius:8px}

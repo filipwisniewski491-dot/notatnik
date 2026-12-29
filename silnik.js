@@ -396,6 +396,7 @@ class Silnik {
   /* ---- wczytywanie ---- */
   async importuj(u8, o = {}) {
     const z = czytajZip(u8); if ([...z.keys()].some(k => k.endsWith('biblebooknav.xhtml'))) { await Biblia.wczytaj(new Blob([u8])); return {ok: 1, biblia: 1, notatek: this.n.size, nowe: [], sklej: []}; }
+    if (z.has('na28.json')) { let i = 0; for (const [k, w] of z) { const n = /^(\d+)\.jpg$/.exec(k)?.[1]; if (n) { await Biblia.zachowaj(await zPliku(w), 'na:' + +n); i++; } } return {ok: 1, strony: i, notatek: this.n.size, nowe: [], sklej: []}; }
     // Biblia wchodzi najpierw i osobno, żeby pytanie o notatki albo błąd w notatkach jej nie zatrzymały.
     const zBib = z.has('biblia.gz') && typeof Biblia !== 'undefined' ? await Biblia.zKopii(await zPliku(z.get('biblia.gz'))) : undefined;
     const swoja = z.has('dodatki.json'); if (!swoja && !(z.has('manifest.json') && z.has('userData.db'))) throw Error('To nie jest kopia z JW Library ani z Notatnika.');

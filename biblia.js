@@ -33,12 +33,14 @@ const Biblia = {
     for (const k of Object.keys(S)) if (!S[k]) delete S[k]; const d = {v: 1, R, S};
     await this.zachowaj(await przepusc(new TextEncoder().encode(JSON.stringify(d)), new CompressionStream('gzip'))); this.d = d;
   },
-  async zachowaj(u) {
-    const b = await this.baza(); await new Promise((ok, zle) => { const t = b.transaction('pliki', 'readwrite'); t.objectStore('pliki').put(u.slice().buffer, 'tekst'); t.oncomplete = ok; t.onerror = t.onabort = () => zle(t.error || Error('Brak miejsca w pamięci urządzenia.')); }); navigator.storage?.persist?.().catch(() => {});
+  async zachowaj(u, co = 'tekst') {
+    const b = await this.baza(); await new Promise((ok, zle) => { const t = b.transaction('pliki', 'readwrite'); t.objectStore('pliki').put(u.slice().buffer, co); t.oncomplete = ok; t.onerror = t.onabort = () => zle(t.error || Error('Brak miejsca w pamięci urządzenia.')); }); navigator.storage?.persist?.().catch(() => {});
   },
   /* iPhone potrafi zerwać połączenie z pamięcią, gdy aplikacja jest w tle. Wtedy łączy się jeszcze raz. */
   async surowy() { try { return await this.czytaj(); } catch { this._b = null; return this.czytaj(); } },
-  async czytaj() { const b = await this.baza(); return new Promise((ok, zle) => { const r = b.transaction('pliki').objectStore('pliki').get('tekst'); r.onsuccess = () => ok(r.result ? new Uint8Array(r.result) : null); r.onerror = () => zle(r.error); }); },
+  async czytaj(co = 'tekst') { const b = await this.baza(); return new Promise((ok, zle) => { const r = b.transaction('pliki').objectStore('pliki').get(co); r.onsuccess = () => ok(r.result ? new Uint8Array(r.result) : null); r.onerror = () => zle(r.error); }); },
+  /* Strony książki, które ktoś wczytał z własnego pliku. Zostają na tym urządzeniu, nie ma ich w programie ani w kopii. */
+  async strony() { const b = await this.baza(); return new Promise((ok, zle) => { const r = b.transaction('pliki').objectStore('pliki').getAllKeys(); r.onsuccess = () => ok(new Set(r.result.filter(k => /^na:/.test(k)).map(k => +k.slice(3)))); r.onerror = () => zle(r.error); }); },
   /* Kopia Notatnika zabiera Biblię ze sobą, więc na drugim urządzeniu nie trzeba jej wczytywać osobno. */
   async doKopii() { const u = await this.surowy().catch(() => null); return u ? [await doPliku('biblia.gz', u, false)] : []; },
   async zKopii(u) { if (await this.wez().catch(() => null)) return true; const d = JSON.parse(new TextDecoder().decode(await rozpakuj(u, 'gzip'))); if (d?.R?.length !== 66) return false; this.d = d; await this.zachowaj(u); return true; },
