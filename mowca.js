@@ -63,7 +63,7 @@ function odswiezPasek() {
 }
 function podpowiedzMowe(k) {
   const jest = jakoTekst(mowa.html), P = [...mowa.P].sort((a, b) => !!b.ogolny - !!a.ogolny), W = P.flatMap(p => p.prop).filter(m => !m.blisko && !jest.includes(m.tekst) && m.tekst.length < (m.rodzaj === 'Historia' ? 700 : 420)), nazwa = k === 'wst' ? WST : ZAK;
-  const ocena = k === 'wst' ? m => ['Przykład', 'Doświadczenie', 'Historia', 'Przysłowie'].includes(m.rodzaj) * 2 + /\?/.test(m.tekst) * 2 : m => /\b(chc[eę]|postan|możesz|możemy|spróbuj|zastan|pamięta|warto|bądź|nie bój|Jehowa (da|pomo|chce|widzi|ceni))/i.test(m.tekst) * 2 + (m.rodzaj === 'Perełka' || m.rodzaj === 'Werset');
+  const ocena = k === 'wst' ? m => ['Przykład', 'Doświadczenie', 'Historia', 'Przysłowie', 'Ciekawostka', 'Porównanie'].includes(m.rodzaj) * 2 + /\?/.test(m.tekst) * 2 : m => /\b(chc[eę]|postan|możesz|możemy|spróbuj|zastan|pamięta|warto|bądź|nie bój|Jehowa (da|pomo|chce|widzi|ceni))/i.test(m.tekst) * 2 + (m.rodzaj === 'Perełka' || m.rodzaj === 'Werset');
   const L = W.map((m, i) => [m, ocena(m) - i / 60]).filter(x => x[1] > .3).sort((a, b) => b[1] - a[1]).slice(0, 10).map(x => x[0]);
   okno(`<h2>${k === 'wst' ? 'Na początek' : 'Na koniec'}</h2>${L.length ? `<p>Stuknij myśl, a dopiszę ją do ${k === 'wst' ? 'wstępu' : 'zakończenia'}.</p><div class="wyb">${L.map((m, i) => `<button data-i="${i}">${esc(m.tekst)}<small>${esc(m.rodzaj + ' · ' + m.temat)}</small></button>`).join('')}</div>` : '<p>Nie mam nic, co by tu pasowało. Napisz własnymi słowami.</p>'}`, null, null, bezp(async e => {
     const m = L[e.target.closest('[data-i]')?.dataset.i]; if (!m) return; $('#okno').close();
@@ -203,7 +203,7 @@ function doPytania(t) {
   return O.sort((a, b) => b[0] - a[0]).slice(0, 40).map(x => x[1]);
 }
 function szukajDo(wiersz) {
-  const Z = silnik.znaczenia(), T = wiersz.replace(/\p{L}/u, l => l.toUpperCase()), wer = wersetyW(T), M = new Map(), dod = L => { for (const m of L) if (m.tekst.length > 12 && !['Humor', 'Przysłowie', 'Historia', 'Wydarzenie', 'Życiorys'].includes(m.rodzaj) && !M.has(normS(m.tekst))) M.set(normS(m.tekst), m); }, zL = x => ({guid: x.l.st, temat: silnik._gal.get(x.l.g)?.nazwa || '', tekst: x.l.x, rodzaj: rodzajM(x.l)});
+  const Z = silnik.znaczenia(), T = wiersz.replace(/\p{L}/u, l => l.toUpperCase()), wer = wersetyW(T), M = new Map(), dod = L => { for (const m of L) if (m.tekst.length > 12 && !['Humor', 'Przysłowie', 'Historia', 'Wydarzenie', 'Życiorys', 'Ciekawostka', 'Porównanie', 'Słowo'].includes(m.rodzaj) && !M.has(normS(m.tekst))) M.set(normS(m.tekst), m); }, zL = x => ({guid: x.l.st, temat: silnik._gal.get(x.l.g)?.nazwa || '', tekst: x.l.x, rodzaj: rodzajM(x.l)});
   for (const w of wer) dod(silnik.mysliHasla({q: w.nazwa, w}).mysli);
   const r = !wer.length && /^(\d?\s?\p{L}[\p{L}. ]*?)\.?\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?$/u.exec(T.trim()), ks = r && ksiega(r[1].trim());
   if (ks) { const a = +r[2], b = +(r[3] || r[2]); if (!Z.werL) Z.werL = Z.L.filter(x => x.l.x.includes(':')).map(x => [x, wersetyW(x.l.x)]); dod(Z.werL.filter(([, W]) => W.some(w => w.b === ks && w.c >= a && w.c <= b)).map(x => zL(x[0]))); return [...M.values()]; }

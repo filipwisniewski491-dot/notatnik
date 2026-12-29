@@ -198,6 +198,27 @@ Object.assign(Silnik.prototype, {
     }
     return Z.uz = {WD, L, bez};
   },
+  /* Skarbiec: do podanego tekstu dobiera ciekawostki, porównania, humor i przysłowia. Liczą się tematy, do których są przypięte, zdanie o zastosowaniu i wersety. */
+  skarbDo(Z) {
+    const D = this.meta('skarbiec')?.T || []; if (Z.sk?.D === D) return Z.sk.L; const nr = new Map(Z.G.map((g, i) => [g, i])), L = [];
+    for (const e of D) { const V = new Set(e.b.flatMap(([, b, c, W]) => W.map(w => [b, c, w].join()))), Vr = new Set(e.b.map(([, b, c]) => b + ',' + c)), txt = e.o.join(' '), wsz = new Set(slowaT(txt + ' ' + e.t).keys());
+      for (const [G, o] of e.u) { const I = G.filter(g => nr.has(g)).map(g => nr.get(g)); if (!I.length) continue; const S = new Set(slowaT(o || txt).keys()), Sg = new Set([...I.flatMap(i => Z.naz[i]), ...wsz]); L.push({e, I, o, S, Sg, V, Vr, vb: Z.wek([...[...S].map(s => [s, 1]), ...[...wsz].map(s => [s, .5])], v => { let m = 1; for (const x of v) if (x > m) m = x; for (const i of I) v[i] += m * .8; }), txt: (o ? txt + ' ' + o : txt) + (e.r === 'Opowiastka' ? ' (historia wymyślona, nie z publikacji)' : '')}); } }
+    Z.sk = {D, L}; return L;
+  },
+  /* C: części tekstu {t: tekst, n: śródtytuł}. Każda pozycja trafia tylko do jednej części. */
+  pomysly(C, tytul, {nie = new Set(), razem = 9, rodz} = {}) {
+    const Z = this.znaczenia(), U = this.skarbDo(Z), nG = Z.G.length, waz = s => Z.C.get(s)?.w || 0, cos = (a, b) => { let s = 0; for (let i = 0; i < nG; i++) s += a[i] * b[i]; return s > 0 ? s : 0; }, MAX = {Ciekawostka: 2, 'Słowo': 2, 'Porównanie': 2, Humor: 2, 'Historia': 1, Opowiastka: 1, 'Przysłowie': 1, ...rodz}, WY = C.map(() => []), X = [];
+    const slowaM = (t, k, M) => { for (const [s, c] of slowaT(t)) if (waz(s)) M.set(s, Math.max(M.get(s) || 0, k * c)); return M; }, vT = tytul ? Z.wek(slowaM(tytul, 1, new Map())) : new Float32Array(nG), mT = Math.max(.01, ...vT), odrz = new Set(U.filter(u => nie.has(normS(u.txt))).map(u => u.e.id));
+    C.forEach((c, k) => {
+      const M = slowaM(c.t, c.n ? .55 : 1, new Map()); if (c.n) slowaM(c.n, 1, M); if (!M.size) return; const v = Z.wek(M), m = Math.max(.01, ...v), Q = [...M].map(([s, x]) => [s, x * waz(s)]).sort((a, b) => b[1] - a[1]).slice(0, 10), d = Q.slice(0, 4).reduce((a, x) => a + x[1], 0) || 1, W = new Set(wersetyW(c.t).flatMap(x => x.W.map(w => [x.b, x.c, w].join()))), Wr = new Set([...W].map(x => x.slice(0, x.lastIndexOf(',')))), naj = new Map();
+      for (const u of U) { if (odrz.has(u.e.id)) continue; let g = 0, tg = 0; for (const i of u.I) { g = Math.max(g, v[i] / m); tg = Math.max(tg, vT[i] / mT); } let w = 0; for (const [s, x] of Q) w += u.S.has(s) ? x : u.Sg.has(s) ? x * .6 : 0; w = Math.min(1, w / d); let ws = 0; for (const x of W) if (u.V.has(x)) { ws = 1; break; } if (!ws) for (const x of Wr) if (u.Vr.has(x)) { ws = .25; break; }
+        if (!ws && g < .3 && w < .3) continue; const s = .36 * g + .32 * w + .24 * cos(u.vb, v) + .2 * ws + .16 * tg; if (!(naj.get(u.e.id)?.s >= s)) naj.set(u.e.id, {u, s, k}); }
+      for (const o of naj.values()) if (o.s > .42) X.push(o);
+    });
+    const byly = new Set(), ile = new Map(); for (const {u, s, k} of X.sort((a, b) => b.s - a.s)) { const r = u.e.r, kl = k + r, n = ile.get(kl) || 0; if (byly.has(u.e.id) || n >= MAX[r] || WY[k].length >= razem) continue; byly.add(u.e.id); ile.set(kl, n + 1); const i = u.I[0], g = Z.G[i]; WY[k].push({guid: '', gal: g, temat: this._gal.get(g).nazwa, tekst: u.txt, rodzaj: r === 'Opowiastka' ? 'Historia' : r, s, o: u.o, nz: u.e.t, sk: u.e.id}); }
+    // Na wierzchu po jednej pozycji każdego rodzaju, od najlepiej dopasowanej.
+    return WY.map(L => { const n = new Map(); for (const m of L) { m.kol = n.get(m.rodzaj) || 0; n.set(m.rodzaj, m.kol + 1); } return L.sort((a, b) => a.kol - b.kol || b.s - a.s); });
+  },
   /* Myśli do przemówienia. Liczą się cztery rzeczy naraz: temat całości, śródtytuł, samo zdanie i treść podanych przy nim wersetów.
      Temat całości działa jak sito: myśl, która zgadza się tylko jednym słowem, a mówi o czym innym, nie przechodzi. */
   dobierz({tekst, tytul, zapas, nie = [], id, _proba}) {
@@ -291,6 +312,11 @@ Object.assign(Silnik.prototype, {
       };
       let byl = false; for (const c of CZ) { const h = c.t && wy.find(p => p.nag && !p.info && p.t === c.t); if (h) { byl = true; wybU(c, h); } } if (!byl) wybU({t: tytul, P: PK}, O0);
       const ileU = new Map(); for (const {u, s, h, d} of WU.sort((a, b) => b.s - a.s)) { const k = h.t + u.r, n = ileU.get(k) || 0; if (byly.has(u.id) || n >= (u.r === 'Życiorys' ? 1 : 2)) continue; byly.add(u.id); ileU.set(k, n + 1); h.prop.push({guid: u.st || '', gal: u.g, temat: u.naz, tekst: u.txt, rodzaj: u.r, s, o: u.o, nz: u.nz, ...(_proba ? {d} : {})}); }
+    }
+    // Skarbiec: do każdej części, a gdy wklejony tekst nie ma śródtytułów, do każdego dłuższego akapitu. Reszta do całości.
+    if (this.meta('skarbiec')?.T?.length) {
+      const H = CZ.map(c => [c, c.t && wy.find(p => p.nag && !p.info && p.t === c.t)]).filter(x => x[1]), A = H.length ? H.map(([c, h]) => [h, {n: c.t, t: c.P.map(p => p.t).join(' ')}]) : wy.filter(p => !p.info && !p.nag && ileSlow(p.t) > 5).map(p => [p, {t: p.t}]), W = this.pomysly(A.map(x => x[1]), tytul, {nie: odrz, razem: H.length ? 9 : 5, ...(H.length ? {} : {rodz: {Ciekawostka: 1, 'Słowo': 1, 'Porównanie': 1, Humor: 1}})}), jest = new Set(W.flat().map(m => m.sk));
+      A.forEach(([p], i) => p.prop.push(...W[i])); if (tytul && P.length > 1) O0.prop.push(...this.pomysly([{n: tytul, t: PK.map(p => p.t).join(' ').slice(0, 3000)}], tytul, {nie: odrz, razem: 30, rodz: {Ciekawostka: 6, 'Słowo': 3, 'Porównanie': 6, Humor: 6, Historia: 3, Opowiastka: 3, 'Przysłowie': 4}})[0].filter(m => !jest.has(m.sk)).slice(0, 14));
     }
     if (O0.prop.length) wy.unshift(O0); wy.forEach((p, i) => p.i = i); return wy;
   },
