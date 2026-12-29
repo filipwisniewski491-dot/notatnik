@@ -192,7 +192,11 @@ document.addEventListener('beforeinput', e => {
   if (e.target.id !== 'tresc' || e.inputType !== 'insertText' || e.isComposing || !e.data || /^[.,;:!?)]/.test(e.data) || !zaWersetem()) return;
   if (!e.cancelable) return; e.preventDefault(); document.execCommand('insertParagraph'); bezKreski(); if (document.queryCommandState('bold')) document.execCommand('bold'); if (e.data.trim()) document.execCommand('insertText', false, e.data);
 });
-document.addEventListener('input', e => { if (e.target.id === 'tresc') bezKreski(); });
+document.addEventListener('input', e => {
+  if (e.target.id !== 'tresc') return; bezKreski();
+  // Po skasowaniu całego tekstu przeglądarka pisałaby dalej pogrubieniem albo kursywą z tego, co skasowano.
+  const t = e.target; if (/^delete/.test(e.inputType || '') && !t.textContent.trim()) setTimeout(() => { if (t.isConnected && !t.textContent.trim() && document.activeElement === t) for (const k of ['bold', 'italic', 'underline']) if (document.queryCommandState(k)) document.execCommand(k); });
+});
 /* Porządki w tekście po wklejeniu i po przerwie w pisaniu: literówki i treść wersetów. Werset ze środka zdania dostaje treść pod akapitem, żeby zdanie zostało całe.
    Wersety w nawiasie i w cudzysłowie zostają same. Co raz wstawiono, a potem usunięto, nie wraca. */
 let tPorz = 0; const porzM = new WeakMap(), porzCz = () => { try { return JSON.parse(localStorage.getItem('porzadki') || '{}'); } catch { return {}; } };
