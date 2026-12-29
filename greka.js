@@ -1,5 +1,6 @@
 'use strict';
-/* Porównanie źródeł przy wersecie: tekst grecki słowo po słowie, słowniki, encyklopedie i komentarze. Dane są w greka.json, bez niczego z notatek. */
+/* Biblia z greką: po lewej tekst, po prawej (na telefonie u dołu) greka i znaczenia wybranego słowa albo wyrażenia.
+   Dane są w greka.json. Tekstu przekładu tam nie ma, są tylko numery słów. Sam tekst pochodzi z pamięci urządzenia. */
 const Greka = {
   async wez() { return this.d ||= await fetch('greka.json').then(r => { if (!r.ok) throw 0; return r.json(); }).catch(() => null); },
   /* Kod formy na zwykłe słowa, na przykład V-PAI-3S. */
@@ -11,28 +12,67 @@ const Greka = {
     const f = a.replace(/^2/, ''), C = {P: 'czas teraźniejszy', I: 'imperfekt (czynność trwająca w przeszłości)', F: 'czas przyszły', A: 'aoryst (czynność ujęta jako całość)', R: 'perfekt (skutek trwa)', L: 'zaprzeszły'}, S = {A: 'strona czynna', M: 'strona medialna', P: 'strona bierna', D: 'forma medialna o znaczeniu czynnym', O: 'forma bierna o znaczeniu czynnym', N: 'forma medialna o znaczeniu czynnym', E: 'strona medialna lub bierna'}, T = {I: 'tryb oznajmujący', S: 'tryb przypuszczający', O: 'tryb życzący', M: 'tryb rozkazujący', N: 'bezokolicznik', P: 'imiesłów'};
     return [st, C[f[0]], S[f[1]], T[f[2]], .../^\d/.test(b) ? [b[0] + '. osoba', L[b[1]]] : b.length === 3 ? pr(b) : []].filter(Boolean).join(', ');
   },
-  krotko(s, g) { return /^ἰδο[ύὺ]/u.test(g) ? 'oto' : s === 3588 ? 'ten' : this.d.S[s][2].split(/[,;(]/)[0].trim(); },
-  karta(q) {
-    return `<article class="zrk"><h4>${esc(q.n)}</h4><small>${esc(q.r)}${q.t === 'pub' ? '' : ' · hasło „' + esc(q.h) + '”' + (q.m ? ', ' + esc(q.m) : '')}</small>${q.t === 'pub' ? `<p>${esc(q.o)}</p>` : `<p class="zrp">„${esc(q.p)}”</p>${q.q ? `<p class="zro" lang="en">“${esc(q.q)}”</p>` : ''}${q.u ? `<p class="zru">${esc(q.u)}</p>` : ''}`}${q.l ? `<a class="zw" href="${esc(q.l)}" target="_blank" rel="noopener noreferrer">${q.t === 'pub' ? 'Przeczytaj komentarz' : 'Pokaż źródło'}</a>` : ''}</article>`;
+  krotko(s, g) { return /^ἰδο[ύὺ]/u.test(g) ? 'oto' : s === 3588 ? 'ten' : this.d.S[s][2]; },
+  jest(b, c, w) { return b === 40 && c <= 3 && (!w || w >= 1); },
+  slowa: /[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu,
+  /* Połączenie słów polskich z greckimi. Gdy na urządzeniu jest inne wydanie tekstu, liczba kontrolna się nie zgadza i zostaje sam werset. */
+  lacz(c, w, t) { const L = this.d.L[`40:${c}:${w}`], m = t.trim().match(this.slowa) || []; let s = 7; for (const z of m.join(' ')) s = (s * 31 + z.codePointAt(0)) % 99991; return L && L[0] === m.length && L[1] === s ? L[2] : null; },
+  zrodlo(q) { return `<details class="gzr"><summary><small>${esc(q.n)}</small><b>${esc(q.p)}</b></summary>${q.q ? `<p class="zro" lang="en">“${esc(q.q)}”</p>` : ''}${q.u ? `<p>${esc(q.u)}</p>` : ''}<p class="male">${esc([q.r, 'hasło ' + q.h, q.m].filter(Boolean).join(', '))}${q.l ? ` · <a href="${esc(q.l)}" target="_blank" rel="noopener noreferrer">Pokaż źródło</a>` : ''}</p></details>`; },
+  /* Jedno greckie słowo: znaczenie, nasze publikacje, słowniki. */
+  slowo(k, i) {
+    const s = this.d.W[k][i], [lem, wym, zn] = this.d.S[s[2]], Q = this.d.Q.filter(q => q.s.includes(s[2])), tu = q => q.v.includes(k), nw = norm(wym).replace(/[^a-z]/g, ''), sk = nw.length > 3 ? skD().filter(x => x.r === 'Słowo' && norm(x.t).split(/[^\p{L}]+/u).includes(nw)) : [], M = Object.entries(this.d.W).filter(([x, T]) => x !== k && T.some(y => y[2] === s[2])).map(x => x[0]);
+    const pub = Q.filter(q => q.t === 'pub').sort((a, b) => tu(b) - tu(a)).slice(0, 4), G = new Map(); for (const q of Q.filter(q => q.t !== 'pub')) { const kl = q.n + q.h; if (!G.has(kl) || tu(q) && !tu(G.get(kl))) G.set(kl, q); } const cz = (t, n) => { const X = [...G.values()].filter(q => q.t === t); return X.length ? `<h3>${n}</h3>${X.map(q => this.zrodlo(q)).join('')}` : ''; };
+    return `<p class="ggr"><span lang="grc">${esc(s[0])}</span> <em>${esc(s[1])}</em></p><p class="gzn">${esc(this.krotko(s[2], s[0]))}</p><p class="male">${lem === s[0] ? '' : `Forma podstawowa: <span lang="grc">${esc(lem)}</span> (${esc(wym)}). `}${esc(zDuzej(this.forma(s[3])))}.</p>
+      ${pub.length ? `<h3>Nasze publikacje</h3>${pub.map(q => `<p class="gpu">${esc(q.o)} <a href="${esc(q.l)}" target="_blank" rel="noopener noreferrer">Mateusza ${esc(q.h)}</a></p>`).join('')}` : ''}${sk.map(x => `<button class="zw szer" data-grsk="${esc(x.id)}">${esc(x.t)} ›</button>`).join('')}
+      ${cz('sw', 'Słowniki niezależne')}${cz('ko', 'Źródła religijne')}${M.length ? `<h3>To samo słowo</h3><div class="mo2 tem">${M.slice(0, 40).map(x => `<button class="prop" data-grw="${x.slice(3)}">${x.slice(3)}</button>`).join('')}</div>` : ''}${G.size ? '' : '<p class="male">Krótkie polskie znaczenie nie pochodzi z publikacji. Tego słowa nie sprawdzałem jeszcze w słownikach.</p>'}`;
   },
-  html(w) {
-    if (!this.d) return ''; const L = w.W.map(x => [x, this.d.W[`${w.b}:${w.c}:${x}`]]).filter(x => x[1]); if (!L.length) return ''; const K = L.map(([x]) => `${w.b}:${w.c}:${x}`), Q = this.d.Q.filter(q => q.v.some(v => K.includes(v)));
-    const cz = (t, n, o) => { const X = Q.filter(q => q.t === t); return X.length ? `<h3 id="gr-${t}">${n}</h3>${o ? `<p class="male">${o}</p>` : ''}${X.map(q => this.karta(q)).join('')}` : ''; };
-    const S = [['pub', 'Nasze publikacje'], ['sw', 'Niezależne'], ['ko', 'Religijne']].filter(([t]) => Q.some(q => q.t === t));
-    return `<div class="grk">${S.length ? `<div class="mo2 tem" role="group" aria-label="Źródła">${S.map(([t, n]) => `<button class="prop" data-grj="${t}">${n} ${Q.filter(q => q.t === t).length}</button>`).join('')}</div>` : ''}<h3>Tekst grecki</h3><p class="male">Westcott i Hort. Dotknij słowa.</p>${L.map(([x, T]) => `<div class="grs">${L.length > 1 ? `<sup>${x}</sup>` : ''}${T.map((s, i) => `<button data-gr="${w.b}:${w.c}:${x}:${i}"${Q.some(q => q.s.includes(s[2])) ? ' class="maz"' : ''}><b lang="grc">${esc(s[0])}</b><i>${esc(s[1])}</i><span>${esc(this.krotko(s[2], s[0]))}</span></button>`).join('')}</div>`).join('')}<div id="gr-k" aria-live="polite"></div>
-      ${cz('pub', 'Nasze publikacje')}${cz('sw', 'Źródła niezależne', 'Słowniki i encyklopedie, których nie wydała żadna religia. Pokazuję też miejsca, które się z nami nie zgadzają.')}${cz('ko', 'Źródła religijne', 'Pisali je autorzy związani z Kościołami lub judaizmem. Przydatne, gdy rozmówca sam się na nie powołuje. Cytat nie znaczy, że autorzy zgadzają się z nami.')}</div>`;
+  wiersze(L) { return `<div class="gwi">${L.map(([k, i]) => { const s = this.d.W[k][i]; return `<button data-gr="${k}:${i}"><b lang="grc">${esc(s[0])}</b><i>${esc(s[1])}</i><span>${esc(this.krotko(s[2], s[0]))}</span></button>`; }).join('')}</div>`; },
+  /* Źródła, które mówią o wersecie, a nie o jednym słowie. */
+  oWersecie(k) { const Q = this.d.Q.filter(q => !q.s.length && q.v.includes(k)); return Q.length ? `<h3>O tym wersecie</h3>${Q.map(q => this.zrodlo(q)).join('')}` : ''; },
+  /* Ekran */
+  st: {c: 1, a: null, z: null, w: null, g: null, zak: false},
+  async otworz(c = 1, w = 0) { bib = {k: 40, r: c, gr: 1}; await this.ekran(c); if (w) this.werset(w, true); },
+  async ekran(c) {
+    const [, B] = await Promise.all([this.wez(), Biblia.wez().catch(() => null)]), T = B?.R[39][c - 1].w; this.st = {c, a: null, z: null, w: null, g: null, zak: false};
+    if (!this.d) throw Error('Nie udało się wczytać greki. Połącz się z internetem i spróbuj jeszcze raz.');
+    this.P = []; const W = T ? T.map((t, w) => { if (!w) return ''; const L = this.lacz(c, w, t); let i = -1, o = '', p = 0; const x = t.trim(); for (const m of x.matchAll(this.slowa)) { i++; const g = L?.findIndex(y => y[0].includes(i)) ?? -1; this.P.push({w, i, g: L && g >= 0 ? L[g] : null, L}); o += esc(x.slice(p, m.index)) + `<span class="gs" data-gs="${this.P.length - 1}">${esc(m[0])}</span>`; p = m.index + m[0].length; } o += esc(x.slice(p)); return `${/^\n/.test(t) ? '<br class="ak">' : ''}<span class="gv" data-gvs="${w}"><button class="gnr" data-gv="${w}" aria-label="Cały werset ${w}">${w}</button>${o.replace(/\n/g, '<br>')}</span> `; }).join('') : '';
+    await ekran('biblia', `<div class="por bib gbi"><button class="link" data-gc="wroc">‹ Biblia</button><h1>Mateusza ${c}</h1><div class="tw" role="group" aria-label="Rozdział">${[1, 2, 3].map(r => `<button data-gr1="${r}" class="${r === c ? 'on' : ''}" aria-pressed="${r === c}">Rozdział ${r}</button>`).join('')}</div>
+      ${T ? `<div class="gdw"><div class="btx gtx">${T[0] ? `<p class="nadp">${esc(T[0].trim())}</p>` : ''}${W}</div><aside id="gpa" aria-label="Greka i znaczenia" aria-live="polite"></aside></div>` : BRAK_B()}</div>`);
+    if (!T) return; this.panel();
+    const E = $('.gbi'); E.onclick = bezp(e => this.klik(e)); const zazn = () => { const s = getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return; const r = s.getRangeAt(0), X = [...document.querySelectorAll('.gtx .gs')].filter(x => r.intersectsNode(x) && this.wZakresie(r, x)); if (X.length > 1 || X.length && s.toString().trim().length > 1) { this.pom = Date.now(); this.wyb(+X[0].dataset.gs, +X.at(-1).dataset.gs); } };
+    E.onpointerup = e => { if (e.pointerType === 'mouse') setTimeout(zazn); }; clearTimeout(this.cz); this.sel ||= document.addEventListener('selectionchange', () => { clearTimeout(this.cz); if ($('.gtx') && !getSelection().isCollapsed) this.cz = setTimeout(() => $('.gtx') && this.zazn?.(), 450); }) || 1; this.zazn = zazn;
   },
-  slowo(k) {
-    const [b, c, w, i] = k.split(':').map(Number), s = this.d.W[`${b}:${c}:${w}`][i], [lem, wym, zn] = this.d.S[s[2]], M = Object.entries(this.d.W).filter(([, T]) => T.some(x => x[2] === s[2])).map(x => x[0]), ile = Object.values(this.d.W).flat().filter(x => x[2] === s[2]).length;
-    const ab = this.d.Q.find(q => q.n.startsWith('Abramo') && q.s.includes(s[2]) && !(s[2] === 5547)), pub = [...new Set(this.d.Q.filter(q => q.t === 'pub' && q.s.includes(s[2]) && q.v[0] !== `${b}:${c}:${w}`))], nw = norm(wym).replace(/[^a-z]/g, ''), sk = nw.length > 3 ? skD().filter(x => x.r === 'Słowo' && norm(x.t).split(/[^\p{L}]+/u).includes(nw)) : [], inne = M.filter(x => x !== `${b}:${c}:${w}`);
-    return `<article class="zrk grw"><h4><span lang="grc">${esc(lem)}</span> <em>${esc(wym)}</em></h4><p class="zrp">${esc(zn)}</p><small>W tym wersecie: <span lang="grc">${esc(s[0])}</span>, ${esc(this.forma(s[3]))}</small>${ab ? `<h5>Słownik grecko-polski Abramowiczówny</h5><p>${esc(ab.p)} <small>(${esc(ab.m)})</small></p>` : ''}${pub.length ? `<h5>Z naszych publikacji</h5>${pub.slice(0, 3).map(q => `<p>${esc(q.o)} <a href="${esc(q.l)}" target="_blank" rel="noopener noreferrer">Mateusza ${esc(q.h)}</a></p>`).join('')}` : ''}${sk.map(x => `<button class="zw szer" data-grsk="${esc(x.id)}">${esc(x.t)} ›</button>`).join('')}
-      <h5>${inne.length ? `To samo słowo w Mateusza 1–3 (${ile})` : 'W Mateusza 1–3 to słowo jest tylko tutaj'}</h5>${inne.length ? `<div class="mo2 tem">${inne.slice(0, 40).map(x => { const [, c, w] = x.split(':'); return `<button class="prop" data-grw="${x}">${c}:${w}</button>`; }).join('')}</div>` : ''}<p class="male">Krótkie polskie znaczenie nie pochodzi z publikacji.</p></article>`;
+  /* Słowo tylko dotknięte brzegiem zaznaczenia się nie liczy. */
+  wZakresie(r, x) { const p = document.createRange(); p.selectNodeContents(x); return r.compareBoundaryPoints(Range.START_TO_END, p) > 0 && r.compareBoundaryPoints(Range.END_TO_START, p) < 0; },
+  /* Dotknięte słowo bierze ze sobą całe wyrażenie, które odpowiada tym samym greckim słowom, na przykład „został ojcem”. */
+  wyb(a, z, jeden) {
+    const S = this.st, W = this.P; if (z < a) [a, z] = [z, a]; const X = new Set(); for (let j = a; j <= z; j++) { X.add(j); const p = W[j]; if (jeden && p.g) for (let q = 0; q < W.length; q++) if (W[q].w === p.w && W[q].g === p.g) X.add(q); }
+    Object.assign(S, {a, z, X: [...X].sort((m, n) => m - n), w: null, g: null, zak: false}); this.znacz(); this.panel();
   },
-  /* Zwraca prawdę, gdy dotknięto czegoś z porównania. */
-  klik(b) {
-    const x = b.dataset; if (x.gr) { const o = b.classList.contains('on'); for (const e of document.querySelectorAll('.grs .on')) e.classList.remove('on'); $('#gr-k')?.remove(); if (o) return true; b.classList.add('on'); const d = document.createElement('div'); d.id = 'gr-k'; d.innerHTML = this.slowo(x.gr); b.closest('.grs').after(d); d.scrollIntoView({block: 'nearest', behavior: 'smooth'}); return true; }
-    if (x.grj) { $('#gr-' + x.grj).scrollIntoView({behavior: 'smooth'}); return true; }
-    if (x.grw) { const [k, c, w] = x.grw.split(':').map(Number); pokazWerset(wersetSt([`Mateusza ${c}:${w}`, k, c, [w]])); return true; }
-    if (x.grsk) { skarbOkno(x.grsk); return true; } return false;
+  werset(w, przew) { Object.assign(this.st, {w, a: null, z: null, X: null, g: null, zak: false}); this.znacz(); this.panel(); if (przew) document.querySelector(`[data-gvs="${w}"]`)?.scrollIntoView({block: 'center'}); },
+  znacz() { const S = this.st, X = new Set(S.X || []); for (const e of document.querySelectorAll('.gtx .gs')) e.classList.toggle('on', X.has(+e.dataset.gs)); for (const e of document.querySelectorAll('.gtx .gv')) e.classList.toggle('on', +e.dataset.gvs === S.w); },
+  panel() {
+    const S = this.st, E = $('#gpa'); if (!E) return; const kl = w => `40:${S.c}:${w}`, pusto = !S.w && !S.X; E.classList.toggle('otw', !pusto); 
+    if (pusto) { E.innerHTML = '<div class="gpt"><h2>Greka i znaczenia</h2><p>Dotknij słowa, a zobaczysz tu, co jest w tekście greckim.</p><p>Możesz też zaznaczyć całe wyrażenie albo dotknąć numeru wersetu.</p></div>'; return; }
+    let L = [], tyt = '', brak = false;
+    if (S.w) { tyt = `Mateusza ${S.c}:${S.w}`; L = this.d.W[kl(S.w)].map((s, i) => [kl(S.w), i]); }
+    else { const by = S.X.map(j => this.P[j]), T = [...document.querySelectorAll('.gtx .gs')]; S.X.forEach((j, n) => { tyt += (n ? j === S.X[n - 1] + 1 ? ' ' : ' … ' : '') + T[j].textContent; }); const juz = new Set(); for (const p of by) if (p.g) for (const i of p.g[1]) { const k = kl(p.w) + ':' + i; if (!juz.has(k)) { juz.add(k); L.push([kl(p.w), i]); } } brak = by.some(p => !p.L); }
+    const wazne = L.filter(([k, i]) => this.d.W[k][i][2] !== 3588), D = wazne.length ? wazne : L, jeden = S.g || (D.length === 1 ? D[0] : null), nr = S.w || this.P[S.X[0]].w;
+    E.innerHTML = `<div class="ggo"><div><small>${S.w ? 'Cały werset' : `Mateusza ${S.c}:${nr}`}</small><h2>${S.w ? esc(tyt) : '„' + esc(tyt) + '”'}</h2></div><button class="iks" data-gc="zamk" aria-label="Zamknij">×</button></div>
+      ${S.zak ? '<p class="gpy" role="status">Dotknij ostatniego słowa wyrażenia.</p>' : ''}<div class="gak">${S.g ? `<button class="prop" data-gc="lista">‹ ${S.w ? 'Cały werset' : 'Całe wyrażenie'}</button>` : ''}${S.w ? '' : `<button class="prop${S.zak ? ' on' : ''}" data-gc="zak" aria-pressed="${S.zak}">Zaznacz wyrażenie</button><button class="prop" data-gv="${nr}">Cały werset</button>`}<button class="prop" data-gc="mysli">Moje myśli</button></div>
+      ${brak ? '<p>Na tym urządzeniu jest inne wydanie tekstu, więc nie umiem połączyć pojedynczych słów. Dotknij numeru wersetu.</p>' : jeden ? this.slowo(...jeden) : D.length ? `<p class="gli" lang="grc">${L.map(([k, i]) => esc(this.d.W[k][i][0])).join(' ')}</p>${this.wiersze(D)}${S.w ? this.oWersecie(kl(S.w)) : ''}` : '<p>W tekście greckim nie ma tu osobnego słowa. Dodano je w przekładzie, żeby zdanie było jasne.</p>'}<p class="male gst">Tekst grecki: Westcott i Hort.</p>`;
+    E.scrollTop = 0; const Z = $('#zakladki').getBoundingClientRect(); E.style.setProperty('--gzk', Z.height ? innerHeight - Z.top + 'px' : '0px'); if (innerWidth < 760) requestAnimationFrame(() => { const x = $('.gtx .gs.on,.gtx .gv.on'), K = $('#edytor'); if (!x) return; const r = x.getBoundingClientRect(), dol = E.getBoundingClientRect().top - 40; if (r.top > dol - 20 || r.top < 60) K.scrollBy({top: r.top - Math.max(90, dol / 2), behavior: 'smooth'}); });
+  },
+  async klik(e) {
+    const b = e.target.closest('button,.gs'), S = this.st; if (!b) return; const x = b.dataset;
+    if (x.gs) { if (Date.now() - (this.pom || 0) < 400) return; const n = +x.gs; if (S.zak && S.a !== null) return this.wyb(S.a, n); return this.wyb(n, n, true); }
+    if (x.gr1) return this.otworz(+x.gr1); if (x.gv) return this.werset(+x.gv);
+    if (x.gr) { const p = x.gr.split(':'); S.g = [p.slice(0, 3).join(':'), +p[3]]; return this.panel(); }
+    if (x.grw) { const [c, w] = x.grw.split(':').map(Number); return this.otworz(c, w); } if (x.grsk) return skarbOkno(x.grsk);
+    if (x.gc === 'wroc') { bib = {}; return bibliaEkran(); } if (x.gc === 'zamk') { Object.assign(S, {a: null, X: null, w: null, g: null, zak: false}); getSelection()?.removeAllRanges(); this.znacz(); return this.panel(); }
+    if (x.gc === 'lista') { S.g = null; return this.panel(); } if (x.gc === 'zak') { S.zak = !S.zak; return this.panel(); }
+    if (x.gc === 'mysli') { const w = S.w || this.P[S.X[0]].w; return pokazWerset({b: 40, c: S.c, W: [w], nazwa: `Mateusza ${S.c}:${w}`, ...adres('bible=' + bibl(40, S.c, w))}); }
   }
 };
+/* Strzałki w lewo i w prawo przechodzą na Macu do sąsiedniego słowa. */
+document.addEventListener('keydown', e => { const S = Greka.st; if (!/^Arrow(Left|Right)$/.test(e.key) || e.metaKey || e.altKey || !$('.gtx') || !S.X || $('#okno').open || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return; const n = e.key === 'ArrowRight' ? (e.shiftKey ? S.z : S.X.at(-1)) + 1 : (e.shiftKey ? S.z : S.X[0]) - 1; if (!Greka.P[n]) return; e.preventDefault(); e.shiftKey ? Greka.wyb(S.a, n) : Greka.wyb(n, n, true); });
