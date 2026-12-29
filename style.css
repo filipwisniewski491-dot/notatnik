@@ -375,3 +375,5 @@ dialog .wyb button:not(.nowyT){padding:12px 0;border-bottom:1px solid var(--lin)
 .trw{background:var(--lista);border-radius:14px;padding:12px 14px;margin:8px 0 14px;border-left:3px solid var(--akc)}.trw.ok{border-left-color:#3f8f5f}.trw b{display:block;margin-bottom:2px}
 /* Wstawiony werset */
 #tresc p.werT{margin:8px 0;padding:2px 0 2px 14px;border-left:3px solid color-mix(in srgb,var(--akc) 45%,transparent);color:light-dark(#50535c,#bfc2cc)}#tresc p.werT b{color:var(--akc);font-weight:600}
+
+#czeka{position:fixed;top:40%;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;pointer-events:none}@media(min-width:701px) and (max-width:1050px){body.gotowe:not(.nota,.ekran):has(#tresc) #nowa2{right:auto;left:266px}}

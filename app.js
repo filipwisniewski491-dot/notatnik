@@ -95,11 +95,11 @@ const myslowe = () => !!$('#szukaj').value.trim() && !zazn && (filtr.widok === '
 let wynM = null, ileM = 12, ileCz = 6, ileSe = 6, wszMi = false, ostS = '';
 let zeStarymi = false;
 let tSens;
-function ileWynikow() { $('#ile').textContent = [wynM.mysli.length + (wynM.czesc || []).length + wynM.sens.length ? odm(wynM.mysli.length + (wynM.czesc || []).length + wynM.sens.length, 'myśl', 'myśli', 'myśli') : '', razem ? notatek(razem) : ''].filter(Boolean).join(' i ') || 'Brak wyników'; if (!filtr.gal) $('#gdzie').textContent = 'Wyniki'; }
+function ileWynikow() { const ileW = wynM.mysli.length + (wynM.czesc || []).length + (wynM.odp || []).length + wynM.sens.length; $('#ile').textContent = [ileW ? odm(ileW, 'myśl', 'myśli', 'myśli') : '', razem ? notatek(razem) : ''].filter(Boolean).join(' i ') || 'Brak wyników'; if (!filtr.gal) $('#gdzie').textContent = 'Wyniki'; }
 async function wczytaj(dalej) {
   if (!stan.gotowe || filtr.widok === 'pisz') return;
   const nr = ++nrListy, m = myslowe(), q = $('#szukaj').value.trim(), w = await api('/api/lista?' + param(dalej ? lista.length : 0)), wm = !m ? null : dalej ? wynM : await api('/api/szukaj?' + new URLSearchParams({q, gal: filtr.gal || ''})); if (nr !== nrListy) return;
-  if (!dalej && q !== ostS) { ileM = 12; ileCz = ileSe = 6; wszMi = false; } ostS = q; wynM = wm; if (wm && !dalej) { wm.sens ||= []; wm.inne = filtr.gal ? [] : inneDzialy(wm.T, '', q); } $('#sort').hidden = $('#zaznacz').hidden = !!wm; clearTimeout(tSens); if (wm && !dalej && q.length > 2) tSens = setTimeout(async () => { const stop = () => nr !== nrListy || wynM !== wm; if (stop() || !await silnik.grzejTresc(q, stop)) return; if (await znaczenia() && !await silnik.slowaZ(stop) || stop()) return; wm.inne = filtr.gal ? [] : inneDzialy(wm.T, q); Object.assign(wm, silnik.szukajInaczej(q, filtr.gal || '', wm)); const y = $('#wyniki').scrollTop; ileWynikow(); rysuj(); $('#wyniki').scrollTop = y; }, 350);
+  if (!dalej && q !== ostS) { ileM = 12; ileCz = ileSe = 6; wszMi = false; } ostS = q; wynM = wm; if (wm && !dalej) { wm.sens ||= []; wm.inne = filtr.gal ? [] : inneDzialy(wm.T, '', q); } $('#sort').hidden = $('#zaznacz').hidden = !!wm; clearTimeout(tSens); if (wm && !dalej && q.length > 2) tSens = setTimeout(async () => { const stop = () => nr !== nrListy || wynM !== wm; if (stop() || !await silnik.grzejTresc(q, stop)) return; if (await znaczenia() && !await silnik.slowaZ(stop) || stop()) return; wm.inne = filtr.gal ? [] : inneDzialy(wm.T, q); Object.assign(wm, silnik.szukajInaczej(q, filtr.gal || '', wm)); if (wm.odp) { const O = new Set(wm.odp.map(m => m.tekst)); if (wm.luzne) wm.mysli = []; wm.mysli = wm.mysli.filter(m => !O.has(m.tekst)); wm.czesc = []; wm.luzne = false; wm.inne = wm.inne.filter(x => x.k !== 'sk'); } const y = $('#wyniki').scrollTop; ileWynikow(); rysuj(); $('#wyniki').scrollTop = y; }, 350);
   w.notatki.forEach(n => n.skrot &&= n.skrot.replace(/ ?↗/g, '')); lista = dalej ? lista.concat(w.notatki) : w.notatki; razem = w.razem;
   const nad = temat(filtr.gal)?.pien.nazwa || filtr.tag && stan.tagi.find(t => t.nazwa === filtr.tag)?.dzial; $('#skad').textContent = nad || ''; $('#skad').hidden = !nad;
   $('#gdzie').textContent = filtr.tag?.trim() || filtr.dzial || filtr.nazwa || {wszystkie: 'Wszystkie notatki', pisz: 'Wszystkie notatki', przypiete: 'Przypięte', bez: 'Bez etykiety', puste: 'Puste', kosz: 'Kosz', porzadki: 'Wszystkie notatki', drzewo: 'Wszystkie notatki', przeglad: 'Wszystkie notatki', nowe: 'Wszystkie notatki', praca: 'Wszystkie notatki', ai: 'Wszystkie notatki'}[filtr.widok]; galazAkcje();
@@ -131,11 +131,11 @@ const okolica = (t, S) => { if (t.length < 260) return podsw(t, S); const h = po
 function wynikiMysli() {
   const w = wynM, g = filtr.gal && temat(filtr.gal), gdzie = m => [m.temat.nazwa, m.pod || (m.sekcja === 'Perły' ? '' : m.sekcja)].filter(Boolean).join(' › ') + (m.tez.length ? ` · też: ${m.tez.slice(0, 2).map(t => t.nazwa).join(', ')}${m.tez.length > 2 ? ` i ${m.tez.length - 2}` : ''}` : '');
   const grupa = (n, L, ile, d, wi, S) => L?.length ? `<h2 class="gw">${n}</h2>${L.slice(0, ile).map((m, i) => `<button class="mw" data-${d}="${i}"><span>${okolica(m.tekst, S)}</span><small>${esc(gdzie(m))}</small></button>`).join('')}${L.length > ile ? `<button class="zw szer" data-${wi}="1">Pokaż więcej (${L.length - ile})</button>` : ''}` : '';
-  const M = grupa(w.luzne ? 'Pasuje część słów' : 'Myśli', w.mysli, ileM, 'm', 'wm'), C = grupa('Pasuje część słów', w.czesc, ileCz, 'mc', 'wcz'), S = grupa(w.mysli.length && !w.luzne ? 'To samo innymi słowami' : 'Najbliższe sensem', w.sens, ileSe, 'ms', 'wse', w.podsS);
+  const O = grupa('Najlepiej pasuje', w.odp, ileM, 'mo', 'wm'), M = grupa(w.luzne ? 'Pasuje część słów' : w.odp ? 'Mają te słowa' : 'Myśli', w.mysli, ileM, 'm', 'wm'), C = grupa('Pasuje część słów', w.czesc, ileCz, 'mc', 'wcz'), S = grupa(w.mysli.length && !w.luzne ? 'To samo innymi słowami' : 'Najbliższe sensem', w.sens, ileSe, 'ms', 'wse', w.podsS);
   const cel = [...(w.czesci || []).map((c, i) => [`data-cz="${i}"`, c.pod, `${c.temat} · ${odm(c.ile, 'myśl', 'myśli', 'myśli')}`, i]), ...(w.inne || []).map((x, i) => [`data-in="${i}"`, x.n, x.rodz, i])].sort((a, b) => a[3] - b[3]);
   return (g ? `<button class="zw szer" data-wsz="1">Szukaj we wszystkich tematach</button>` : '') + (w.popr ? `<p class="male inf">Nie ma takiego słowa. Pokazuję wyniki dla: <b>${esc(w.popr)}</b></p>` : w.luzne && !w.sens.length ? '<p class="male inf">Żadna myśl nie ma wszystkich tych słów. Pokazuję najbliższe.</p>' : '') +
     (w.tematy.length ? `<h2 class="gw">Tematy</h2><div class="tw">${w.tematy.map(t => `<button data-str="${esc(t.strona)}">${esc(t.nazwa)}</button>`).join('')}</div>` : '') +
-    (cel.length ? `<h2 class="gw">Prosto do miejsca</h2><div class="cel">${cel.slice(0, wszMi ? 99 : 4).map(([a, n, o]) => `<button ${a}><b>${podsw(n)}</b><small>${esc(o)}</small></button>`).join('')}${cel.length > 4 && !wszMi ? `<button class="link" data-celw="1">Więcej miejsc (${cel.length - 4})</button>` : ''}</div>` : '') + (w.luzne ? S + M : M + C + S) + (lista.length ? '<div class="rz"><h2 class="gw">Notatki</h2><span class="od"></span><button class="link" data-zkl="1">Zaznacz kilka</button></div>' : '');
+    (cel.length ? `<h2 class="gw">Prosto do miejsca</h2><div class="cel">${cel.slice(0, wszMi ? 99 : 4).map(([a, n, o]) => `<button ${a}><b>${podsw(n)}</b><small>${esc(o)}</small></button>`).join('')}${cel.length > 4 && !wszMi ? `<button class="link" data-celw="1">Więcej miejsc (${cel.length - 4})</button>` : ''}</div>` : '') + O + (w.luzne ? S + M : M + C + S) + (lista.length ? '<div class="rz"><h2 class="gw">Notatki</h2><span class="od"></span><button class="link" data-zkl="1">Zaznacz kilka</button></div>' : '');
 }
 const ostatnieS = () => { try { return JSON.parse(localStorage.szukane || '[]'); } catch { return []; } };
 function pamietaj() { const q = $('#szukaj').value.trim(); if (q.length < 3) return; try { localStorage.szukane = JSON.stringify([q, ...ostatnieS().filter(x => norm(x) !== norm(q))].slice(0, 8)); } catch {} }
@@ -156,7 +156,7 @@ async function doCzesci({id, sek, pod}) {
 const ciecie = t => t.length <= 70 ? t.length : (t.lastIndexOf(' ', 70) > 20 ? t.lastIndexOf(' ', 70) : 70);
 function rysuj() {
   const gora = wynM ? wynikiMysli() : '';
-  $('#wyniki').innerHTML = gora + (lista.map(n => `<button class="poz ${akt?.guid === n.guid && !zazn || zazn?.has(n.guid) ? 'on' : ''}" data-g="${esc(n.guid)}">${zazn ? `<small>${zazn.has(n.guid) ? '☑ zaznaczona' : '☐'}</small>` : ''}<b>${n.kolor ? `<span class="kol k${+n.kolor}"></span>` : ''}${podsw(n.tytul || n.skrot.slice(0, ciecie(n.skrot)) || 'Pusta notatka')}</b>${n.tytul && n.skrot ? `<p>${podsw(n.skrot)}</p>` : n.skrot.length > 70 ? `<p>${podsw(n.skrot.slice(ciecie(n.skrot)))}</p>` : ''}${n.pewna === false ? '<small class="propoz">propozycja</small>' : ''}${n.strona ? '<small class="propoz">Strona tematu</small>' : ''}<small>${esc([n.zrodlo, data(n.zmieniono)].filter(Boolean).join(' · '))}</small>${n.tagi.length ? `<small>${esc(n.tagi.map(t => t.trim()).join(', '))}</small>` : ''}</button>`).join('') || gora && (wynM.mysli.length || wynM.sens.length || wynM.tematy.length || wynM.inne?.length ? ' ' : '') || '<p class="male" style="padding:14px">Nic tu nie ma. Spróbuj krótszego słowa albo innego działu.</p>');
+  $('#wyniki').innerHTML = gora + (lista.map(n => `<button class="poz ${akt?.guid === n.guid && !zazn || zazn?.has(n.guid) ? 'on' : ''}" data-g="${esc(n.guid)}">${zazn ? `<small>${zazn.has(n.guid) ? '☑ zaznaczona' : '☐'}</small>` : ''}<b>${n.kolor ? `<span class="kol k${+n.kolor}"></span>` : ''}${podsw(n.tytul || n.skrot.slice(0, ciecie(n.skrot)) || 'Pusta notatka')}</b>${n.tytul && n.skrot ? `<p>${podsw(n.skrot)}</p>` : n.skrot.length > 70 ? `<p>${podsw(n.skrot.slice(ciecie(n.skrot)))}</p>` : ''}${n.pewna === false ? '<small class="propoz">propozycja</small>' : ''}${n.strona ? '<small class="propoz">Strona tematu</small>' : ''}<small>${esc([n.zrodlo, data(n.zmieniono)].filter(Boolean).join(' · '))}</small>${n.tagi.length ? `<small>${esc(n.tagi.map(t => t.trim()).join(', '))}</small>` : ''}</button>`).join('') || gora && (wynM.mysli.length || wynM.odp?.length || wynM.sens.length || wynM.tematy.length || wynM.inne?.length ? ' ' : '') || '<p class="male" style="padding:14px">Nic tu nie ma. Spróbuj krótszego słowa albo innego działu.</p>');
   if (stan.stare?.schowane && !zeStarymi && $('#szukaj').value.trim() && lista.length >= razem && (filtr.gal || ['wszystkie', 'bez', 'puste'].includes(filtr.widok))) $('#wyniki').insertAdjacentHTML('beforeend', '<button class="zw szer" data-stare="1">Szukaj też w starych notatkach</button>');
   const z = $('#zbiorcze'); z.hidden = !zazn; $('#zaznacz').textContent = zazn ? 'Zakończ zaznaczanie' : 'Zaznacz kilka'; $('#zaznacz').hidden = filtr.widok === 'kosz' || !!wynM;
   if (zazn) z.innerHTML = `<button class="zw" data-z="wsz">Zaznacz ${razem}</button>` + (zazn.size ? `<button class="zw" data-z="tag">Dodaj etykietę (${zazn.size})</button><button class="zw" data-z="szkic">Zbierz w jeden szkic</button><button class="zw" data-z="kosz">Do kosza</button>` : '');
@@ -164,7 +164,7 @@ function rysuj() {
 $('#wyniki').onclick = bezp(async e => {
   if (e.target.closest('[data-stare]')) { zeStarymi = true; return wczytaj(); }
   if (e.target.closest('[data-wsz]')) { filtr = {widok: 'wszystkie'}; bok(); return wczytaj(); } if (e.target.closest('[data-wm], [data-wse], [data-wcz]')) { if (e.target.closest('[data-wm]')) ileM += 30; else if (e.target.closest('[data-wcz]')) ileCz += 20; else ileSe += 20; const y = $('#wyniki').scrollTop; rysuj(); $('#wyniki').scrollTop = y; return; }
-  if (e.target.closest('[data-celw]')) { wszMi = true; const y = $('#wyniki').scrollTop; rysuj(); $('#wyniki').scrollTop = y; return; } if (e.target.closest('[data-zkl]')) return $('#zaznacz').click(); if (wynM) pamietaj(); const dz = e.target.closest('[data-cz], [data-in]')?.dataset; if (dz?.in) return otworzInne(wynM.inne[+dz.in]); if (dz) return doCzesci(wynM.czesci[+dz.cz]); const str = e.target.closest('[data-str]'); if (str) return otworz(str.dataset.str); const mw = e.target.closest('[data-m], [data-ms], [data-mc]'); if (mw) { const m = mw.dataset.mc ? wynM.czesc[+mw.dataset.mc] : mw.dataset.ms ? wynM.sens[+mw.dataset.ms] : wynM.mysli[+mw.dataset.m]; return doMysli(m.guid, m.tekst); }
+  if (e.target.closest('[data-celw]')) { wszMi = true; const y = $('#wyniki').scrollTop; rysuj(); $('#wyniki').scrollTop = y; return; } if (e.target.closest('[data-zkl]')) return $('#zaznacz').click(); if (wynM) pamietaj(); const dz = e.target.closest('[data-cz], [data-in]')?.dataset; if (dz?.in) return otworzInne(wynM.inne[+dz.in]); if (dz) return doCzesci(wynM.czesci[+dz.cz]); const str = e.target.closest('[data-str]'); if (str) return otworz(str.dataset.str); const mw = e.target.closest('[data-m], [data-ms], [data-mc], [data-mo]'); if (mw) { const m = mw.dataset.mo ? wynM.odp[+mw.dataset.mo] : mw.dataset.mc ? wynM.czesc[+mw.dataset.mc] : mw.dataset.ms ? wynM.sens[+mw.dataset.ms] : wynM.mysli[+mw.dataset.m]; return doMysli(m.guid, m.tekst); }
   const g = e.target.closest('.poz')?.dataset.g; if (!g) return;
   if (zazn) { zazn.has(g) ? zazn.delete(g) : zazn.add(g); return rysuj(); }
   if (filtr.widok === 'kosz') return okno('<h2>Przywrócić notatkę?</h2><p>Wróci na swoje miejsce razem z etykietami.</p>', 'Przywróć', async () => { await zrob('przywroc', {guid: g}); await odswiez(); await otworz(g); });
@@ -232,10 +232,12 @@ const KOL = {'rgb(255, 226, 122)': 'c1', 'rgb(185, 232, 176)': 'c2', 'rgb(180, 2
 
 /* ---- edytor ---- */
 const NARZ = [['bold', '<b>B</b>', 'Pogrubienie (⌘B)'], ['italic', '<i>I</i>', 'Kursywa (⌘I)'], ['underline', '<u>U</u>', 'Podkreślenie (⌘U)'], ['h2', 'Nagłówek', 'Nagłówek'], ['h3', 'Podtytuł', 'Podtytuł'], ['p', 'Zwykły tekst', 'Zwykły tekst'], ['blockquote', 'Cytat', 'Cytat'], ['ul', '• Lista', 'Lista punktowana'], ['ol', '1. Lista', 'Lista numerowana'], ['zad', '☐ Zadania', 'Lista do odhaczania']];
+/* Na tablecie jest miejsce na kartkę i klawiaturę naraz, więc Notatki otwierają się od razu do pisania. */
+const naTab = navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) >= 700;
 const naMacu = matchMedia('(hover:hover) and (pointer:fine)').matches && !navigator.maxTouchPoints;
 function pusto() {
   akt = null; document.body.classList.remove('skup', 'nota', 'ekran');
-  if (stan.gotowe && naMacu && !waski.matches && !filtr.gal && filtr.widok !== 'kosz') return kartaNotatki({...NOWA_K(), nowyTag: filtr.tag}, '', 'lista'), naKoniecT();
+  if (stan.gotowe && (naMacu || naTab) && !waski.matches && !filtr.gal && filtr.widok !== 'kosz') return kartaNotatki({...NOWA_K(), nowyTag: filtr.tag}, '', 'lista'), naKoniecT();
   $('#edytor').innerHTML = stan.gotowe ? `<div class="pusto"><h1>Wybierz notatkę</h1><p>Możesz też wpisać w wyszukiwarkę słowo albo werset, na przykład „Jana 3:16”.</p></div>`
     : `<div class="pusto">${naMacu ? `<h1>Wczytaj swoje notatki</h1><p>Wybierz kopię Notatnika, na przykład plik „Ostatnia kopia.notatnik.zip”. Pasuje też kopia z JW Library. Notatki zostaną tylko na tym komputerze.</p><input type="file" id="plik" aria-label="Plik kopii">${samodzielna ? '' : '<div class="uw"><b>Wygodniej jako osobny program</b><p>W Safari wybierz u góry ekranu Plik, potem „Dodaj do Docka”. Otwórz Notatnik z Docka i dopiero tam wczytaj kopię, bo program z Docka ma osobną pamięć. W samym Safari notatki mogą zniknąć po tygodniu nieużywania.</p></div>'}</div>` : `<h1>Wczytaj notatki z JW Library</h1><p>W JW Library zrób kopię zapasową i zapisz ją w Plikach. Potem wybierz ją tutaj. Notatki zostaną tylko na tym urządzeniu.</p><input type="file" id="plik" aria-label="Plik kopii"><p class="male">Możesz też wybrać kopię Notatnika z drugiego urządzenia.</p>${samodzielna ? '' : `<div id="instal" class="uw"><b>Najpierw dodaj Notatnik do ekranu początkowego</b><ol><li>W Safari dotknij przycisku Udostępnij.</li><li>Wybierz „Do ekranu początkowego”.</li><li>Otwórz Notatnik z nowej ikony i dopiero tam wczytaj kopię.</li></ol>Safari i ikona mają osobną pamięć, a w samym Safari notatki mogą zniknąć po tygodniu nieużywania.</div>`}</div>`}`;
   $('#plik')?.addEventListener('change', e => importuj(e.target.files[0]));
@@ -268,7 +270,16 @@ const LUPA = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11
 let kartkaG = '';
 async function czysta(swieza) {
   await zapisz(); if (swieza) kartkaG = ''; else if (kartkaG && (!silnik.n.has(kartkaG) || silnik.n.get(kartkaG).kosz)) kartkaG = '';
-  powrot = ''; filtr = {widok: 'pisz'}; $('#szukaj').value = ''; bok(); await otworz(kartkaG, false, true); if (naMacu) $('#tresc').focus();
+  powrot = ''; filtr = {widok: 'pisz'}; $('#szukaj').value = ''; bok(); await otworz(kartkaG, false, true); if (naMacu) $('#tresc').focus(); else if (naTab) piszOdRazu();
+}
+/* iPad wysuwa klawiaturę tylko wtedy, gdy pole dostaje kursor w chwili dotknięcia. Kartka powstaje chwilę później,
+   więc kursor czeka w ukrytym polu, a potem przechodzi na kartkę i klawiatura zostaje. */
+function piszOdRazu() { if (!akt || akt.guid || akt.mowa || $('#okno').open || !$('#tresc') || document.hidden) return; naKoniecT(true); }
+if (naTab) {
+  document.body.insertAdjacentHTML('beforeend', '<input id="czeka" tabindex="-1" aria-hidden="true" autocomplete="off">');
+  document.addEventListener('click', e => { if (!stan.gotowe || $('#okno').open || !e.target.closest('#zakladki [data-ek=lista], #nowa, #nowa2')) return; $('#czeka').focus({preventScroll: true}); setTimeout(() => { if (document.activeElement?.id === 'czeka') $('#czeka').blur(); }, 1500); }, true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && stan.gotowe) setTimeout(() => { if (document.activeElement === document.body) piszOdRazu(); }, 150); });
+  document.addEventListener('click', e => { if (akt && !akt.guid && !akt.mowa && e.target.matches('#edytor, .kartka')) naKoniecT(true); });
 }
 /* Szukanie z każdego ekranu. Pole dostaje kursor od razu, bo inaczej iPhone nie wysunie klawiatury. */
 function szukajTu() {
@@ -308,9 +319,9 @@ async function otworz(g, zeSladem, kartka) {
 }
 const NOWA_K = () => ({guid: '', tytul: '', tresc: '', html: '', tagi: [], historia: [], propozycje: [], wersety: []});
 /* Na Macu kursor od razu stoi na końcu tekstu, więc można pisać bez klikania. Szukanie zachowuje swój kursor. */
-function naKoniecT() {
-  const t = $('#tresc'); if (!t || document.activeElement?.matches('input,textarea') || $('#okno').open) return; t.focus({preventScroll: true});
-  const o = t.lastElementChild, z = document.createRange(); z.selectNodeContents(o && /^(P|H2|H3|BLOCKQUOTE)$/.test(o.nodeName) ? o : t); z.collapse(false); const w = getSelection(); w.removeAllRanges(); w.addRange(z); $('#edytor').scrollTop = 0;
+function naKoniecT(zostaw) {
+  const t = $('#tresc'); if (!t || document.activeElement?.matches('input:not(#czeka),textarea') || $('#okno').open) return; t.focus({preventScroll: true});
+  const o = t.lastElementChild, z = document.createRange(); z.selectNodeContents(o && /^(P|H2|H3|BLOCKQUOTE)$/.test(o.nodeName) ? o : t); z.collapse(false); const w = getSelection(); w.removeAllRanges(); w.addRange(z); if (!zostaw) $('#edytor').scrollTop = 0; else if (t.textContent.length > 400) o?.scrollIntoView({block: 'nearest'});
 }
 function kartaNotatki(n, g, kartka) {
   akt = n; akt.brudna = false;
@@ -676,7 +687,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 100;  // ten sam numer co w sw.js
+const PROGRAM = 101;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();

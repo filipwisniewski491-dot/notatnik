@@ -3,7 +3,85 @@
 const BOLESNE = /\b(smierc|smierte|zmarl|umarl|umier|umrze|pogrzeb|zalob|po stracie|strat[ayeę] |samoboj|odebrac sobie|nie chc\w* zyc|depres|rozpacz|zalam|gwalt|zgwalc|molest|wykorzyst\w* seks|przemoc|bije |pobi|maltret|nowotw|bialacz|na raka|chorob|choroj|choruj|szpital|poronie|poronil|aborc|zdrad|cudzol|rozwod|rozwied|wykluczon|usuniet\w* ze zboru|przesladow|tortur|wojn|wypadek|katastrof|krzywd|skrzywdz|cierpi|bol[ue]? |placz|smut|wdow|osieroc|zabojst|morder|uzalezn)/;
 const bolesne = t => BOLESNE.test(' ' + normS(t) + ' ');
 /* Pytania z życia: słowa, którymi ktoś pyta, i tematy, w których jest odpowiedź. */
-const ZYCIE = String.raw`przepros|przeprasza=przebaczanie jednosc w-spory
+const ZYCIE = String.raw`za duzo (na glowie|obowiazk|zadan)\w*|nie daje rady|przeciazon\w*|nie wyrabiam\w*=w-przemeczenie zniechecenie w-skupienie
+(wysmiew|szydz|drwi|nasmiew)\w*|smieja sie=n-szyderstwo w-sprzeciwrodziny n-strachludzi
+(zon|maz|mez)\w* .*(zachorow|choruj|chora|chory)\w*=choroba n-maz n-zona w-przemeczenie
+(nie odda\w*|jest winien|wisi) .*(pieni|dlug|pozycz)\w*=n-dlugi w-finanse n-oszustwo
+(krzywd|zranion|skrzywdz)\w* .*(dziecinstw|rodzic|ojc|matk)\w*=krzywda przebaczanie dzieci
+(boje|stresuj|trem|denerw)\w* .*(przemaw|przemow|wystep|wyklad|punkt)\w*|trema\w*|przemawia\w*=przemawianie n-niesmialosc w-obawyzadanie
+(sekt|ateist|niewierz\w* w boga|nie wierzy w boga|zarzut|przeciwnik)\w*=zarzuty rozmowy ewolucja
+sport\w*|trening\w*|klub\w*|zawod(y|ach) sport\w*=rozrywka mlodzi w-osobistedecyzje
+podzieli\w* sie|grupk\w*|podzial\w*=n-podzialy jednosc
+przesladow\w* .*szkol\w*|(dokucz|wysmiew|smiej)\w* .*(szkol|klas|mnie)\w*=mlodzi dzieci n-szyderstwo
+zapros\w*|zaproszen\w*|impreze?|przyjeci\w* (wesel|urodz)|na wesele=w-osobistedecyzje n-goscinnosc towarzystwo
+(ustala|ustana|tworz|narzuca|wymysla)\w* .*(regul|zasad|zdani|przepis)\w*|narzuca\w*|wtraca\w* sie w (cudze|czyjes|nasze)=w-osobistedecyzje starsi w-krytykowanie
+(pogrzeb|slub|wesel|chrzcin|komuni)\w* .*(kosciel|kosciol|katolic)\w*=w-osobistedecyzje n-religie w-sumienie
+(modl|pacierz|msz)\w* .*(inn\w* religi|katoli|ksiedz)\w*=n-religie
+brod[aeyzę]\b|spodni\w*|krawat\w*|makijaz\w*|tatuaz\w*|kolczyk\w*|ubra\w*|ubier\w*|fryzur\w*=n-wyglad w-osobistedecyzje zmiany
+(wznos\w* )?toast\w*|kieliszk\w*|zwyczaj\w*=w-osobistedecyzje n-swieta
+urodzin\w*|bozego narodzen\w*|boze narodzen\w*|wigili\w*|wielkanoc\w*|swiet[ao] \w+|na swieta=n-swieta w-osobistedecyzje
+(krytyk|osadz|ocenia|czepia)\w*=w-krytykowanie w-osobistedecyzje n-bledy
+(da[cj]|pozwol|kupi)\w* .*(dzieck|syn|cork)\w* .*(telefon|smartfon|komork|internet)\w*|(dzieck|dziec|syn|cork|nastolat)\w* .*(telefon|smartfon|internet|gier|gra\b|gry|tiktok|komputer)\w*=dzieci rozrywka w-osobistedecyzje
+(syn|cork|dzieck|dziec|nastolat|wnuk)\w* .*(nie chce|przestal|odmawia|bunt|nie slucha|klam|nudz|wstydz)\w*( \w+)?=dzieci mlodzi
+nastolat\w* .*bunt\w*|bunt\w* .*nastolat\w*=mlodzi dzieci
+(syn|cork|dziec|dzieck)\w* .*(zebrani|chrzest|chrztu|studi\w* biblij)\w*=dzieci mlodzi zebrania
+(chlopak|dziewczyn|randk|zakocha|spotyka\w* sie z|chodzi z)\w* .*(swiata|niewierz|nieochrz|nie w prawdzie|kolez|koleg)\w*|slub z niewierz\w*=n-przedslubem mlodzi towarzystwo n-swiat
+(narzecz|zareczyn|randk|zakocha|spotyka\w* sie z|poznaj\w* sie z|poznawan)\w*=n-przedslubem n-stanwolny w-osobistedecyzje
+(maz|zon[aey]|mez\w*|rodzic\w*|tata|mama|rodzin\w*) .*(nie jest w prawdzie|niewierz|sprzeciw|nie pozwala|zabrania|przeciwn|katoli)\w*|niewierzac\w* (maz|zon|mez)\w*=w-sprzeciwrodziny malzenstwo n-problemymalz
+(maz|zon[aey]|mez\w*|malz\w*) .*(krzycz|niezadowol|narzek|nie rozmawia|nie slucha|obojetn|oddal|chlod|nie dogad|kloc|ignoruj)\w*|nie dogaduj\w*=n-problemymalz malzenstwo n-maz n-zona
+(maz|zon[aey]|mez\w*|ojciec|tata) .*(bije|uderz|szarp|popych|grozi|wyzywa|poniza)\w*|przemoc\w* (w domu|domow)\w*=n-przemoc n-problemymalz krzywda
+(maz|zon[aey]|mez\w*) .*(zdrad|romans|flirt)\w*|zdrad\w*=n-niemoralnosc n-problemymalz n-flirt
+(maz|zon[aey]|mez\w*|syn|brat) .*pornogr\w*=w-pornografia n-problemymalz pokusy
+rozwod\w*|rozwie[sd]\w*|separacj\w*=n-problemymalz malzenstwo powazne
+(strac|zmar|umar|pogrzeb|poron)\w* .*(dzieck|dziec|syn|cork|mam|matk|tat|ojc|zon|mez|maz|brat|siostr|przyjaci)\w*|wdow\w*|wdowiec=zaloba w-jakpokrzepiac smierc
+depres\w*|przygneb\w*|psychiatr\w*|psycholog\w*=w-depresja smutek w-jakpokrzepiac
+nie chce (juz |mi sie )?zyc|chce umrzec|samoboj\w*|odebrac sobie zycie|zyc sie nie chce=w-depresja smutek w-jakpokrzepiac
+nikt mnie nie (lubi|kocha|rozumie|zauwaza)|nikomu na mnie nie zalezy|jestem niewazn\w*=samotnosc w-wartosc w-kocha
+(nikogo nie znam|przeprowadz\w*|nowym? zborz?e?|zmieni\w* zbor)=w-nowemiejsce samotnosc
+(brat|siostr|starsz)\w* .*(obrazil|obrazon|skrzywdz|zranil|dokucz|nie odzywa|nie rozmawia|nie lubi)\w*|nie rozmawiaj\w*|nie odzywa\w* sie=w-wspolwyznawca w-spory jednosc przebaczanie
+(starsz|brat|siostr)\w* .*skrzywdz\w*|niesprawiedliw\w*=krzywda w-wspolwyznawca n-sprawiedliwosc
+nie (umiem|potrafie|moge) (mu |jej |im )?(wybacz|przebacz|zapomn)\w*|chowa\w* uraz\w*=przebaczanie w-wspolwyznawca
+obgadu\w*|plotkuj\w*|rozsiewa\w*|rozpowiada\w*|gada\w* o (innych|starszych|braciach)=w-plotki n-oszczerstwo
+nie (chce|chca) (juz )?(byc|zostac) (starszym|sluga)\w*|(nie chce|nie chca|boi sie) (uslugiwac|zadani|przywilej|odpowiedzialnosc)\w*|(mlod\w* )?brat\w* .*nie chce (uslug|zabieg)\w*=w-obawyzadanie cele n-wymagania szkolenie
+(starsi|gron\w*|starszych) .*(nie zgadz|kloc|podzielon|spier|nie dogad|roznic)\w*=starsi jednosc w-spory
+przesta\w* (glos|chodz)\w*|nieczynn\w*|(od|przez) lat\w* nie|oddala sie|oslab\w* duchow\w*|od miesiec\w* nie=powrot pasterz w-zniechecenisluzba
+(zbor|glosiciel|brac|grup)\w* .*(ospal|malo glos|nie glos|zniechec|letn)\w*|zapal\w* .*sluzb\w*=n-gorliwosc w-zniechecenisluzba metody
+ludzie .*(nie chca|nie sluch|obojetn|zatrzask)\w*|nikogo nie zastaj\w*|(drzwi|teren).*(zamkniet|trudn|obrobion)\w*=w-zniechecenisluzba rozmowy metody
+(boje|wstydze|stresuj\w*|nie umiem|trudno mi) .*(odzyw|komentarz|zglasz|zebrani|odpowiad)\w*=w-komentarze n-niesmialosc zebrania
+wstydz\w*|niesmial\w*|wstyd mi=n-niesmialosc w-strachgloszenie
+nie mam (kiedy|czasu)|brak\w* (mi )?czasu|zabiegan\w*|nie wyrabiam=w-przemeczenie w-skupienie studium
+(studium|czyta\w* bibli|osobiste studium)\w*=studium n-rozmyslanie
+modl\w* .*(nic|bez odpowiedzi|nie odpowiada|cisza|nie dziala|na prozno)\w*|jehowa (milczy|nie odpowiada)\w*=w-bezodpowiedzi modlitwa
+(nie czuj\w*|daleko|oddalil\w*|brak\w*) .*(bliskosc|jehow|bog)\w*=przyjazn w-kocha powrot
+(nie przetrwam|nie przezyje|boje sie .*(armagedon|ucisk|konca)|czy przetrwam|czy przezyje)\w*=w-wytrwam ucisk w-kocha
+(popelni|zgrzesz|upadl|zrobil)\w* .*(grzech|blad|bled|zle|powazn)\w*|boje sie (przyznac|powiedziec starszym)|wyzna\w* grzech\w*=w-wyznanie w-poupadku n-skrucha
+(uzaleznien|nalog)\w* .*(gier|gry|gra\w*|telefon|internet|komputer|serial)\w*=rozrywka nalogi w-skupienie
+(szef|prac|kierownik|nadgodzin)\w* .*(zebrani|sluzb|kongres|zgromadz)\w*=praca w-przemeczenie zebrania
+(isc|pojsc|wybrac|zdawac) na studia|studi(a|ow) wyzsz\w*|uniwersytet\w*|wyksztalcen\w*|jaki zawod|matur\w*=w-studiapraca w-osobistedecyzje mlodzi
+prac\w* za granic\w*|wyjazd\w* (do pracy|zarobk)\w*=w-studiapraca praca
+usuniet\w*|wykluczon\w*|odlacz\w* sie=w-odszedl powrot w-osobistedecyzje
+(przywita|pozdrow|zaprosi|rozmawia)\w* .*(usuniet|wykluczon)\w*=w-osobistedecyzje w-odszedl powrot
+(rodzic|mam|tat|ojc|matk|babc|dziad)\w* .*(star[aiy]|starz|niedolez|opiek|choruj|demenc|alzheimer)\w*|opiek\w* nad (rodzic|mam|tat)\w*=w-podeszlywiek choroba n-rodzina2
+nie (moge|daje rady|mam sily) .*(tyle|jak kiedys|co kiedys|jak dawniej)=w-podeszlywiek choroba w-porownywanie
+tesciow\w*|tesciowie|ziec\w*|synow[aey]\b=n-rodzina2 malzenstwo n-problemymalz
+(lekarz|szpital|operacj|zabieg)\w* .*krw?\w*|krew\b|krwi\b|transfuz\w*|szczep\w*|leczen\w*=zdrowie w-osobistedecyzje
+zazdro\w*|dlaczego on\w* a nie ja|inni maja lepiej=n-zazdrosc w-porownywanie n-rywalizacja
+narzek\w*|marudz\w*|wiecznie niezadowol\w*|szemra\w*=n-narzekanie n-wdziecznosc
+(dowiedzial|widzial|slyszal|wiem)\w* .*(zleg|zlego|grzech|robi cos)\w*=n-bledy powazne w-plotki n-grzechy
+(wskazow|zmian|decyzj|ustalen)\w* .*(nie podoba|nie rozum|nie zgadz|dziwn|niezrozum)\w*|nie (rozumiem|zgadzam sie z) .*(wskazow|organizacj|cial\w* kierown)\w*=w-wskazowki organizacja n-posluszenstwo
+(dziewczyn|chlopak)\w* .*(dotyk|seks|granic|pocalun|sam na sam)\w*|przed slubem=n-przedslubem moralnosc mlodzi
+sztuczn\w* inteligencj\w*|chat ?gpt|\bai\b=n-myslenieai
+pozycz\w*|w dlugach|dlug(i|ow|u)?\b|oddac dlug\w*|nie oddaje (mi )?pieni\w*|interes\w* z brat\w*=n-dlugi w-finanse praca n-oszustwo
+oszuka\w*|wyludz\w*|naciagn\w*=n-oszustwo krzywda n-dlugi
+wojn\w*|wojsk\w*|pobor\w*|mundur\w*|glosowa\w*|wybor(y|ach)|polityk\w*=w-neutralnosc n-wojny towarzystwo
+(zlosc|krzyc|wrzeszcz|wybucha|nerwow|denerw)\w*=w-gniew n-panowanie n-przemoc
+nie (wierze|wiem czy wierze)|watpi\w*|watpliwosc\w*=w-watpliwosci n-wiara
+(kolezank|koleg|znajom)\w* .*(z pracy|ze szkoly|zlym?|swiat)\w*|zle towarzystw\w*=towarzystwo n-swiat mlodzi
+spozni\w*|punktualn\w*|przeszkadza\w* na zebrani\w*|halas\w*=zebrania n-szacunek
+wulgarn\w*|przeklina\w*|brzydk\w* slow\w*=n-obelgi n-mowa
+leniw\w*|odklada\w* na (potem|pozniej)|nie chce mi sie=n-lenistwo n-pracowitosc
+(jak )?(rozpoczac|zaczac|zagadac|zagaic)\w* rozmow\w*=rozmowy metody
+przepros|przeprasza=przebaczanie jednosc w-spory
 kloc\w+ sie|klotn|sprzecz=w-spory jednosc n-problemymalz
 (kloc|sprzecz|spor|problem)\w* .*(zon|mez|malzen)=n-problemymalz malzenstwo w-spory
 (smierc|strat|zmarl|umarl|pogrzeb)\w*.*(dzieck|dziec|syn|cork|mam|matk|tat|ojc|zon|mez|brat|siostr|babc|dziad|blisk)|poronil|poronien|po stracie|zalob=zaloba w-jakpokrzepiac smierc
@@ -44,7 +122,7 @@ wolny|bez meza|bez zony|nie mam (meza|zony)=n-stanwolny
 nie odpowiada na (moje )?modlit|bog mnie nie slucha=w-bezodpowiedzi modlitwa
 starosc|starzej|nie moge juz tyle=w-podeszlywiek choroba
 rak\b|nowotw|chor\w+|choroj|szpital=choroba n-odpornosc`.split('\n').map(l => { const i = l.lastIndexOf('='); return [new RegExp('\\b(' + l.slice(0, i) + ')'), l.slice(i + 1).split(' ')]; });
-const zycieDo = q => { const n = normS(q); return [...new Set(ZYCIE.filter(([x]) => x.test(n)).sort((a, b) => b[0].source.length - a[0].source.length).flatMap(x => x[1]))]; };
+const zycieDo = q => { const n = normS(q); const T = ZYCIE.map(([x, g]) => [x.exec(n)?.[0].length || 0, g]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).map(x => x[1]), w = new Set(); for (let i = 0; i < 6; i++) for (const g of T) if (g[i]) w.add(g[i]); return [...w]; };
 /* Szukanie po sensie. Zapytanie zamienia się na treści („głosił”, „rodzina”, „nie chciała”, „po śmierci”, „poznali prawdę”),
    a każda treść ma wiele sposobów wyrażenia. Myśl pasuje, gdy mówi o tym samym, choćby innymi słowami.
    Znak = oznacza całe słowo, a _ spację w wyrażeniu. */
@@ -129,6 +207,9 @@ const SLABE_Q = new Set('brat brata bratu bratem bracia braci siostra siostry si
 const RODZAJ_Q = [[/^(doswiadczen|przezyc|przezyl)/, 'Doświadczenie'], [/^(przyklad|ilustrac|porownan)/, 'Przykład'], [/^(perl|perel)/, 'Perełka'], [/^(humor|zart|smieszn|zabawn)/, 'Humor'], [/^(przyslowi|powiedzeni|porzekad|wierszyk)/, 'Przysłowie']];
 /* Krótka przerwa na ekran i klawiaturę. Zwykły zegar przeglądarka na telefonie potrafi wydłużyć do sekundy. */
 let kanS = null; const oddechS = () => new Promise(r => { if (typeof document === 'undefined') return setTimeout(r); if (!kanS) { kanS = new MessageChannel(); kanS.L = []; kanS.port1.onmessage = () => kanS.L.shift()?.(); } kanS.L.push(r); kanS.port2.postMessage(0); });
+/* Kto to jest, mówi mniej niż to, co się stało. */
+const OSOBA_Q = /^(brat|bracia|braci|bratu|siostr|maz$|mez|zon[aeyo]|syn|cork|dzieck|dzieci|ktos|kogos|komus|rodzic|kolezank|kuzyn|mlod[ay]|jehow)/;
+const ODP = {os: .5, sr: 1.2, duz: .02, stat: .45, zn: .6, pot: 2, lx: .3, sn: .25, gal: 1.3, zyc: .75, prog: .35, nag: .8};
 const SZUK_ZN = {od: .35, pot: 1.3, bl: .95, max: 9, min: 2, wsz: .3, dl: 14, kd: .02, tem: .1, prog: .6, waga: 2.5}, ZRODLO_K = /\s*\([^()]*[„”][^()]*\)\s*↗?\s*$/;
 const wzorT = p => { const cale = p.endsWith('='), q = p.replace(/=$/, ''); return new RegExp('(?:^|[^a-z0-9])' + q.replace(/ $/, '(?![a-z])').replace(/ /g, '[a-z]* ') + (cale ? '(?![a-z0-9])' : '')); };
 const TRESCI_R = TRESCI.map(L => { const s = [], w = []; for (const p of L) if (p.includes(' ')) w.push(wzorT(p)); else s.push(p.endsWith('=') ? [p.slice(0, -1), true] : [p, false]); return {s, w, p: L.map(x => x.replace(/=$/, '')).filter(x => !x.includes(' '))}; });
@@ -193,7 +274,7 @@ Object.assign(Silnik.prototype, {
   /* Każde wpisane słowo: jak bliskie znaczeniem jest mu każde znane słowo, i ile waży (rzadkie więcej). */
   pytZ(q) {
     const Z = this._wek, U = SZUK_ZN; if (!Z) return null; if (this._pz?.q === q && this._pz.Z === Z) return this._pz; const Q = new Map();
-    for (const w of q.toLowerCase().match(/[\p{L}]{3,}/gu) || []) { const n = normS(w); if (PUSTE_Q.has(n)) continue; const t = slowaPL(w)[0], i = t && (Z.i.get(t) ?? Z.bz.get(normS(t))); if (i !== undefined && t) Q.set(i, SLABE_Q.has(n) ? .25 : 1); }
+    for (const w of q.toLowerCase().match(/[\p{L}]{3,}/gu) || []) { const n = normS(w); if (PUSTE_Q.has(n)) continue; const t = slowaPL(w)[0], i = t && (Z.i.get(t) ?? Z.bz.get(normS(t))); if (i !== undefined && t) Q.set(i, SLABE_Q.has(n) ? .25 : OSOBA_Q.test(n) ? ODP.os : 1); }
     const T = [], {dim, v, w: wg} = Z, n = Z.sl.length; let suma = 0;
     for (const [a, waga] of Q) {
       const oa = a * dim, B = new Float32Array(n); let qa = 0; for (let d = 0; d < dim; d++) qa += v[oa + d] ** 2;
@@ -216,8 +297,33 @@ Object.assign(Silnik.prototype, {
     dod(a.W, 1); dod(b, SZUK_ZN.waga); const wy = [...O].map(([n, M]) => [n, [...M].reduce((s, [w, x]) => s + w * x, 0)]).sort((x, y) => y[1] - x[1]).slice(0, ile), pods = new Set(), P = this.pytZ(q), Z = this._wek; for (const [, , k] of b.slice(0, 40)) for (const [B] of P.T) { let x = .5, n = -1; for (const i of k) if (B[i] > x) { x = B[i]; n = i; } if (n >= 0) pods.add(normS(Z.sl[n])); }
     return {W: wy.flatMap(([n, p]) => L.get(n).map(l => [l, p])), pods: [...new Set([...a.pods, ...pods])]};
   },
+  /* Problem albo pytanie wpisane zwykłymi słowami, a nie samo hasło. */
+  problemQ(q) { const n = slowa(q); return n.length > 1 && !/["„”]/.test(q) && !/\d\s*$/.test(q) && (n.length > 2 || zycieDo(q).length > 0); },
+  /* Najlepsze odpowiedzi na problem: jedna lista zamiast trzech. Liczy się sens zdania, wspólne słowa i to, czy cały temat jest o tym. */
+  odpowiedzi(q, w, U = ODP) {
+    const {W} = this.spisSlow(), P = this.pytZ(q), zy = zycieDo(q); if (!P?.T?.length) return null; let I; for (const g = this.liczSlowaZ(); ;) { const x = g.next(); if (x.done) { I = x.value; break; } }
+    const zn = new Map(), G = new Map(); let mz = 1e-6; for (const [l, k] of I.L) { if (l.g === 'potrzeby' || l.g === 'w-ulubione' || l.g === 'sprawy') continue; const s = this.ocenaZ(P, k); if (s < .25) continue; zn.set(l, s); if (s > mz) mz = s; const a = G.get(l.g); if (a) a.push(s); else G.set(l.g, [s]); }
+    const sr = (L, n) => { L.sort((a, b) => b - a); let s = 0; for (let i = 0; i < n; i++) s += L[i] || 0; return s / n; }, st = [...G].filter(([g]) => !g.startsWith('z-')).map(([g, L]) => [g, sr(L, 8) - U.duz * Math.log(1 + L.length)]).sort((a, b) => b[1] - a[1]), pr = new Map(), g0 = st[0]?.[1] || 1, gk = st[Math.min(40, st.length - 1)]?.[1] || 0;
+    for (const [g, x] of st) pr.set(g, U.stat * Math.max(0, (x - gk) / (g0 - gk || 1))); zy.forEach((g, i) => pr.set(g, Math.max(pr.get(g) || 0, i < 6 ? 1 - i * .08 : .5) + (pr.get(g) || 0) * .3));
+    const lx = new Map(), ls = new Map(), M = [...w.mysli, ...(w.czesc || [])], ml = Math.max(1e-6, ...M.map(m => m.p)); for (const m of M) lx.set(normS(m.tekst), m.p / ml * (w.luzne ? .8 : 1)); const sn = this.szukajSensu(q, '', new Set(), 120).W, ms = sn[0]?.[1] || 1; for (const [l, p] of sn) ls.set(l.n, p / ms);
+    // Śródtytuł mówi, o czym jest cała część, więc podnosi swoje myśli.
+    const sm = new Map(), srod = l => { if (!l.pod) return 0; let x = sm.get(l.pod); if (x === undefined) { x = 0; const k = this.numeryZ(l.pod); for (const [B, w] of P.T) { let m = 0; for (const i of k) if (B[i] > m) m = B[i]; x += w * m; } sm.set(l.pod, x /= P.suma); } return x; };
+    const wy = new Map(), cz = new Map(); for (const l of W) {
+      const z = (zn.get(l) || 0) / mz, a = lx.get(l.n) || 0, b = ls.get(l.n) || 0; if (!z && !a && !b || l.g === 'potrzeby' || l.g === 'w-ulubione' || l.g === 'sprawy') continue; const p = (U.zn * z ** U.pot + U.lx * a + U.sn * b) * (1 + U.gal * (pr.get(l.g) || 0)) * (1 + U.sr * srod(l)) * (l.g.startsWith('z-') ? U.zyc : 1) * (l.x.length < 45 ? .7 : 1);
+      const x = wy.get(l.n); if (!x) wy.set(l.n, [p, l, [l.g]]); else { if (!x[2].includes(l.g)) x[2].push(l.g); if (p > x[0]) { x[0] = p; x[1] = l; } }
+      if (l.pod && !l.g.startsWith('z-')) { const k = l.g + '|' + l.sek + '|' + l.pod, c = cz.get(k); if (c) c.P.push(p); else cz.set(k, {id: l.g, temat: this._gal.get(l.g)?.nazwa || '', pod: l.pod, sek: l.sek, P: [p]}); }
+    }
+    const naz = g => ({id: g, nazwa: this._gal.get(g)?.nazwa || '', strona: this.stronaT(g)}), L = [...wy.values()].sort((a, b) => b[0] - a[0]), prog = (L[0]?.[0] || 0) * U.prog, R = [], ile = new Map(); for (const [p, l, g] of L) { if (R.length >= 60 || p < prog) break; const n = ile.get(l.g) || 0; if (R.length < 12 && n > 5) continue; ile.set(l.g, n + 1); R.push({guid: l.st, gal: l.g, tekst: l.x, sekcja: l.sek, pod: l.pod, p, tez: g.filter(x => x !== l.g).map(naz), temat: naz(l.g)}); }
+    for (const c of cz.values()) { const n = c.P.length; c.ile = n; c.p = sr(c.P, 3) * (1 + U.nag * srod(c)); }
+    const C = [...cz.values()].filter(c => c.ile > 1 && !/^(najważniejsze|z biblii|inne|pozostałe|więcej)$/i.test(c.pod)).sort((a, b) => b.p - a.p), czesci = []; for (const c of C) if (czesci.length < 4 && c.p > C[0].p * .6 && !czesci.some(x => normS(x.pod) === normS(c.pod))) czesci.push({id: c.id, temat: c.temat, pod: c.pod, sek: c.sek, ile: c.ile});
+    // Tematy: rozpoznany problem, a dalej te, w których jest najwięcej z pierwszych odpowiedzi.
+    const O = new Map(); R.slice(0, 20).forEach((m, i) => O.set(m.gal, (O.get(m.gal) || 0) + 1 / (1 + i / 6))); const so = Math.max(1, ...O.values()); for (const g of new Set([...O.keys(), ...zy])) if (!g.startsWith('z-')) O.set(g, (O.get(g) || 0) / so + (pr.get(g) || 0)); else O.delete(g);
+    const tematy = [...O].sort((a, b) => b[1] - a[1]).map(([g]) => naz(g)).filter(t => t.strona).slice(0, 4);
+    return {odp: R, czesci, tematy};
+  },
   /* Do pola „Szukaj”: myśli, które mówią o tym samym innymi słowami. Liczy się osobno, po krótkiej przerwie w pisaniu, żeby pole nie zwalniało. */
   szukajInaczej(q, gal, w) {
+    if (!gal && this.problemQ(q)) { const o = this.odpowiedzi(q, w); if (o?.odp.length) return {sens: [], podsS: [], ...o}; }
     if (/["„”]/.test(q) || /\d\s*$/.test(q) || w.popr && slowa(q).length < 2 || (w.T || []).length < 2 && w.mysli.length > 9) return {sens: [], podsS: []};
     const s = this.sensRazem(q, gal, new Set((w.luzne ? [] : [...w.mysli, ...(w.czesc || [])]).map(m => normS(m.tekst))), 30), M = new Map(), naz = g => ({id: g, nazwa: this._gal.get(g)?.nazwa || '', strona: this.stronaT(g)});
     for (const [l, p] of s.W) { const x = M.get(l.n); if (x) { if (x.temat.id !== l.g && !x.tez.some(t => t.id === l.g)) x.tez.push(naz(l.g)); } else M.set(l.n, {guid: l.st, gal: l.g, tekst: l.x, sekcja: l.sek, pod: l.pod, p, tez: [], temat: naz(l.g)}); }
