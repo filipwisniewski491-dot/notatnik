@@ -220,7 +220,7 @@ function oczysc(html) {  // tylko dozwolone znaczniki i atrybuty
       if (!n) { idz(w, d); continue; }
       const e = document.createElement(n); if (st.length) e.className = st.join(' ');
       if (n === 'mark') e.className = tlo || (/^c[1-4]$/.test(w.className) ? w.className : 'c1'); if (n === 'a') { if (w.dataset.note) e.dataset.note = w.dataset.note; else { e.href = w.getAttribute('href'); e.target = '_blank'; e.rel = 'noopener noreferrer'; } }
-      if (n === 'ul' && w.className === 'zad') e.className = 'zad'; if (n === 'li' && w.className === 'ok') e.className = 'ok';
+      if (n === 'p' && w.className === 'werT') e.className = 'werT'; if (n === 'ul' && w.className === 'zad') e.className = 'zad'; if (n === 'li' && w.className === 'ok') e.className = 'ok';
       d.append(e); idz(w, e);
     }
   })(zr, wy); for (const p of wy.querySelectorAll('p')) if (!p.firstChild) p.remove(); return wy.innerHTML;
@@ -676,7 +676,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 94;  // ten sam numer co w sw.js
+const PROGRAM = 95;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();

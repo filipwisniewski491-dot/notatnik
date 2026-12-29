@@ -179,19 +179,34 @@ async function wersetDoTresci(w) {
   const L = []; for (const x of w.W.slice(0, 20)) { const t = await Biblia.werset(w.b, w.c, x); if (t) L.push([x, t.t.replace(/\*/g, '').replace(/\s+/g, ' ').trim()]); }
   return L.length ? L.map(([x, t]) => (L.length > 1 ? `(${x}) ` : '') + t).join(' ') : '';
 }
+/* Wstawiony werset: treść w cudzysłowie, akapit z kreską z boku. Cudzysłowy, które są w samym wersecie, zmieniają się na «», żeby się nie myliły z zewnętrznymi. */
+const cytW = t => {
+  let g = 0, brak = 0, para = -1; for (let i = 0; i < t.length; i++) if (t[i] === '„') g++; else if (t[i] === '”') { if (g) { if (!--g && t[0] === '„' && para < 0) para = i; } else brak++; }
+  if (t[0] === '„' && (para < 0 || para === t.length - 1)) { t = t.slice(1); if (para > 0) t = t.slice(0, -1); else g--; } if (brak && t.at(-1) === '”') { t = t.slice(0, -1); brak--; }
+  return '„' + '«'.repeat(brak) + t.replace(/„/g, '«').replace(/”/g, '»') + '»'.repeat(Math.max(0, g)) + '”';
+}, htmlW = (w, t) => `<b>${esc(w.nazwa)}</b> ${esc(cytW(t))}`;
+/* Własna myśl pisana zaraz za wersetem idzie do nowego akapitu, bez kreski. */
+const zaWersetem = () => { const s = getSelection(); if (!s.rangeCount || !s.isCollapsed) return null; const e = s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement, b = e?.closest?.('#tresc p.werT'); if (!b) return null; const r = document.createRange(); r.selectNodeContents(b); r.setStart(s.anchorNode, s.anchorOffset); return !r.toString().trim() && b.textContent.trim().endsWith('”') ? b : null; };
+const bezKreski = () => { const s = getSelection(), e = s.anchorNode?.nodeType === 1 ? s.anchorNode : s.anchorNode?.parentElement, b = e?.closest?.('#tresc p.werT'); if (b && !blokWer(b)) b.removeAttribute('class'); };
+document.addEventListener('beforeinput', e => {
+  if (e.target.id !== 'tresc' || e.inputType !== 'insertText' || e.isComposing || !e.data || /^[.,;:!?)]/.test(e.data) || !zaWersetem()) return;
+  if (!e.cancelable) return; e.preventDefault(); document.execCommand('insertParagraph'); bezKreski(); if (document.queryCommandState('bold')) document.execCommand('bold'); if (e.data.trim()) document.execCommand('insertText', false, e.data);
+});
+document.addEventListener('input', e => { if (e.target.id === 'tresc') bezKreski(); });
 /* Porządki w tekście po wklejeniu i po przerwie w pisaniu: literówki i treść wersetów. Werset ze środka zdania dostaje treść pod akapitem, żeby zdanie zostało całe.
    Wersety w nawiasie i w cudzysłowie zostają same. Co raz wstawiono, a potem usunięto, nie wraca. */
 let tPorz = 0; const porzM = new WeakMap(), porzCz = () => { try { return JSON.parse(localStorage.getItem('porzadki') || '{}'); } catch { return {}; } };
 const porzN = n => { if (!porzM.has(n)) { const z = n.guid && porzCz()[n.guid]; porzM.set(n, {stop: !!z?.s, w: new Set(z?.w)}); } return porzM.get(n); };
 const porzZap = n => { const d = () => { if (!n.guid) return false; const m = porzN(n), P = porzCz(); delete P[n.guid]; P[n.guid] = {s: +m.stop, w: [...m.w]}; try { localStorage.setItem('porzadki', JSON.stringify(Object.fromEntries(Object.entries(P).slice(-80)))); } catch {} return true; }; if (!d()) setTimeout(d, 2500); };
 const wersetySame = () => { try { return localStorage.getItem('wersety') !== '0'; } catch { return true; } };
-const blokiT = t => [...t.querySelectorAll('p,li,h2,h3,blockquote')].filter(b => !b.querySelector('p,li,h2,h3')), duzeKs = t => t.replace(/(?<![\p{L}\p{N}])((?:[123] ?)?)(\p{Ll})(?=\p{L}{2,14}\.? ?\d{1,3}:\d)/gu, (_, a, l) => a + l.toUpperCase());
+const blokiT = t => [...t.querySelectorAll('p,li,h2,h3,blockquote')].filter(b => !b.querySelector('p,li,h2,h3')), duzeKs = t => t.replace(/(?<![\p{L}\p{N}])((?:[123] ?)?)(\p{Ll}\p{L}{1,14})(?=\.? ?\d{1,3}:\d)/gu, (c, a, k) => { const K = k[0].toUpperCase() + k.slice(1); return !/^(na|do|od|po|za|ok|o)$/.test(k) && ksiega(a + K) ? a + K : c; });
 const blokWer = b => { const g = b.querySelector('b'), n = g?.textContent.trim(); return n && b.textContent.trim().startsWith(n) && b.textContent.trim().length > n.length + 5 ? wersetZ(n)?.nazwa : ''; };
 async function wersetyPod(B, t, reczne) {
   if (!await Biblia.wez().catch(() => null)) return reczne && B.some(b => wersetyW(duzeKs(b.textContent)).length) ? -1 : 0;
   const n = akt, byl = porzN(n).w, jest = new Set(blokiT(t).map(blokWer).filter(Boolean)), Z = [];
   for (const b of B) {
-    if (blokWer(b)) continue; const x = duzeKs(b.textContent.replace(/\u00a0/g, ' ')), s = getSelection(); let kur = -1; if (s.rangeCount && b.contains(s.anchorNode)) { const r = document.createRange(); r.setStart(b, 0); r.setEnd(s.anchorNode, s.anchorOffset); kur = r.toString().length; }
+    if (blokWer(b)) { if (b.nodeName !== 'P' || b.className) continue; const w = wersetZ(b.querySelector('b').textContent.trim()), tx = await wersetDoTresci(w); if (akt !== n) return 0; if (tx && b.textContent.replace(/\s+/g, ' ').trim() === w.nazwa + ' ' + tx && !(getSelection().rangeCount && b.contains(getSelection().anchorNode))) { b.innerHTML = htmlW(w, tx); b.className = 'werT'; } continue; }
+    const x = duzeKs(b.textContent.replace(/\u00a0/g, ' ')), s = getSelection(); let kur = -1; if (s.rangeCount && b.contains(s.anchorNode)) { const r = document.createRange(); r.setStart(b, 0); r.setEnd(s.anchorNode, s.anchorOffset); kur = r.toString().length; }
     for (const w of wersetyW(x)) {
       if (!reczne && (byl.has(w.nazwa) || kur >= w.i && kur <= w.k) || jest.has(w.nazwa) || w.W.length > 8 || x.slice(0, w.i).lastIndexOf('(') > x.slice(0, w.i).lastIndexOf(')') || x.slice(0, w.i).lastIndexOf('„') > x.slice(0, w.i).lastIndexOf('”')) continue;
       jest.add(w.nazwa); Z.push([b, w, x.trim() === x.slice(w.i, w.k).trim()]);
@@ -199,9 +214,9 @@ async function wersetyPod(B, t, reczne) {
   }
   if (!reczne && Z.length > 8) return 0; let ile = 0; const kon = new Map();
   for (const [b, w, sam] of Z) {
-    const tx = await wersetDoTresci(w); if (akt !== n || !b.isConnected) return ile; if (!tx) continue; const h = `<b>${esc(w.nazwa)}</b> ${esc(tx)}`; byl.add(w.nazwa); ile++;
-    if (sam) { const s = getSelection(), tu = s.rangeCount && b.contains(s.anchorNode); b.innerHTML = h; if (tu) s.collapse(b, b.childNodes.length); continue; }
-    const p = document.createElement('p'); p.innerHTML = h; (kon.get(b) || b.closest('ul,ol') || b).after(p); kon.set(b, p);
+    const tx = await wersetDoTresci(w); if (akt !== n || !b.isConnected) return ile; if (!tx) continue; const h = htmlW(w, tx); byl.add(w.nazwa); ile++;
+    if (sam) { const s = getSelection(), tu = s.rangeCount && b.contains(s.anchorNode); b.innerHTML = h; if (b.nodeName === 'P') b.className = 'werT'; if (tu) s.collapse(b, b.childNodes.length); continue; }
+    const p = document.createElement('p'); p.className = 'werT'; p.innerHTML = h; (kon.get(b) || b.closest('ul,ol') || b).after(p); kon.set(b, p);
   }
   if (ile) porzZap(n); return ile;
 }
@@ -230,8 +245,9 @@ function wstawWerset(nowy) {
   // Zaznacza sam wpisany skrót, żeby treść weszła w jego miejsce i dała się cofnąć jednym krokiem.
   const t = document.getElementById('tresc'), W = document.createTreeWalker(t, NodeFilter.SHOW_TEXT), T = []; while (W.nextNode()) T.push(W.currentNode); const kon = s.getRangeAt(0), r = document.createRange(); r.setStart(t, 0); r.setEnd(kon.endContainer, kon.endOffset);
   let i = T.indexOf(kon.endContainer), o = kon.endOffset; if (i < 0) { i = T.findLastIndex(x => r.comparePoint(x, x.length) <= 0); if (i < 0) return false; o = T[i].length; } while (ile > o && i > 0) { ile -= o; o = T[--i].length; } r.setStart(T[i], Math.max(0, o - ile)); s.removeAllRanges(); s.addRange(r);
-  document.execCommand('insertHTML', false, p.sam ? `<b>${esc(g.w.nazwa)}</b> ${esc(g.t)}` : `${esc(g.w.nazwa)}: ${/[„”]/.test(g.t) ? esc(g.t) : '„' + esc(g.t) + '”'}`);
-  if (nowy) { document.execCommand('insertParagraph'); if (document.queryCommandState('bold')) document.execCommand('bold'); } return true;
+  document.execCommand('insertHTML', false, p.sam ? htmlW(g.w, g.t) : `${esc(g.w.nazwa)}: ${esc(cytW(g.t))}`);
+  if (p.sam) { const e = getSelection().anchorNode, b = (e?.nodeType === 1 ? e : e?.parentElement)?.closest('#tresc p'); if (b && blokWer(b)) b.className = 'werT'; }
+  if (nowy) { document.execCommand('insertParagraph'); bezKreski(); if (document.queryCommandState('bold')) document.execCommand('bold'); } return true;
 }
 let tWst = 0, tWst2 = 0, wstNie = new Set();
 const wstSam = async t => { if (t !== document.getElementById('tresc') || !wersetySame()) return; const p = wersetPrzed(); if (!p?.sam || !naWierzchu() || wstNie.has(p.w.nazwa)) return; if (!wstW) await sprawdzWerset(); if (wstW?.sam && wstawWerset()) wstOst = p.w.nazwa; };
