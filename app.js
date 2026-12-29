@@ -9,10 +9,10 @@ let stan = {}, filtr = {widok: 'wszystkie'}, akt = null, lista = [], razem = 0, 
 let silnik = null;
 const api = (url, body) => silnik.api(url, body);
 const zrob = (co, d = {}) => api('/api/do/' + co, d);
-function dymek(t, cofnij) {
+function dymek(t, cofnij, napis = 'Cofnij', ile = 12000) {
   const e = $('#dymek'); e.textContent = t; clearTimeout(e.t);
-  if (cofnij) { const b = document.createElement('button'); b.textContent = 'Cofnij'; b.onclick = bezp(async () => { if (typeof cofnij === 'function') { e.className = ''; return cofnij(); } const w = await zrob('cofnij'); dymek('Cofnięto: ' + w.opis); await odswiez(); if (EKRANY[filtr.widok]) EKRANY[filtr.widok](); else if (akt) otworz(akt.guid); }); e.append(b); }
-  e.className = 'on'; e.t = setTimeout(() => e.className = '', cofnij ? 12000 : 4500);
+  if (cofnij) { const b = document.createElement('button'); b.textContent = napis; b.onclick = bezp(async () => { if (typeof cofnij === 'function') { e.className = ''; return cofnij(); } const w = await zrob('cofnij'); dymek('Cofnięto: ' + w.opis); await odswiez(); if (EKRANY[filtr.widok]) EKRANY[filtr.widok](); else if (akt) otworz(akt.guid); }); e.append(b); }
+  e.className = 'on'; e.t = setTimeout(() => e.className = '', cofnij ? ile : 4500);
 }
 const bezp = f => async (...a) => { try { return await f(...a); } catch (e) { dymek(e.message); } };
 
@@ -622,7 +622,7 @@ function boczne() {
 function notatkaMenu() {
   const n = akt; if (!n || !n.guid) return wiecejMenu(); const w = (k, t, o = '', atr = 'a') => `<button class="wiersz" data-${atr}="${k}"><span><b>${t}</b>${o ? `<small>${esc(o)}</small>` : ''}</span><i>›</i></button>`;
   okno(`<h2>Ta notatka</h2>${w('etyk', 'Etykiety', n.tagi.map(t => t.trim()).join(', ') || 'Nie ma')}${w('gal', 'Temat', n.galaz ? n.galaz.pien + ' › ' + n.galaz.nazwa : n.galProp?.length ? 'Może: ' + n.galProp.map(x => x.nazwa).join(', ') : 'Nie wybrano')}${silnik.D.wyklady.has(n.guid) ? w('wyklad', 'Otwórz przy szkicu') : ''}${n.stronaTematu ? '' : w('mowa', 'Ułóż z tego przemówienie')}${w('skup', 'Skupienie', 'Na ekranie zostaje sam tekst')}${w('usun', 'Do kosza')}
-  <details class="mwi"><summary>Więcej</summary>${w('wyglos', 'Wygłoś', '', 'nk')}${w('druk', 'Drukuj albo zapisz jako PDF', '', 'nk')}${w('wyslij', 'Wyślij na drugie urządzenie', '', 'nk')}${n.stronaTematu ? '' : w('temat', 'Dopisz całość do jednego tematu')}${w('pin', n.przyp ? 'Odepnij' : 'Przypnij')}${n.historia.length ? w('hist', 'Poprzednie wersje', String(n.historia.length)) : ''}</details>${filtr.widok === 'pisz' && matchMedia('(max-width:1050px)').matches ? w('app', 'Kopie i ustawienia') : ''}`, null, null, bezp(async e => { const b = e.target.closest('.wiersz'); if (!b) return; $('#okno').close(); await zapisz(); if (akt === n) await akcjaNotatki(b, n); }));
+  <details class="mwi"><summary>Więcej</summary>${w('wyglos', 'Wygłoś', '', 'nk')}${w('popraw', 'Popraw błędy w tekście')}${w('druk', 'Drukuj albo zapisz jako PDF', '', 'nk')}${w('wyslij', 'Wyślij na drugie urządzenie', '', 'nk')}${n.stronaTematu ? '' : w('temat', 'Dopisz całość do jednego tematu')}${w('pin', n.przyp ? 'Odepnij' : 'Przypnij')}${n.historia.length ? w('hist', 'Poprzednie wersje', String(n.historia.length)) : ''}</details>${filtr.widok === 'pisz' && matchMedia('(max-width:1050px)').matches ? w('app', 'Kopie i ustawienia') : ''}`, null, null, bezp(async e => { const b = e.target.closest('.wiersz'); if (!b) return; $('#okno').close(); await zapisz(); if (akt === n) await akcjaNotatki(b, n); }));
 }
 function etykietyOkno() {
   const e = $('#et'), o = $('#okno'); okno('<h2>Etykiety</h2><div id="et-tu"></div>'); $('#et-tu').append(e); etykiety();
@@ -633,6 +633,7 @@ async function akcjaNotatki(b, n) {
     if (b.dataset.nk) return notatkaKlik(b.dataset.nk, n); if (b.dataset.a === 'etyk') return etykietyOkno(); if (b.dataset.a === 'skup') return skupienie(true); if (b.dataset.a === 'app') return wiecejMenu();
     const dajGal = async id => { await zrob('decyzja', {guid: n.guid, galaz: id}); const x = await api('/api/notatka?guid=' + encodeURIComponent(n.guid)); n.galaz = x.galaz; if (akt === n) boczne(); await odswiez(true); };
     if (b.dataset.g) return dajGal(b.dataset.g); if (b.dataset.a === 'gal') return wybierzGalaz(dajGal, n.galaz && (async () => { await zrob('decyzja_cofnij', {guid: n.guid, co: 'galaz'}); n.galaz = null; boczne(); await odswiez(true); }));
+    if (b.dataset.a === 'popraw') { $('#okno').open && $('#okno').close(); const t = $('#tresc'), h = t.innerHTML, ile = await poprawNotatke(); if (ile) zmiana(); return ile ? dymek('Poprawione słowa: ' + ile, () => { if ($('#tresc') !== t) return; t.innerHTML = h; zmiana(); dymek('Przywrócono tekst'); }) : dymek('Nie widzę tu błędów, które umiem poprawić na pewno'); }
     if (b.dataset.a === 'wyklad') { await zapisz(); return sluchaj(silnik.D.wyklady.get(n.guid).nr, n.guid); } if (b.dataset.a === 'rozdziel') return rozdziel(); if (b.dataset.a === 'mowa') { await zapisz(); const x = silnik.n.get(n.guid); if (!x.tresc.trim()) throw Error('Najpierw wklej tu szkic.'); return nowyMowa(x.tytul.trim(), x.tresc); } if (b.dataset.a === 'temat') { if (!ust.klucz) return zbieraj({guid: n.guid}); await zapisz(); if (silnik.aiPrywatna(silnik.n.get(n.guid), frazy())) return zbieraj({guid: n.guid}); return aiPraca('nowe', [{guid: n.guid, nowa: 1}]); } if (b.dataset.a === 'pin') { n.przyp = !n.przyp; await zrob('przypnij', {guid: n.guid, tak: n.przyp}); boczne(); await odswiez(true); }
     if (b.dataset.a === 'usun') { await zapisz(); await zrob('usun_wiele', {guidy: [n.guid]}); akt = null; if (filtr.widok === 'pisz') await czysta(true); else if (powrot) await naListe(); else { pusto(); await odswiez(); } dymek('Notatka jest w koszu', 1); }
     if (b.dataset.a === 'hist') okno(`<h2>Poprzednie wersje</h2>${n.historia.map((h, i) => `<div class="hist"><h3>${new Date(h.kiedy).toLocaleString('pl-PL')} – ${esc(h.powod)}</h3><pre>${esc(h.tytul + '\n' + h.tresc)}</pre><button class="link" data-h="${i}">Przywróć tę wersję</button></div>`).join('') || '<p>Ta notatka nie ma jeszcze wcześniejszych wersji.</p>'}`, null, null, bezp(async e => { const i = e.target.dataset?.h; if (i === undefined) return; $('#tytul').value = n.historia[i].tytul; $('#tresc').innerHTML = naHtml(n.historia[i].tresc); wys(); zmiana(); await zapisz(); $('#okno').close(); }));
@@ -674,7 +675,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 92;  // ten sam numer co w sw.js
+const PROGRAM = 93;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -1531,7 +1532,7 @@ let tJuz; async function sprawdzJuz() {
 /* ---- start ---- */
 const vv = window.visualViewport;  // klawiatura iOS nie może zasłaniać paska edytora; przybliżenie palcami to nie klawiatura
 if (vv) { let bylaW = 0; const dop = () => { if (vv.scale > 1.02) return; const k = innerHeight - vv.height > 120, s = document.body.style; document.body.classList.toggle('klaw', k); s.setProperty('--kl', k ? Math.max(0, innerHeight - vv.height - vv.offsetTop) + 'px' : '0px'); s.height = k ? vv.height + 'px' : ''; s.top = k ? vv.offsetTop + 'px' : ''; if (k) { if (scrollY) scrollTo(0, 0); if (Math.abs(vv.height - bylaW) > 1) widacZaraz(); } bylaW = k ? vv.height : 0; }; vv.addEventListener('resize', dop); vv.addEventListener('scroll', dop); addEventListener('orientationchange', () => setTimeout(dop, 350)); }
-{ let byl = !!navigator.serviceWorker?.controller; navigator.serviceWorker?.addEventListener('controllerchange', () => { if (byl && (!akt || !akt.guid && !akt.brudna && !akt.mowa) && !$('#okno').open && filtr.widok !== 'przeglad' && !idzie && filtr.widok !== 'ai') location.reload(); byl = true; }); }
+{ let byl = !!navigator.serviceWorker?.controller; navigator.serviceWorker?.addEventListener('controllerchange', () => { if (byl && (!akt || !akt.guid && !akt.brudna && !akt.mowa) && !$('#okno').open && filtr.widok !== 'przeglad' && !idzie && filtr.widok !== 'ai') location.reload(); else if (byl) dymek('Jest nowa wersja Notatnika.', async () => { await zapisz(); location.reload(); }, 'Odśwież', 9e5); byl = true; }); }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 /* Okno otwarte od rana też ma dostać nową wersję, więc sprawdza ją po każdym powrocie, najwyżej raz na 10 minut. */
 { let kiedySW = Date.now(); document.addEventListener('visibilitychange', () => { if (document.hidden || Date.now() - kiedySW < 6e5) return; kiedySW = Date.now(); navigator.serviceWorker?.getRegistration().then(r => r?.update()).catch(() => {}); }); }

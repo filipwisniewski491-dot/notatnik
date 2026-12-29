@@ -21,6 +21,7 @@ class Pisownia {
     const f = Pisownia.fold(m), F = this.formy(f).sort((a, b) => b.p - a.p), ja = F.find(x => x.w === m), kr = m.length < 4, wy = x => { const w = x.d ? x.w[0].toUpperCase() + x.w.slice(1) : jak(x.w); return w === slowo ? null : w; };
     if (kr && duza && !/^(sie|sa|juz|ktos|cos|byc|moj|cie)$/.test(m)) return null; if (ja) { const n = F[0]; if (n !== ja && f === m && n.p >= 5 && n.p - ja.p >= 4) return wy(n); return ja.d && !duza ? wy(ja) : null; }
     if (F.length) return F[0].p >= (kr ? 5 : 2) && (F.length < 2 || F[0].p - F[1].p >= 2) && !(duza && F[0].p < 5) && !(f !== m && F[0].p < 3) ? wy(F[0]) : null;
+    if (!duza && m[0] === 'i' && m.length > 3 && !czeste(m)) { const r = m.slice(1), R = this.formy(f.slice(1)).sort((a, b) => b.p - a.p); if (R.length && !R[0].d && R[0].p >= 6 && (R[0].w === r || R.length < 2 || R[0].p - R[1].p >= 2)) return 'i ' + R[0].w; }
     if (m.length < 5 || duza && !pocz || czeste(m)) return null;
     for (const p of ['nie', 'naj', 'prze', 'przy', 'poza', 'po', 'za', 'wy', 'do', 'na', 'od', 'ob', 'roz', 'super', 'współ', 'anty', 'pod', 'nad']) if (m.startsWith(p) && m.length - p.length > 3 && this.formy(Pisownia.fold(m.slice(p.length))).some(x => x.p >= 1)) return null;
     const K = new Map(), n = f.length, daj = (s, koszt, gdzie) => { if (gdzie === 0) koszt += 2; for (const x of this.formy(s)) { const o = x.p - koszt; if (x.p >= 3 && !(K.get(x.w)?.o >= o)) K.set(x.w, {...x, o}); } }, A = 'abcdefghijklmnoprstuwyz', kon = i => i >= n - 2;
@@ -51,6 +52,27 @@ if (typeof document !== 'undefined') {
     if (ze && !P.nie.has('ze') && P.zeCzyZe(nowe || w)) return {start: start - 3, bylo: 'ze', stare: przed.slice(start - 3), nowe: (ze[2] === 'Ze' ? 'Że ' : 'że ') + (nowe || w), co: nowe ? [w, 'ze'] : ['ze']};
     return nowe ? {start, stare: w, nowe, co: [w]} : null;
   };
+  /* Słowa wpisane wcześniej: tylko pewne poprawki, czyli brakujące polskie znaki i słowa sklejone. Słowo przy kursorze i wklejony werset zostają. */
+  const poprawBlok = b => {
+    const P = silnik._pis, g = b.querySelector('b'); if (g && b.textContent.trim().startsWith(g.textContent.trim()) && typeof wersetZ === 'function' && wersetZ(g.textContent.trim())) return [];
+    const s = getSelection(), W = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), T = [], Z = []; while (W.nextNode()) if (!W.currentNode.parentElement.closest('a')) T.push(W.currentNode);
+    for (const n of T) {
+      const kur = s.rangeCount && s.anchorNode === n ? s.anchorOffset : -1; let prz = 0, nk = kur;
+      for (const m of [...n.data.matchAll(/(?<![\p{L}\p{N}_@./#\\-])\p{L}{2,24}(?![\p{L}\p{N}_@/\\-]|\.\p{L})/gu)]) {
+        const w = m[0], k = m.index + w.length; if (kur >= m.index && kur <= k) continue; const p = slowo(n.data.slice(0, k + prz), n.data[k + prz] || ' '); if (!p || !p.stare.endsWith(w)) continue;
+        const nowe = p.nowe.slice(p.stare.length - w.length), sam = p.stare === w ? p.nowe : nowe; if (p.stare !== w || Pisownia.fold(sam) !== Pisownia.fold(w) && !Pisownia.RAZEM[w.toLowerCase()] && sam.replace(/ /g, '') !== w) continue;
+        n.replaceData(m.index + prz, w.length, sam); const r = sam.length - w.length; if (kur > m.index) nk += r; Z.push([n, m.index + prz, m.index + prz + sam.length]); prz += r;
+      }
+      if (nk !== kur) { const r = document.createRange(); r.setStart(n, nk); r.collapse(true); s.removeAllRanges(); s.addRange(r); }
+    }
+    return Z;
+  };
+  window.poprawNotatke = async () => { const t = document.getElementById('tresc'), P = await pisowniaCzytaj(); if (!t || !P) return 0; const B = [...t.querySelectorAll('p,li,h2,h3')].filter(b => !b.querySelector('p,li')), Z = (B.length ? B : [t]).flatMap(poprawBlok); swiec(Z); return Z.length; };
+  let tBlok = 0; const swiec = Z => { if (!Z.length || !window.Highlight || !CSS.highlights) return; CSS.highlights.set('poprawione', new Highlight(...Z.map(([n, a, b]) => { const r = document.createRange(); r.setStart(n, a); r.setEnd(n, b); return r; }))); clearTimeout(pokaz.t); pokaz.t = setTimeout(() => CSS.highlights.delete('poprawione'), 2500); };
+  document.addEventListener('input', e => {
+    clearTimeout(tBlok); if (e.target.id !== 'tresc' || !/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) || !wl()) return; const t = e.target;
+    tBlok = setTimeout(() => { const s = getSelection(); if (!silnik?._pis || t !== document.getElementById('tresc') || !s.rangeCount || !s.isCollapsed || !t.contains(s.anchorNode)) return; const b = (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement).closest('p,li,h2,h3,blockquote,div'), Z = b ? poprawBlok(b) : []; if (Z.length) { swiec(Z); zmiana(); } }, 1900);
+  });
   const pokaz = (n, a, b) => { if (!window.Highlight || !CSS.highlights) return; const r = document.createRange(); r.setStart(n, a); r.setEnd(n, b); CSS.highlights.set('poprawione', new Highlight(r)); clearTimeout(pokaz.t); pokaz.t = setTimeout(() => CSS.highlights.delete('poprawione'), 1800); };
   document.addEventListener('input', e => {
     ost = null; const t = e.target; if (silnik && !silnik._pis && pole(t) && wl()) pisowniaCzytaj(); if (!silnik?._pis || !pole(t) || e.isComposing || !wl()) return; const akapit = /^insert(Paragraph|LineBreak)$/.test(e.inputType), d = e.data || ''; if (!akapit && !(e.inputType === 'insertText' && /[\s.,;:!?)…]$/.test(d))) return;
