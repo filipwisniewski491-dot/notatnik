@@ -27,13 +27,13 @@ async function skarbiecEkran(nowe) {
 }
 async function skarbEkran(t) {
   const W = t.b.map(wersetSt), T = await Promise.all(W.map(w => trescWersetu(w).catch(() => ''))), zg = skZ.gal, U = t.u.map(([G, o]) => [G.filter(temat), o]).filter(([G]) => G.length).sort((a, b) => b[0].includes(zg) - a[0].includes(zg));
-  await ekran('skarbiec', `<div class="por pot wyd skb"><button class="link" data-c="wroc">‹ Skarbiec</button><h1>${esc(t.t)}</h1><p class="male">${esc(t.k || SKR.find(x => x[0] === t.r)?.[1] || '')}</p>${znakiH(t.id)}
+  await ekran('skarbiec', `<div class="por pot wyd skb"><button class="link" data-c="wroc">‹ ${skZ.prosto ? 'Temat' : 'Skarbiec'}</button><h1>${esc(t.t)}</h1><p class="male">${esc(t.k || SKR.find(x => x[0] === t.r)?.[1] || '')}</p>${znakiH(t.id)}
     ${t.o.map(p => `<p>${esc(p)}</p>`).join('')}${t.z.length ? `<p class="male">${t.z.map(([n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('<br>')}</p>` : ''}
     <h2>${t.r === 'Figura' ? 'Przykłady' : t.r === 'Wstęp' ? 'Do tematu' : 'Do czego użyć'}</h2>${U.map(([G, o]) => `<article>${o ? `<p>${esc(o)}</p>` : ''}<div class="mo2 tem">${G.map(g => `<button class="prop" data-t="${esc(g)}">${esc(temat(g).nazwa)}</button>`).join('')}</div></article>`).join('')}
     ${W.length ? `<h2>Wersety</h2>${W.map((w, i) => `<article><button class="wl" data-wi="${i}">${esc(w.nazwa)}</button>${T[i]}</article>`).join('')}` : ''}
     <button class="zw szer" data-c="kopiuj">Kopiuj</button><p class="male">${SK_POD[t.r] || 'To propozycja, nie z publikacji.'}</p></div>`);
   $('.skb').onclick = bezp(async e => {
-    const x = e.target.closest('button')?.dataset; if (!x || x.znak) return; if (x.wi) return pokazWerset(W[x.wi]); if (x.c === 'wroc') { skZ.id = ''; return skarbiecEkran(); }
+    const x = e.target.closest('button')?.dataset; if (!x || x.znak) return; if (x.wi) return pokazWerset(W[x.wi]); if (x.c === 'wroc') { skZ.id = ''; return skZ.prosto ? tematEkran() : skarbiecEkran(); }
     if (x.c === 'kopiuj') { await navigator.clipboard.writeText([t.t, '', ...t.o, ...U.map(u => u[1]).filter(Boolean), '', W.map(w => w.nazwa).join('; '), ...t.z.map(q => q.join(' '))].join('\n')); return dymek('Skopiowano'); }
     if (x.t) return temat(x.t).strona ? tematEkran({gal: x.t, skad: 'skarb'}) : doTematu(x.t);
   });
