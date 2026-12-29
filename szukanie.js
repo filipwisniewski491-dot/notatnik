@@ -322,7 +322,8 @@ Object.assign(Silnik.prototype, {
     return {odp: R, czesci, tematy};
   },
   /* Do pola „Szukaj”: myśli, które mówią o tym samym innymi słowami. Liczy się osobno, po krótkiej przerwie w pisaniu, żeby pole nie zwalniało. */
-  szukajInaczej(q, gal, w) {
+  szukajInaczej(q, gal, w) { const r = this.szukajInaczej0(q, gal, w); return gal ? r : this.naGore(q, {...r, tematy: r.tematy || w.tematy, czesci: r.czesci || w.czesci}); },
+  szukajInaczej0(q, gal, w) {
     if (!gal && this.problemQ(q)) { const o = this.odpowiedzi(q, w); if (o?.odp.length) return {sens: [], podsS: [], ...o}; }
     if (/["„”]/.test(q) || /\d\s*$/.test(q) || w.popr && slowa(q).length < 2 || (w.T || []).length < 2 && w.mysli.length > 9) return {sens: [], podsS: []};
     const s = this.sensRazem(q, gal, new Set((w.luzne ? [] : [...w.mysli, ...(w.czesc || [])]).map(m => normS(m.tekst))), 30), M = new Map(), naz = g => ({id: g, nazwa: this._gal.get(g)?.nazwa || '', strona: this.stronaT(g)});
@@ -340,7 +341,7 @@ Object.assign(Silnik.prototype, {
     const W = q => this.szukajMysli(q, gal); let w = W(q); if (/["„”]/.test(q)) return w;
     if (!w.mysli.length) { const l = q.replace(/(^|\s)(\d{1,3}?)((?:\d{3})+)(?=\s|$)/g, (_, a, b, c) => a + '„' + b + c.replace(/\d{3}/g, ' $&') + '”'); if (l !== q) { const x = W(l); if (x.mysli.length) w = {...x, T: slowa(q).map(r => ({r, b: [], w: 1}))}; } }
     const k = q.replace(PYTANIE_Q, '').trim(); if (k && k !== q.trim() && (w.luzne || w.mysli.length < 10)) { const x = W(k); if (x.mysli.length && !x.luzne) { const B = new Set(w.luzne ? [] : w.mysli.map(m => m.tekst)); w = {...x, mysli: [...(w.luzne ? [] : w.mysli), ...x.mysli.filter(m => !B.has(m.tekst))]}; } }
-    if (w.T && !gal) { w.tematy = this.tematyDo(w.T, [...w.mysli, ...(w.czesc || [])]); w.czesci = this.czesciDo(w.T); } return w;
+    if (w.T && !gal) { w.tematy = this.tematyDo(w.T, [...w.mysli, ...(w.czesc || [])]); w.czesci = this.czesciDo(w.T); this.naGore(q, w); } return w;
   },
   /* Temat pasuje, gdy ma szukane słowo w nazwie albo gdy to w nim zebrały się najlepsze myśli. */
   tematyDo(T = [], M = []) {
@@ -351,6 +352,14 @@ Object.assign(Silnik.prototype, {
     }
     O.sort((a, b) => b[1] - a[1]); const wl = O.filter(x => x[1] > O[0][1] * .3).map(([g, , strona]) => ({id: g.id, nazwa: g.nazwa, strona})), zy = (this._zyc || []).map(id => this._gal.get(id)).filter(g => g && this.stronaT(g.id)).slice(0, 3).map(g => ({id: g.id, nazwa: g.nazwa, strona: this.stronaT(g.id)}));
     return [...zy, ...wl].filter((x, i, L) => L.findIndex(y => y.id === x.id) === i).slice(0, 5);
+  },
+  /* Kto wpisuje nazwę tematu, jego słowa pokrewne albo tytuł działu, ma to zobaczyć na samej górze. */
+  naGore(q, w) {
+    const n = normS(q).replace(/[^a-z0-9]+/g, ' ').trim(), cz = t => normS(t).replace(/[^a-z0-9]+/g, ' ').trim(), pocz = t => t === n || t.startsWith(n + ' ') || n.split(' ').length > 2 && (' ' + t + ' ').includes(' ' + n + ' '); if (n.length < 4) return w; const {W} = this.spisSlow();
+    const G = [...this._gal.values()].filter(g => this.stronaT(g.id) && !['sprawy', 'potrzeby', 'w-ulubione'].includes(g.id)).map(g => [g, cz(g.nazwa) === n ? 3 : n.includes(' ') && pocz(cz(g.nazwa)) ? 2 : n.includes(' ') && String(g.slowa || '').split(',').some(s => cz(s) === n) ? 1 : 0]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([g]) => ({id: g.id, nazwa: g.nazwa, strona: this.stronaT(g.id)}));
+    if (G.length) w.tematy = [...G, ...(w.tematy || []).filter(t => !G.some(x => x.id === t.id))].slice(0, 5);
+    if (this._tyt?.W !== W) { const M = new Map(); for (const l of W) { if (l.g === 'potrzeby' || l.g === 'w-ulubione') continue; for (const t of new Set([l.dz, l.pod])) { if (!t) continue; const k = l.g + '|' + l.sek + '|' + t, x = M.get(k); if (x) x.ile++; else M.set(k, {id: l.g, temat: this._gal.get(l.g)?.nazwa || '', pod: t, sek: t === l.dz ? '' : l.dz || l.sek, ile: 1, c: cz(t)}); } } this._tyt = {W, L: [...M.values()]}; }
+    if (n.includes(' ')) { const C = this._tyt.L.filter(x => pocz(x.c)).sort((a, b) => a.c.length - b.c.length || b.ile - a.ile).slice(0, 3); if (C.length) w.czesci = [...C, ...(w.czesci || []).filter(x => !C.some(y => y.id === x.id && y.pod === x.pod))].slice(0, 5); } return w;
   },
   /* Śródtytuły w tematach, które mówią dokładnie o tym. */
   czesciDo(T) {

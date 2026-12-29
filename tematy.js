@@ -419,8 +419,10 @@ Object.assign(Silnik.prototype, {
   /* Każda linia strony tematu osobno, razem z tematem, działem i podtytułem, żeby wynik prowadził prosto do myśli. */
   /* Strona tematu jako wiersze [myśl, śródtytuł, podtytuł], bez niczego więcej, żeby samo policzenie myśli nic nie kosztowało. */
   wierszeT(g, f) {
-    const st = this.stronaT(g), t = st ? this.n.get(st).tresc : ''; let sek = '', pod = '';
-    for (const l of t.split('\n')) { const x = l.replace(/^[•☐☑\s]+/, '').trim(); if (!x || g === 'potrzeby' && x.startsWith('Waga: ')) continue; if (SEKCJE.includes(x)) { sek = x; pod = ''; continue; } if (!/^\s*[•☐☑]/.test(l) && x.length < 90 && !/[.!?…]$/.test(x)) { pod = x; continue; } f(x, sek, pod); }
+    const st = this.stronaT(g), t = st ? this.n.get(st).tresc : ''; let sek = '', pod = '', dz = '';
+    // Własny tytuł działu, pod którym stoją śródtytuły. Bez niego dział zniknąłby z ekranu tematu i z szukania.
+    const H = new Set(), wl = ([p, n]) => p === 2 && !SEKCJE.includes(n); if (t && f.length > 3) { const S = this.spisT(g); if (S.some((x, i) => wl(x) && S[i + 1]?.[0] === 3)) for (const x of S) if (wl(x)) H.add(x[1]); }
+    for (const l of t.split('\n')) { const x = l.replace(/^[•☐☑\s]+/, '').trim(); if (!x || g === 'potrzeby' && x.startsWith('Waga: ')) continue; if (SEKCJE.includes(x)) { sek = x; pod = dz = ''; continue; } if (!/^\s*[•☐☑]/.test(l) && x.length < 90 && !/[.!?…]$/.test(x)) { pod = x; if (H.has(x)) dz = x; continue; } f(x, sek, pod, dz); }
   },
   /* Ile różnych myśli jest w każdym temacie i dziale. Liczy się raz, a potem tylko dla stron, które się zmieniły. */
   licznikT() {
@@ -433,7 +435,7 @@ Object.assign(Silnik.prototype, {
   /* Wiersze jednego tematu. Karty trudnych spraw mają własny ekran i nie mieszają się z myślami do przemówień. */
   linieT(g) {
     const C = this._ssz ||= new Map(), st = this.stronaT(g), t = st && g !== 'sprawy' ? this.n.get(st).tresc : '', c = C.get(g); if (c?.t === t && c.st === st) return c;
-    const L = [], P = new Map(); this.wierszeT(t ? g : '', (x, sek, pod) => { let wp = P.get(pod); if (!wp) P.set(pod, wp = new Set(slowa(pod))); L.push({x, sek, pod, g, st, n: normS(x), wp}); }); const w = {t, st, L}; C.set(g, w); return w;
+    const L = [], P = new Map(); this.wierszeT(t ? g : '', (x, sek, pod, dz) => { let wp = P.get(pod); if (!wp) P.set(pod, wp = new Set(slowa(pod))); L.push({x, sek, pod, dz, g, st, n: normS(x), wp}); }); const w = {t, st, L}; C.set(g, w); return w;
   },
   spisSlow() {
     const C = this._ssz ||= new Map(); this.drzewo(); const zyje = [...this.D.temat.keys()].filter(g => g !== 'sprawy' && this._gal.has(g) && this.stronaT(g)), S = zyje.map(g => this.linieT(g));
