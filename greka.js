@@ -17,7 +17,7 @@ const Greka = {
   slowa: /[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu,
   /* Połączenie słów polskich z greckimi. Gdy na urządzeniu jest inne wydanie tekstu, liczba kontrolna się nie zgadza i zostaje sam werset. */
   lacz(c, w, t) { const L = this.d.L[`40:${c}:${w}`], m = t.trim().match(this.slowa) || []; let s = 7; for (const z of m.join(' ')) s = (s * 31 + z.codePointAt(0)) % 99991; return L && L[0] === m.length && L[1] === s ? L[2] : null; },
-  zrodlo(q) { return `<details class="gzr"><summary><small>${esc(q.n)}</small><b>${esc(q.p)}</b></summary>${q.q ? `<p class="zro" lang="en">“${esc(q.q)}”</p>` : ''}${q.u ? `<p>${esc(q.u)}</p>` : ''}<p class="male">${esc([q.r, 'hasło ' + q.h, q.m].filter(Boolean).join(', '))}${q.l ? ` · <a href="${esc(q.l)}" target="_blank" rel="noopener noreferrer">Pokaż źródło</a>` : ''}</p></details>`; },
+  zrodlo(q) { return `<details class="gzr"><summary><small>${esc(q.n)}</small><b>${esc(q.p)}</b></summary>${q.q ? `<p class="zro" lang="en">“${esc(q.q)}”</p>` : ''}${q.u ? `<p>${esc(q.u)}</p>` : ''}<p class="male">${esc([q.r, q.h && 'hasło ' + q.h, q.m].filter(Boolean).join(', '))}${q.l ? ` · <a href="${esc(q.l)}" target="_blank" rel="noopener noreferrer">Pokaż źródło</a>` : ''}</p></details>`; },
   /* Jedno greckie słowo: znaczenie, nasze publikacje, słowniki. */
   slowo(k, i) {
     const s = this.d.W[k][i], [lem, wym, zn] = this.d.S[s[2]], Q = this.d.Q.filter(q => q.s.includes(s[2])), tu = q => q.v.includes(k), nw = norm(wym).replace(/[^a-z]/g, ''), sk = nw.length > 3 ? skD().filter(x => x.r === 'Słowo' && norm(x.t).split(/[^\p{L}]+/u).includes(nw)) : [], M = Object.entries(this.d.W).filter(([x, T]) => x !== k && T.some(y => y[2] === s[2])).map(x => x[0]);
