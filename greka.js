@@ -4,7 +4,7 @@
 const Greka = {
   k: 40, kd: 0, d: null,
   /* Księgi: ile rozdziałów jest gotowych (albo lista ich numerów) i znak wydania danych. */
-  ks: {40: [28, '9d74b3fa'], 41: [16, '4a4b9938'], 42: [24, '76093b7b'], 43: [21, '040fdb2f'], 44: [28, '6497d9de'], 45: [16, '7dba480f'], 46: [4, '87233853']},
+  ks: {40: [28, 'c732f525'], 41: [16, 'f90d7c5d'], 42: [24, 'be998375'], 43: [21, 'a6000131'], 44: [28, 'e90ebfeb'], 45: [16, 'b624953f'], 46: [[1, 2, 3, 4, 5, 6, 7, 10], 'f2fbc6cd']},
   plik(b) { return `greka${b === 40 ? '' : b}.json?w=${this.ks[b][1]}`; },
   async wez(b = this.k) { if (this.kd !== b || !this.d) { this.kd = b; const d = await fetch(this.plik(b)).then(r => { if (!r.ok) throw 0; return r.json(); }).catch(() => null); if (this.kd === b) this.d = d; } return this.d; },
   /* Po starcie programu dane wszystkich ksiąg trafiają do pamięci urządzenia, żeby działały też bez internetu. */
