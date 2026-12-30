@@ -14,7 +14,7 @@ const Greka = {
   },
   tutaj(s, g, k) { return this.d.T[`${k}:${s}:${g}`] || this.d.T[`${k}:${s}`]; },
   krotko(s, g, k) { const T = this.tutaj(s, g, k); return T ? T[0] : /^ἰδο[ύὺ]/u.test(g) ? 'oto' : s === 3588 ? 'ten' : this.d.S[s][2]; },
-  gotowe: 6, /* tyle rozdziałów Mateusza jest gotowych */
+  gotowe: 7, /* tyle rozdziałów Mateusza jest gotowych */
   jest(b, c, w) { return b === 40 && c <= this.gotowe && (!w || w >= 1); },
   slowa: /[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu,
   /* Połączenie słów polskich z greckimi. Gdy na urządzeniu jest inne wydanie tekstu, liczba kontrolna się nie zgadza i zostaje sam werset. */
@@ -23,7 +23,8 @@ const Greka = {
   /* Jedno greckie słowo: znaczenie, nasze publikacje, słowniki. */
   slowo(k, i) {
     const s = this.d.W[k][i], [lem, wym, zn] = this.d.S[s[2]], Q = this.d.Q.filter(q => q.s.includes(s[2])), tu = q => q.v.includes(k), nw = norm(wym).replace(/[^a-z]/g, ''), sk = nw.length > 3 ? skD().filter(x => x.r === 'Słowo' && norm(x.t).split(/[^\p{L}]+/u).includes(nw)) : [], M = Object.entries(this.d.W).filter(([x, T]) => x !== k && T.some(y => y[2] === s[2])).map(x => x[0]);
-    const pub = Q.filter(q => q.t === 'pub').sort((a, b) => tu(b) - tu(a)).slice(0, 4), G = new Map(); for (const q of Q.filter(q => q.t !== 'pub')) { const kl = q.n + q.h; if (!G.has(kl) || tu(q) && !tu(G.get(kl))) G.set(kl, q); } const cz = (t, n) => { const X = [...G.values()].filter(q => q.t === t); return X.length ? `<h3>${n}</h3>${X.map(q => this.zrodlo(q)).join('')}` : ''; };
+    const roz = k.replace(/\d+$/, ''), wol = q => tu(q) || q.a === 1 || q.a === 2 && q.v.some(v => v.startsWith(roz)); /* uwaga z innego wersetu tylko wtedy, gdy mówi o samym słowie */
+    const pub = Q.filter(q => q.t === 'pub' && wol(q)).sort((a, b) => tu(b) - tu(a)).slice(0, 4), G = new Map(); for (const q of Q.filter(q => q.t !== 'pub' && (!q.x || tu(q)))) { const kl = q.n + q.h; if (!G.has(kl) || tu(q) && !tu(G.get(kl))) G.set(kl, q); } const cz = (t, n) => { const X = [...G.values()].filter(q => q.t === t); return X.length ? `<h3>${n}</h3>${X.map(q => this.zrodlo(q)).join('')}` : ''; };
     return `<p class="ggr"><span lang="grc">${esc(s[0])}</span> <em>${esc(s[1])}</em></p><p class="gzn">${esc(this.krotko(s[2], s[0], k))}</p>${this.tutaj(s[2], s[0], k) ? `<p>${esc(this.tutaj(s[2], s[0], k)[1])}</p>` : ''}<p class="male">${lem === s[0] ? '' : `Forma podstawowa: <span lang="grc">${esc(lem)}</span> (${esc(wym)}). `}${esc(zDuzej(this.forma(s[3])))}.</p>
       ${this.czemu(k, [s[2]])}${this.wyrazenia(k, [i])}${pub.length ? `<h3>Nasze publikacje</h3>${pub.map(q => `<p class="gpu">${esc(q.o)} <a href="${esc(q.l)}" target="_blank" rel="noopener noreferrer">Mateusza ${esc(q.h)}</a></p>`).join('')}` : ''}${sk.map(x => `<button class="zw szer" data-grsk="${esc(x.id)}">${esc(x.t)} ›</button>`).join('')}
       ${cz('sw', 'Słowniki niezależne')}${this.gramatyka(k, s)}${this.wydania(k, s[2])}${cz('he', 'Hebrajskie tło').replace('</h3>', '</h3><p class="male">Tekst Mateusza jest grecki. Hebrajskie słowo pokazuje, skąd pochodzi imię lub zwrot.</p>')}${cz('ko', 'Źródła religijne')}${cz('po', 'Skąd pochodzi to słowo').replace('</h3>', '</h3><p class="male">To historia słowa. O znaczeniu w wersecie decyduje kontekst.</p>')}${M.length ? `<h3>To samo słowo</h3><div class="mo2 tem">${M.slice(0, 40).map(x => `<button class="prop" data-grw="${x.slice(3)}">${x.slice(3)}</button>`).join('')}</div>` : ''}${G.size ? '' : `<p class="male">${/^\p{Lu}/u.test(lem) ? 'To nazwa własna. Nie znalazłem jej w żadnym z używanych tu słowników.' : 'Krótkie polskie znaczenie nie pochodzi z publikacji. Tego słowa nie sprawdzałem jeszcze w słownikach.'}</p>`}`;
@@ -45,7 +46,7 @@ const Greka = {
     return `<h3>Rękopisy i wydania</h3>${R.map(r => `<div class="gpu"><p><b>${esc(r[3])}</b><br>${esc(r[4])}</p><p class="male">Nestle-Aland, wydanie 28., 2012, s. ${esc(r[2])}</p></div>`).join('')}${sa.map(x => `<button class="prop" data-gna="${x}">Pokaż stronę ${x}</button>`).join(' ')}`;
   },
   async strona(n) { const u = await Biblia.czytaj('na:' + n); if (!u) return; const a = await new Promise((ok, zle) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => zle(r.error); r.readAsDataURL(new Blob([u], {type: 'image/jpeg'})); }); okno(`<h2>Nestle-Aland, strona ${n}</h2><img class="gns" src="${a}" alt="Strona ${n} z wydania Nestle-Aland">`); },
-  ile(k, i) { const s = this.d.W[k][i][2]; return new Set(this.d.Q.filter(q => q.t !== 'pub' && q.s.includes(s)).map(q => q.n)).size; },
+  ile(k, i) { const s = this.d.W[k][i][2]; return new Set(this.d.Q.filter(q => q.t !== 'pub' && q.s.includes(s) && (!q.x || q.v.includes(k))).map(q => q.n)).size; },
   /* Przy wyrażeniu od razu widać, co o każdym słowie mówi każdy słownik. */
   porownaj(L) { return L.map(p => { const s = this.d.W[p[0]][p[1]][2], G = new Map(); for (const q of this.d.Q) if ((q.t === 'sw' || q.t === 'he' && q.v.includes(p[0])) && q.s.includes(s) && (!G.has(q.n) || q.v.includes(p[0]) && !G.get(q.n).v.includes(p[0]))) G.set(q.n, q); return this.wiersze([p]) + `<div class="gpo">${[...G.values()].map(q => this.zrodlo(q)).join('')}</div>`; }).join(''); },
   wiersze(L) { return `<div class="gwi">${L.map(([k, i]) => { const s = this.d.W[k][i]; return `<button data-gr="${k}:${i}"><b lang="grc">${esc(s[0])}</b><i>${esc(s[1])}</i><span>${esc(this.krotko(s[2], s[0], k))}${this.ile(k, i) ? `<small>${odm(this.ile(k, i), 'źródło', 'źródła', 'źródeł')} ›</small>` : ''}</span></button>`; }).join('')}</div>`; },
