@@ -62,7 +62,7 @@ function bok() {
     h = b.map(k => przyc(k.nazwa, k.ile, {ks: k.nr, nazwa: k.nazwa}, filtr.ks === k.nr) + (filtr.ks === k.nr ? `<div class="rozdz">${k.rozdz.map(([r, i]) => `<button class="${filtr.roz === r ? 'on' : ''}" title="${notatek(i)}" data-f="${esc(JSON.stringify({ks: k.nr, roz: r, nazwa: k.nazwa + ' ' + r}))}">${r}</button>`).join('')}</div>` : '')).join('') + '<hr>' + p.map(k => przyc(k.nazwa, k.ile, {pub: k.k, nazwa: k.nazwa}, filtr.pub === k.k)).join('');
   }
   if (!f) h += `<div class="inne">${widoki([['bez', 'Bez etykiety'], ['puste', 'Puste'], ['kosz', 'Kosz']])}</div>`;
-  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : ['biblia', 'zmiany', 'potrzeby', 'sprawy', 'starsi', 'zbiorki', 'obsluga', 'wizyta', 'pasterskie'].includes(filtr.widok) ? (filtr.widok === 'zmiany' ? 'drzewo' : filtr.widok === 'biblia' || !b.closest('#zakladki,#gora') ? filtr.widok : 'zbor') : filtr.gal || filtr.widok !== 'pisz' && EKRANY[filtr.widok] ? 'drzewo' : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
+  $('#drzewo').innerHTML = h; for (const b of document.querySelectorAll('[data-ek]')) { const o = b.dataset.ek === (['mowa', 'haslo', 'wyklady'].includes(filtr.widok) ? 'wyklady' : ['biblia', 'zmiany', 'potrzeby', 'sprawy', 'starsi', 'zbiorki', 'obsluga', 'wizyta', 'pasterskie'].includes(filtr.widok) ? (filtr.widok === 'zmiany' ? 'drzewo' : filtr.widok === 'biblia' ? (bib.gr || bib.tl ? 'greka' : 'biblia') : !b.closest('#zakladki,#gora') ? filtr.widok : 'zbor') : filtr.gal || filtr.widok !== 'pisz' && EKRANY[filtr.widok] ? 'drzewo' : 'lista'); b.classList.toggle('on', o); o ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }
   document.body.classList.toggle('kopia', trzebaKopii()); document.body.classList.toggle('pisanie', filtr.widok === 'pisz'); document.body.dataset.ekr = filtr.widok || '';
 }
 const ZAKL = ['tematy', 'etykiety', 'zrodla'];
@@ -687,7 +687,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 142;  // ten sam numer co w sw.js
+const PROGRAM = 143;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -1123,7 +1123,7 @@ async function karta() {
   k.onpointerup = bezp(async () => { const d = dx; x0 = null; dx = 0; if (Math.abs(d) >= 100) return dec(d < 0 ? 'kosz' : 'zostaw'); k.style.transform = ''; k.dataset.ruch = ''; }); k.onpointercancel = () => { x0 = null; dx = 0; k.style.transform = ''; k.dataset.ruch = ''; };
 }
 document.addEventListener('click', bezp(async e => {
-  const b = e.target.closest?.('[data-ek]'); if (!b) return; if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') { dzialO = ''; return drzewoEkran(); } if (c === 'wyklady') return wykladyEkran(); if (c === 'zbor') return obslugaEkran(); if (c === 'wizyta') return wizytaEkran(''); if (c === 'pasterskie') { paZ = {id: '', q: '', y: 0}; return pasterskieEkran(); } if (c === 'potrzeby') { if (filtr.widok === 'potrzeby') potZ = {q: '', id: '', y: 0, u: potZ.u}; return potrzebyEkran(); } if (c === 'zbiorki') { zbZ = filtr.widok === 'zbiorki' ? {q: '', f: '', id: '', y: 0} : zbZ; return zbiorkiEkran(); } if (c === 'starsi') { stZ = filtr.widok === 'starsi' ? {q: '', id: '', ag: false, y: 0} : {...stZ, ag: false}; return starsiEkran(); } if (c === 'sprawy') { if (filtr.widok === 'sprawy') sprZ = {opis: '', wyb: null, y: 0, wynik: null, nowe: ''}; else sprZ.y = 0; return sprawyEkran(); } if (c === 'zmiany') { if (filtr.widok === 'zmiany') zmZ = {q: '', k: '', y: 0}; return zmianyEkran(); } if (c === 'biblia') { if (filtr.widok === 'biblia') bib = {}; return bibliaEkran(); }
+  const b = e.target.closest?.('[data-ek]'); if (!b) return; if (!stan.gotowe) return pusto(); const c = b.dataset.ek; await zapisz(); powrot = ''; if (c === 'drzewo') { dzialO = ''; return drzewoEkran(); } if (c === 'wyklady') return wykladyEkran(); if (c === 'zbor') return obslugaEkran(); if (c === 'wizyta') return wizytaEkran(''); if (c === 'pasterskie') { paZ = {id: '', q: '', y: 0}; return pasterskieEkran(); } if (c === 'potrzeby') { if (filtr.widok === 'potrzeby') potZ = {q: '', id: '', y: 0, u: potZ.u}; return potrzebyEkran(); } if (c === 'zbiorki') { zbZ = filtr.widok === 'zbiorki' ? {q: '', f: '', id: '', y: 0} : zbZ; return zbiorkiEkran(); } if (c === 'starsi') { stZ = filtr.widok === 'starsi' ? {q: '', id: '', ag: false, y: 0} : {...stZ, ag: false}; return starsiEkran(); } if (c === 'sprawy') { if (filtr.widok === 'sprawy') sprZ = {opis: '', wyb: null, y: 0, wynik: null, nowe: ''}; else sprZ.y = 0; return sprawyEkran(); } if (c === 'zmiany') { if (filtr.widok === 'zmiany') zmZ = {q: '', k: '', y: 0}; return zmianyEkran(); } if (c === 'greka') { bib = {tl: 1}; return bibliaEkran(); } if (c === 'biblia') { if (filtr.widok === 'biblia' || bib.gr || bib.tl) bib = {}; return bibliaEkran(); }
   return listaNotatek();
 }));
 /* Notatki to lista. Czysta kartka jest pod plusem i pod przyciskiem „Nowa notatka”. */
@@ -1198,7 +1198,7 @@ let bib = {};  // k: księga, r: rozdział, moje: tylko wersety z własnymi myś
 /* W rozdziale: same numery wersetów albo tekst. Wybór zostaje zapamiętany. */
 const widB = () => { try { return localStorage.widokB || 'nr'; } catch { return 'nr'; } };
 async function bibliaEkran() {
-  if (bib.gr) return Greka.ekran(bib.r);
+  if (bib.tl) return Greka.spis(); if (bib.gr) return Greka.ekran(bib.r);
   const A = silnik.przyWersetach(), B = await Biblia.wez().catch(() => null), {k, r} = bib, ile = (...p) => A.get(p.join()) || 0, naz = k && (k === 19 ? 'Psalm' : KSIEGI[k - 1]), y = bib.y; bib.y = 0;
   const sumy = f => { const S = new Map(); for (const [x, n] of A) { const g = f(x.split(',').map(Number)); if (g && n) S.set(g, (S.get(g) || 0) + 1); } return S; };
   if (!k) {

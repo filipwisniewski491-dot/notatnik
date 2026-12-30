@@ -4,7 +4,7 @@
 const Greka = {
   k: 40, kd: 0, d: null,
   /* Księgi: ile rozdziałów jest gotowych (albo lista ich numerów) i znak wydania danych. */
-  ks: {40: [28, '35061762'], 43: [[1, 3], '1f6ecdf0']},
+  ks: {40: [28, '35061762'], 43: [[1, 2, 3, 5, 7], 'f8a0806f']},
   plik(b) { return `greka${b === 40 ? '' : b}.json?w=${this.ks[b][1]}`; },
   async wez(b = this.k) { if (this.kd !== b || !this.d) { this.kd = b; const d = await fetch(this.plik(b)).then(r => { if (!r.ok) throw 0; return r.json(); }).catch(() => null); if (this.kd === b) this.d = d; } return this.d; },
   /* Po starcie programu dane wszystkich ksiąg trafiają do pamięci urządzenia, żeby działały też bez internetu. */
@@ -71,11 +71,16 @@ const Greka = {
   /* Ekran */
   st: {c: 1, a: null, z: null, w: null, g: null, zak: false},
   async otworz(c = 1, w = 0, b = 40) { bib = {k: b, r: c, gr: 1}; await this.ekran(c); if (w) this.werset(w, true); },
+  /* Pierwszy ekran: gotowe księgi i ich rozdziały. */
+  async spis() {
+    const y = bib.y; bib.y = 0; await ekran('biblia', `<div class="por bib gsp"><h1>Tłumaczenie</h1><p>Wybierz rozdział. Potem dotknij słowa, a zobaczysz grekę, znaczenia i źródła.</p>${await Biblia.wez().catch(() => null) ? '' : BRAK_B()}${Object.keys(this.ks).map(b => `<h2>${this.naz(+b)}</h2><div class="kaf rz1">${this.roz(b).map(r => `<button data-gsk="${b}" data-r="${r}" aria-label="${this.naz(+b)} ${r}"><b>${r}</b></button>`).join('')}</div>`).join('')}</div>`);
+    if (y) $('#edytor').scrollTop = y; $('.gsp').onclick = bezp(async e => { const x = e.target.closest('[data-gsk]')?.dataset; if (x) await this.otworz(+x.r, 0, +x.gsk); });
+  },
   async ekran(c) {
     const k = this.k = bib.k; const [, B] = await Promise.all([this.wez(k), Biblia.wez().catch(() => null), Biblia.strony().then(x => { this.sna = x; }).catch(() => {})]), T = B?.R[k - 1][c - 1].w; this.st = {c, a: null, z: null, w: null, g: null, zak: false};
     if (!this.d) throw Error('Nie udało się wczytać greki. Połącz się z internetem i spróbuj jeszcze raz.');
     this.P = []; const W = T ? T.map((t, w) => { if (!w) return ''; const L = this.lacz(c, w, t); let i = -1, o = '', p = 0; const x = t.trim(); for (const m of x.matchAll(this.slowa)) { i++; const g = L?.findIndex(y => y[0].includes(i)) ?? -1; this.P.push({w, i, g: L && g >= 0 ? L[g] : null, L}); o += esc(x.slice(p, m.index)) + `<span class="gs" data-gs="${this.P.length - 1}">${esc(m[0])}</span>`; p = m.index + m[0].length; } o += esc(x.slice(p)); return `${/^\n/.test(t) ? '<br class="ak">' : ''}<span class="gv" data-gvs="${w}"><button class="gnr" data-gv="${w}" aria-label="Cały werset ${w}">${w}</button>${o.replace(/\n/g, '<br>')}</span> `; }).join('') : '';
-    await ekran('biblia', `<div class="por bib gbi"><button class="link" data-gc="wroc">‹ Biblia</button><h1>${this.naz()} ${c}</h1>${Object.keys(this.ks).length > 1 ? `<div class="tw" role="group" aria-label="Księgi">${Object.keys(this.ks).map(b => `<button data-gks="${b}" class="${+b === k ? 'on' : ''}" aria-pressed="${+b === k}">${this.naz(+b)}</button>`).join('')}</div>` : ''}<div class="tw" role="group" aria-label="Rozdziały">${this.roz(k).map(r => `<button data-gr1="${r}" class="${r === c ? 'on' : ''}" aria-pressed="${r === c}" aria-label="Rozdział ${r}">${r}</button>`).join('')}</div>
+    await ekran('biblia', `<div class="por bib gbi"><button class="link" data-gc="wroc">‹ Tłumaczenie</button><h1>${this.naz()} ${c}</h1>${Object.keys(this.ks).length > 1 ? `<div class="tw" role="group" aria-label="Księgi">${Object.keys(this.ks).map(b => `<button data-gks="${b}" class="${+b === k ? 'on' : ''}" aria-pressed="${+b === k}">${this.naz(+b)}</button>`).join('')}</div>` : ''}<div class="tw" role="group" aria-label="Rozdziały">${this.roz(k).map(r => `<button data-gr1="${r}" class="${r === c ? 'on' : ''}" aria-pressed="${r === c}" aria-label="Rozdział ${r}">${r}</button>`).join('')}</div>
       ${T ? `<div class="gdw"><div class="btx gtx">${T[0] ? `<p class="nadp">${esc(T[0].trim())}</p>` : ''}${W}</div><aside id="gpa" aria-label="Greka i znaczenia" aria-live="polite"></aside></div>` : BRAK_B()}</div>`);
     if (!T) return; this.panel();
     const E = $('.gbi'); E.onclick = bezp(e => this.klik(e)); const zazn = () => { const s = getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return; const r = s.getRangeAt(0), X = [...document.querySelectorAll('.gtx .gs')].filter(x => r.intersectsNode(x) && this.wZakresie(r, x)); if (X.length > 1 || X.length && s.toString().trim().length > 1) { this.pom = Date.now(); this.wyb(+X[0].dataset.gs, +X.at(-1).dataset.gs); } };
@@ -108,7 +113,7 @@ const Greka = {
     if (x.gks) return this.otworz(this.roz(+x.gks)[0], 0, +x.gks); if (x.gr1) return this.otworz(+x.gr1, 0, this.k); if (x.gv) return this.werset(+x.gv);
     if (x.gr) { const p = x.gr.split(':'); S.g = [p.slice(0, 3).join(':'), +p[3]]; return this.panel(); }
     if (x.grw) { const [c, w] = x.grw.split(':').map(Number); return this.otworz(c, w, this.k); } if (x.grsk) return skarbOkno(x.grsk); if (x.gna) return this.strona(+x.gna);
-    if (x.gc === 'wroc') { bib = {}; return bibliaEkran(); } if (x.gc === 'zamk') { Object.assign(S, {a: null, X: null, w: null, g: null, zak: false}); getSelection()?.removeAllRanges(); this.znacz(); return this.panel(); }
+    if (x.gc === 'wroc') { bib = {tl: 1}; return bibliaEkran(); } if (x.gc === 'zamk') { Object.assign(S, {a: null, X: null, w: null, g: null, zak: false}); getSelection()?.removeAllRanges(); this.znacz(); return this.panel(); }
     if (x.gc === 'lista') { S.g = null; return this.panel(); } if (x.gc === 'zak') { S.zak = !S.zak; return this.panel(); }
     if (x.gc === 'mysli') { const w = S.w || this.P[S.X[0]].w; return pokazWerset({b: this.k, c: S.c, W: [w], nazwa: `${this.naz()} ${S.c}:${w}`, ...adres('bible=' + bibl(this.k, S.c, w))}); }
   }

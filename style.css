@@ -398,3 +398,5 @@ dialog .wyb button:not(.nowyT){padding:12px 0;border-bottom:1px solid var(--lin)
 @media(min-width:760px){#edytor:has(.gbi){padding-bottom:0}.gbi{padding-bottom:0!important}.gtx{margin-bottom:0!important;padding-bottom:16px}}
 @media(max-width:759px){.gak{gap:6px}.gak .prop{font-size:13.5px;padding-inline:9px}.gak{gap:5px!important}}
 .gwi small{display:block;color:var(--sz);font-size:13px;margin-top:2px}#gpa .gwy{font-size:19px;margin:0}#gpa .gpu>p{margin:4px 0}#gpa div.gpu{margin:10px 0 14px}.gpo{padding-left:14px;margin:0 0 10px;border-left:2px solid var(--lin)}.gpo .gzr:first-child{border-top:0}.gns{width:100%;height:auto;background:#fff;border-radius:8px}
+@media(max-width:480px){#zakladki button{flex:1 1 auto;min-width:0}#zakladki svg{padding-inline:9px}}
+@media(min-width:1051px) and (max-width:1200px){#gora .gtab [data-ek]{padding:0 7px}}
