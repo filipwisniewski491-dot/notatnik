@@ -14,7 +14,7 @@ const Greka = {
   },
   tutaj(s, g, k) { return this.d.T[`${k}:${s}:${g}`] || this.d.T[`${k}:${s}`]; },
   krotko(s, g, k) { const T = this.tutaj(s, g, k); return T ? T[0] : /^ἰδο[ύὺ]/u.test(g) ? 'oto' : s === 3588 ? 'ten' : this.d.S[s][2]; },
-  gotowe: 7, /* tyle rozdziałów Mateusza jest gotowych */
+  gotowe: 8, /* tyle rozdziałów Mateusza jest gotowych */
   jest(b, c, w) { return b === 40 && c <= this.gotowe && (!w || w >= 1); },
   slowa: /[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu,
   /* Połączenie słów polskich z greckimi. Gdy na urządzeniu jest inne wydanie tekstu, liczba kontrolna się nie zgadza i zostaje sam werset. */
