@@ -14,7 +14,8 @@ const Greka = {
   },
   tutaj(s, g, k) { return this.d.T[`${k}:${s}:${g}`] || this.d.T[`${k}:${s}`]; },
   krotko(s, g, k) { const T = this.tutaj(s, g, k); return T ? T[0] : /^ἰδο[ύὺ]/u.test(g) ? 'oto' : s === 3588 ? 'ten' : this.d.S[s][2]; },
-  jest(b, c, w) { return b === 40 && c <= 3 && (!w || w >= 1); },
+  gotowe: 4, /* tyle rozdziałów Mateusza jest gotowych */
+  jest(b, c, w) { return b === 40 && c <= this.gotowe && (!w || w >= 1); },
   slowa: /[\p{L}\p{N}]+(?:[-’'][\p{L}\p{N}]+)*/gu,
   /* Połączenie słów polskich z greckimi. Gdy na urządzeniu jest inne wydanie tekstu, liczba kontrolna się nie zgadza i zostaje sam werset. */
   lacz(c, w, t) { const L = this.d.L[`40:${c}:${w}`], m = t.trim().match(this.slowa) || []; let s = 7; for (const z of m.join(' ')) s = (s * 31 + z.codePointAt(0)) % 99991; return L && L[0] === m.length && L[1] === s ? L[2] : null; },
@@ -57,7 +58,7 @@ const Greka = {
     const [, B] = await Promise.all([this.wez(), Biblia.wez().catch(() => null), Biblia.strony().then(x => { this.sna = x; }).catch(() => {})]), T = B?.R[39][c - 1].w; this.st = {c, a: null, z: null, w: null, g: null, zak: false};
     if (!this.d) throw Error('Nie udało się wczytać greki. Połącz się z internetem i spróbuj jeszcze raz.');
     this.P = []; const W = T ? T.map((t, w) => { if (!w) return ''; const L = this.lacz(c, w, t); let i = -1, o = '', p = 0; const x = t.trim(); for (const m of x.matchAll(this.slowa)) { i++; const g = L?.findIndex(y => y[0].includes(i)) ?? -1; this.P.push({w, i, g: L && g >= 0 ? L[g] : null, L}); o += esc(x.slice(p, m.index)) + `<span class="gs" data-gs="${this.P.length - 1}">${esc(m[0])}</span>`; p = m.index + m[0].length; } o += esc(x.slice(p)); return `${/^\n/.test(t) ? '<br class="ak">' : ''}<span class="gv" data-gvs="${w}"><button class="gnr" data-gv="${w}" aria-label="Cały werset ${w}">${w}</button>${o.replace(/\n/g, '<br>')}</span> `; }).join('') : '';
-    await ekran('biblia', `<div class="por bib gbi"><button class="link" data-gc="wroc">‹ Biblia</button><h1>Mateusza ${c}</h1><div class="tw" role="group" aria-label="Rozdział">${[1, 2, 3].map(r => `<button data-gr1="${r}" class="${r === c ? 'on' : ''}" aria-pressed="${r === c}">Rozdział ${r}</button>`).join('')}</div>
+    await ekran('biblia', `<div class="por bib gbi"><button class="link" data-gc="wroc">‹ Biblia</button><h1>Mateusza ${c}</h1><div class="tw" role="group" aria-label="Rozdziały">${Array.from({length: this.gotowe}, (_, i) => i + 1).map(r => `<button data-gr1="${r}" class="${r === c ? 'on' : ''}" aria-pressed="${r === c}" aria-label="Rozdział ${r}">${r}</button>`).join('')}</div>
       ${T ? `<div class="gdw"><div class="btx gtx">${T[0] ? `<p class="nadp">${esc(T[0].trim())}</p>` : ''}${W}</div><aside id="gpa" aria-label="Greka i znaczenia" aria-live="polite"></aside></div>` : BRAK_B()}</div>`);
     if (!T) return; this.panel();
     const E = $('.gbi'); E.onclick = bezp(e => this.klik(e)); const zazn = () => { const s = getSelection(); if (!s || s.isCollapsed || !s.rangeCount) return; const r = s.getRangeAt(0), X = [...document.querySelectorAll('.gtx .gs')].filter(x => r.intersectsNode(x) && this.wZakresie(r, x)); if (X.length > 1 || X.length && s.toString().trim().length > 1) { this.pom = Date.now(); this.wyb(+X[0].dataset.gs, +X.at(-1).dataset.gs); } };
