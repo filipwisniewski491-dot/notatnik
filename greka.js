@@ -4,7 +4,7 @@
 const Greka = {
   k: 40, kd: 0, d: null,
   /* Księgi: ile rozdziałów jest gotowych (albo lista ich numerów) i znak wydania danych. */
-  ks: {40: [28, 'c0e7f247'], 41: [16, '9ec889af'], 42: [24, '59ca2410'], 43: [21, '08b72d4c'], 44: [28, 'f9c4ea52'], 45: [16, '71ebc7b7'], 46: [16, '7b1d7569'], 47: [13, '2365879e'], 48: [6, 'e5432ae2'], 49: [6, 'b1b30768'], 50: [4, 'ec64313d'], 51: [4, '6223ea6f'], 52: [5, '1b363fde'], 53: [3, 'cfa2d288'], 54: [6, '6e30dbf6'], 55: [4, '9abfd5f6'], 56: [3, 'a42663ec'], 57: [1, 'd050365d'], 58: [13, '76997383'], 59: [5, '3dc6a2d2'], 60: [[4], 'd5387a7f']},
+  ks: {40: [28, 'c0e7f247'], 41: [16, '9ec889af'], 42: [24, '59ca2410'], 43: [21, '08b72d4c'], 44: [28, 'f9c4ea52'], 45: [16, '71ebc7b7'], 46: [16, '7b1d7569'], 47: [13, '2365879e'], 48: [6, 'e5432ae2'], 49: [6, 'b1b30768'], 50: [4, 'ec64313d'], 51: [4, '6223ea6f'], 52: [5, '1b363fde'], 53: [3, 'cfa2d288'], 54: [6, '6e30dbf6'], 55: [4, '9abfd5f6'], 56: [3, 'a42663ec'], 57: [1, 'd050365d'], 58: [13, '76997383'], 59: [5, '3dc6a2d2'], 60: [[1, 4], 'ebc2f04a']},
   plik(b) { return `greka${b === 40 ? '' : b}.json?w=${this.ks[b][1]}`; },
   async wez(b = this.k) { if (this.kd !== b || !this.d) { this.kd = b; const d = await fetch(this.plik(b)).then(r => { if (!r.ok) throw 0; return r.json(); }).catch(() => null); if (this.kd === b) this.d = d; } return this.d; },
   /* Po starcie programu dane wszystkich ksiąg trafiają do pamięci urządzenia, żeby działały też bez internetu. */
