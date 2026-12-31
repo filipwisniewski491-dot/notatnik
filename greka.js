@@ -4,7 +4,7 @@
 const Greka = {
   k: 40, kd: 0, d: null,
   /* Księgi: ile rozdziałów jest gotowych (albo lista ich numerów) i znak wydania danych. */
-  ks: {40: [28, '0f8fe5b4'], 41: [16, '389dc1df'], 42: [24, '6027ee89'], 43: [21, '913da7b8'], 44: [28, '09646fcc'], 45: [16, 'e8315559'], 46: [16, '391b343a'], 47: [13, 'fa90e24d'], 48: [6, 'b8e6c4be'], 49: [6, 'cbcc13af'], 50: [4, '4a796202'], 51: [4, '02edab99'], 52: [5, '9459ec0d']},
+  ks: {40: [28, '0f8fe5b4'], 41: [16, '389dc1df'], 42: [24, '6027ee89'], 43: [21, '913da7b8'], 44: [28, '09646fcc'], 45: [16, 'e8315559'], 46: [16, '391b343a'], 47: [13, 'fa90e24d'], 48: [6, 'b8e6c4be'], 49: [6, 'cbcc13af'], 50: [4, '4a796202'], 51: [4, '02edab99'], 52: [5, '74cbcdde'], 53: [3, '9e4fce6f']},
   plik(b) { return `greka${b === 40 ? '' : b}.json?w=${this.ks[b][1]}`; },
   async wez(b = this.k) { if (this.kd !== b || !this.d) { this.kd = b; const d = await fetch(this.plik(b)).then(r => { if (!r.ok) throw 0; return r.json(); }).catch(() => null); if (this.kd === b) this.d = d; } return this.d; },
   /* Po starcie programu dane wszystkich ksiąg trafiają do pamięci urządzenia, żeby działały też bez internetu. */
