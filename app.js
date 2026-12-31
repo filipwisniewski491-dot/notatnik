@@ -687,7 +687,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 170;  // ten sam numer co w sw.js
+const PROGRAM = 171;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
