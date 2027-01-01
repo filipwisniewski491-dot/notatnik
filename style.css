@@ -405,6 +405,6 @@ dialog .wyb button:not(.nowyT){padding:12px 0;border-bottom:1px solid var(--lin)
 .spl button{text-align:left;background:var(--lista);color:var(--ink);border-radius:14px;padding:12px 14px;min-height:64px;display:grid;gap:3px;align-content:center}
 .spl button:hover{background:var(--et)}
 .spl small{color:var(--sz);font-size:14px;line-height:1.35}
-.spg{border-left:3px solid var(--akc);padding-left:12px;margin:0 0 22px}
+.spgl{border-left:3px solid var(--akc);padding-left:12px;margin:0 0 22px}
 .spt{font-size:18px}
 .spo small{color:var(--sz)}
