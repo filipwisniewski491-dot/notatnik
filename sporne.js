@@ -8,8 +8,9 @@ const Sporne = {
   otworz(k) { bib = {tl: 1, sp: k}; return bibliaEkran(); },
   /* Na początku ekranu „Tłumaczenie”. */
   async spis() {
-    const D = await this.wez(); if (!D) return ''; const T = new Map(); for (const x of D) T.set(x.tem, [...T.get(x.tem) || [], x]);
-    return `<div class="tw" role="group" aria-label="Przejdź do">${[...T.keys()].map((t, i) => `<button data-skok="spt${i}">${esc(t)}</button>`).join('')}<button data-skok="gks">Księgi z greką</button></div><h2>Sporne wersety</h2><p>Co mówią nasze publikacje, a co badacze spoza nich.</p>${[...T].map(([t, X], i) => `<h3 id="spt${i}">${esc(t)}</h3><div class="spl">${X.map(x => `<button data-sporny="${x.k}"><b>${esc(x.naz)}</b><small>${esc(x.tyt)}</small></button>`).join('')}</div>`).join('')}`;
+    const D = await this.wez(); if (!D) return ''; const nr = x => x.k.split(':').map(Number), T = new Map(); for (const x of [...D].sort((a, b) => { const p = nr(a), q = nr(b); return p[0] - q[0] || p[1] - q[1] || p[2] - q[2]; })) { const b = nr(x)[0]; T.set(b, [...T.get(b) || [], x]); }
+    const K = [...T.keys()], S = [['Pisma Hebrajskie', 1], ['Ewangelie', 40], ['Dzieje i listy', 44], ['Objawienie', 66]].map(([n, o]) => [n, K.find(b => b >= o)]).filter(x => x[1]);
+    return `<div class="tw" role="group" aria-label="Przejdź do">${S.map(([n, b]) => `<button data-skok="spk${b}">${n}</button>`).join('')}<button data-skok="gks">Rozdziały z greką</button></div><h2>Sporne wersety</h2><p>Co mówią nasze publikacje, a co badacze spoza nich.</p>${[...T].map(([b, X]) => `<h3 id="spk${b}">${esc(KSIEGI[b - 1])}</h3><div class="spl">${X.map(x => `<button data-sporny="${x.k}"><b>${esc(x.naz)}</b><small>${esc(x.tyt)}</small></button>`).join('')}</div>`).join('')}`;
   },
   g(t, l) { return t ? `<p class="male ggd">Gdzie: ${l ? `<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>` : esc(t)}</p>` : ''; },
   glos(x) { return `<div class="spgl"${x.n ? ' data-n="1"' : ''}><p class="gwy"><b>${esc(x.t)}</b></p><p class="male">${esc(x.a)}: ${esc(x.kim)}</p><p>${esc(x.arg)}</p>${this.g(x.g, x.l)}${x.z?.length ? `<p><b>Zastrzeżenie.</b> ${esc(x.z[0])}</p>${this.g(x.z[1], x.z[2])}` : ''}</div>`; },
