@@ -687,7 +687,7 @@ sciagnij($('#bok'), () => document.body.classList.contains('menu') ? $('#bok') :
 $('#okno').addEventListener('click', e => { const o = $('#okno'); if (e.target !== o || wpisane()) return; const q = o.getBoundingClientRect(); if (e.clientY < q.top || e.clientY > q.bottom || e.clientX < q.left || e.clientX > q.right) $('#o-nie').click(); });
 $('#zamk-bok').onclick = e => { e.stopPropagation(); document.body.classList.remove('menu'); };
 $('#wyniki').addEventListener('touchmove', () => { if (document.activeElement === $('#szukaj')) $('#szukaj').blur(); }, {passive: true});
-const PROGRAM = 206;  // ten sam numer co w sw.js
+const PROGRAM = 207;  // ten sam numer co w sw.js
 async function odswiezProgram() { const r = await navigator.serviceWorker.getRegistration().catch(() => null); await r?.update().catch(() => {}); for (let i = 0; i < 40 && (r?.installing || r?.waiting); i++) await new Promise(x => setTimeout(x, 250)); location.reload(); }
 async function importuj(plik, o = {}) {
   if (!plik) return; await zapisz();
@@ -1198,7 +1198,7 @@ let bib = {};  // k: księga, r: rozdział, moje: tylko wersety z własnymi myś
 /* W rozdziale: same numery wersetów albo tekst. Wybór zostaje zapamiętany. */
 const widB = () => { try { return localStorage.widokB || 'nr'; } catch { return 'nr'; } };
 async function bibliaEkran() {
-  if (bib.tl) return Greka.spis(); if (bib.gr) return Greka.ekran(bib.r);
+  if (bib.sp) return Sporne.ekran(bib.sp); if (bib.tl) return Greka.spis(); if (bib.gr) return Greka.ekran(bib.r);
   const A = silnik.przyWersetach(), B = await Biblia.wez().catch(() => null), {k, r} = bib, ile = (...p) => A.get(p.join()) || 0, naz = k && (k === 19 ? 'Psalm' : KSIEGI[k - 1]), y = bib.y; bib.y = 0;
   const sumy = f => { const S = new Map(); for (const [x, n] of A) { const g = f(x.split(',').map(Number)); if (g && n) S.set(g, (S.get(g) || 0) + 1); } return S; };
   if (!k) {
